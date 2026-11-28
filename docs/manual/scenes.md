@@ -449,7 +449,10 @@ programs against `IWorld`. The rules a game can rely on:
   `Children<T>(group)` walks the attachments of type `T` of its direct live children and skips the children that have
   none; its enumerator also gives the child's id (`Entity`). Destroying the group destroys what is in it. Attachments
   are found by the type they were attached under: actors attached as `Actor` are walked with `Children<Actor>(room)`,
-  and a kind among them is picked with `is`.
+  and a kind among them is picked with `is`. `Count()`, `Any()`, `FirstOrDefault()` and `TryFirst(out first)` on either
+  walk answer without allocating (`Count()` walks the children). A group that does not exist has no members: the walk
+  of `EntityId.None` or of an entity that was destroyed is empty, so "the actors of the room that is leaving" needs no
+  check for whether a room is leaving. An id that another world issued is still refused.
 - **Drawing between steps**: `DrawPosition2D(id)` and `WorldMatrix(id)` blend each entity from where it was at the
   start of the step to where it is now, by the world's `Blend`; at blend 1, or for an entity that did not move, they
   return exactly the simulated transform. A new, `Teleport`ed or re-parented entity is drawn where it is until the

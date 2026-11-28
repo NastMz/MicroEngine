@@ -159,13 +159,40 @@ public readonly struct Attachments<T> : IEnumerable<T> where T : class
     }
 }
 
-/// <summary>The live direct children of an entity, in parenting order (<see cref="IWorld.Children"/>).</summary>
+/// <summary>
+/// The live direct children of an entity, in parenting order (<see cref="IWorld.Children"/>); empty for a parent that
+/// does not exist. Its own <see cref="Count"/>, <see cref="Any"/>, <see cref="TryFirst"/> and
+/// <see cref="FirstOrDefault"/> walk without allocating.
+/// </summary>
 public readonly struct EntityChildren : IEnumerable<EntityId>
 {
     private readonly SceneWorld _world;
-    private readonly int _parent;
+    private readonly int _parent;   // -1: no parent, an empty walk
 
     internal EntityChildren(SceneWorld world, int parent) => (_world, _parent) = (world, parent);
+
+    /// <summary>How many live children the entity has now. It walks them: keep the number when it is needed more than once.</summary>
+    public int Count()
+    {
+        int count = 0;
+        foreach (var _ in this) count++;
+        return count;
+    }
+
+    /// <summary>Whether the entity has a live child.</summary>
+    public bool Any() => GetEnumerator().MoveNext();
+
+    /// <summary>The first live child; false, and <see cref="EntityId.None"/>, when there is none.</summary>
+    public bool TryFirst(out EntityId first)
+    {
+        var walk = GetEnumerator();
+        bool found = walk.MoveNext();
+        first = found ? walk.Current : EntityId.None;
+        return found;
+    }
+
+    /// <summary>The first live child, or <see cref="EntityId.None"/> when there is none.</summary>
+    public EntityId FirstOrDefault() => TryFirst(out var first) ? first : EntityId.None;
 
     /// <summary>Starts a walk over the children the entity has now.</summary>
     public Enumerator GetEnumerator() => new(_world, _parent);
@@ -215,6 +242,7 @@ public readonly struct EntityChildren : IEnumerable<EntityId>
         /// <summary>Starts over.</summary>
         public void Reset()
         {
+            if (_parent < 0) { _next = _last = -1; return; }
             _next = _world._firstChild[_parent];
             _last = _world._lastChild[_parent];
         }
@@ -226,15 +254,39 @@ public readonly struct EntityChildren : IEnumerable<EntityId>
 
 /// <summary>
 /// The attachments of type <typeparamref name="T"/> of an entity's live direct children, in parenting order
-/// (<see cref="IWorld.Children{T}"/>).
+/// (<see cref="IWorld.Children{T}"/>); empty for a parent that does not exist. Its own <see cref="Count"/>,
+/// <see cref="Any"/>, <see cref="TryFirst"/> and <see cref="FirstOrDefault"/> walk without allocating.
 /// </summary>
 public readonly struct ChildAttachments<T> : IEnumerable<T> where T : class
 {
     private readonly SceneWorld _world;
-    private readonly int _parent;
+    private readonly int _parent;   // -1: no parent, an empty walk
     private readonly AttachmentStore<T>? _store;
 
     internal ChildAttachments(SceneWorld world, int parent, AttachmentStore<T>? store) => (_world, _parent, _store) = (world, parent, store);
+
+    /// <summary>How many children have the attachment now. It walks them: keep the number when it is needed more than once.</summary>
+    public int Count()
+    {
+        int count = 0;
+        foreach (var _ in this) count++;
+        return count;
+    }
+
+    /// <summary>Whether a child has the attachment.</summary>
+    public bool Any() => GetEnumerator().MoveNext();
+
+    /// <summary>The attachment of the first child that has one; false, and null, when none has.</summary>
+    public bool TryFirst([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out T? first)
+    {
+        var walk = GetEnumerator();
+        bool found = walk.MoveNext();
+        first = found ? walk.Current : null;
+        return found;
+    }
+
+    /// <summary>The attachment of the first child that has one, or null when none has.</summary>
+    public T? FirstOrDefault() => TryFirst(out var first) ? first : null;
 
     /// <summary>Starts a walk over the children the entity has now.</summary>
     public Enumerator GetEnumerator() => new(_world, _parent, _store);
