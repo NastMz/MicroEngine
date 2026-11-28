@@ -16,7 +16,11 @@ public interface IStateMachine : IStateHashed
 /// <param name="State">The state.</param>
 /// <param name="Time">Seconds in that state.</param>
 /// <param name="Steps">Updates in that state (<see cref="StateMachine{TState, TEvent}.Steps"/>).</param>
-public readonly record struct MachineSnapshot<TState>(TState State, float Time, int Steps = 0);
+/// <param name="SummedTime">
+/// The seconds in that state as a single-precision sum (<see cref="StateMachine{TState, TEvent}.SummedTime"/>); null,
+/// what a save written before it existed holds, restores it from <paramref name="Time"/>.
+/// </param>
+public readonly record struct MachineSnapshot<TState>(TState State, float Time, int Steps = 0, float? SummedTime = null);
 
 /// <summary>A state machine without events: its states change by conditions, by time and by <c>Go</c>.</summary>
 /// <typeparam name="TState">The states, usually an enum.</typeparam>
@@ -43,8 +47,16 @@ public sealed class StateMachine<TState> : StateMachine<TState, NoEvent> where T
 /// </para>
 /// <para>
 /// A change runs to completion: the exits, then the entries, then <see cref="Changed"/>. An event fired or a state
-/// asked for from inside one of those handlers waits and is applied right after, in the order asked, so a handler
+/// asked for from inside an exit or an entry waits and is applied right after, in the order asked, so a handler
 /// never sees the machine half changed.
+/// </para>
+/// <para>
+/// From a state's update (<c>OnUpdate</c>) the machine is whole, so <see cref="Go"/> and <see cref="Fire"/> change the
+/// state at once: the exits and the entries have run when the call returns, <see cref="Current"/> is the new state on
+/// the next line, and the rules that end a phase in the middle of an update read it back in the same update
+/// (<c>Die(); if (machine.Current != Phase.Playing) return;</c>). Nothing else of the state that was left runs in that
+/// step: no further update handler (its own, its parts') and no way out; the new state's update starts with the next
+/// step, with a time of zero.
 /// </para>
 /// <para>
 /// A state may be a part of another (<c>SubstateOf</c>): the parent's ways out and events apply to all its parts, and
@@ -81,12 +93,13 @@ public class StateMachine<TState, TEvent> : IStateMachine
         public readonly int Index = index;
         public Node? Parent;
         public Action? Enter, Exit;
-        public Action<float>? Update;
+        public List<Action<float>>? Updates;
         public readonly List<Rule> Rules = [];
         public readonly List<EventRule> Events = [];
         public double EnteredAt;      // on the clock the ways out by time are measured on
         public double EnteredSum;     // on the plain sum of the steps, which Time reports
         public long EnteredStep;
+        public float Summed;          // the steps since it was entered, added in single precision as a hand-kept timer adds them
         public bool Restored;         // EnteredAt came from a snapshot's float and waits for the first step
     }
 
@@ -107,7 +120,8 @@ public class StateMachine<TState, TEvent> : IStateMachine
     private double _sum;      // the steps as given, added up: what Time has always reported
     private long _steps => _time.Updates;
     private bool _started;
-    private bool _busy;
+    private bool _changing;   // exits or entries are running: a change asked for now waits
+    private int _handlers;    // handlers of the machine on the stack: it cannot be updated or restored from them
     private int _changes;
 
     /// <summary>Creates a machine that starts in <paramref name="initial"/>. Its entry runs at the first step, the first event or <see cref="Start"/>, so the states can be declared first.</summary>
@@ -129,6 +143,15 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// by comparing this sum with the time.
     /// </summary>
     public float Time => (float)(_sum - _current.EnteredSum);
+    /// <summary>
+    /// Seconds spent in the current state, added one step at a time in single precision: bit for bit the number a timer
+    /// kept by hand holds (<c>t = 0</c> on entry, <c>t += dt</c> every update). A game that moves such a timer onto a
+    /// machine compares and draws with this one and changes nothing: <c>When(() => machine.SummedTime > 1.6f, next)</c>
+    /// leaves on the update <c>if (t > 1.6f)</c> did, at any update rate and through slow motion, where
+    /// <c>After(1.6f, next)</c> leaves on the exact one. Like any single-precision sum it drifts (a tenth of a second
+    /// after ten minutes at 60 updates a second): <see cref="Time"/> and <see cref="Steps"/> are the numbers that do not.
+    /// </summary>
+    public float SummedTime => _current.Summed;
     /// <summary>Updates spent in the current state: 0 when it is entered, then one more for every update of more than zero seconds.</summary>
     public int Steps => (int)(_steps - _current.EnteredStep);
     /// <summary>How many changes of state the machine made.</summary>
@@ -165,6 +188,14 @@ public class StateMachine<TState, TEvent> : IStateMachine
         return 0;
     }
 
+    /// <summary>The single-precision sum of the seconds since <paramref name="state"/> was entered (<see cref="SummedTime"/>) while the machine is in it or in one of its parts; 0 otherwise.</summary>
+    public float SummedTimeIn(TState state)
+    {
+        for (var node = _current; node is not null; node = node.Parent)
+            if (EqualityComparer<TState>.Default.Equals(node.Id, state)) return node.Summed;
+        return 0;
+    }
+
     /// <summary>Updates since <paramref name="state"/> was entered while the machine is in it or in one of its parts; 0 otherwise.</summary>
     public int StepsIn(TState state)
     {
@@ -176,8 +207,8 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// <summary>
     /// Sets the seconds spent in the current state, as if it had been entered that long ago: a head start
     /// (<c>Go</c> then <c>SetTime</c>), a state held at a moment while something else finishes, a countdown put back.
-    /// Its ways out by time count from the new value; nothing runs. The parents of the state keep their own time, and
-    /// <see cref="Steps"/> does not change.
+    /// Its ways out by time count from the new value and <see cref="SummedTime"/> takes it; nothing runs. The parents
+    /// of the state keep their own time, and <see cref="Steps"/> does not change.
     /// </summary>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is negative or not a number.</exception>
     public void SetTime(float seconds)
@@ -185,6 +216,7 @@ public class StateMachine<TState, TEvent> : IStateMachine
         if (!(seconds >= 0) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A time is zero or more seconds.");
         _current.EnteredAt = _clock - StepClock.Meant(seconds);
         _current.EnteredSum = _sum - seconds;
+        _current.Summed = seconds;
         _current.Restored = false;
     }
 
@@ -204,7 +236,11 @@ public class StateMachine<TState, TEvent> : IStateMachine
     {
         if (_started) return;
         _started = true;
-        Run(() => EnterFrom(null, _current));
+        _changing = true;
+        _handlers++;
+        try { EnterFrom(null, _current); }
+        finally { _changing = false; _handlers--; }
+        Drain();
     }
 
     /// <summary>Advances the machine by one step: see the remarks of <see cref="StateMachine{TState, TEvent}"/>.</summary>
@@ -215,17 +251,21 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// <exception cref="InvalidOperationException">Called from one of the machine's own handlers.</exception>
     public void Update(float dt)
     {
-        if (_busy) throw new InvalidOperationException("A state machine cannot be updated from one of its own handlers.");
+        if (_handlers > 0) throw new InvalidOperationException("A state machine cannot be updated from one of its own handlers.");
         Start();
         // A step that is no time (zero, negative, infinite, not a number) moves no clock and takes no way out by time.
         if (StepClock.IsTime(dt)) SettleRestored(dt);
         _timed = _time.Advance(dt);
-        if (_timed) _sum += dt;
+        if (_timed)
+        {
+            _sum += dt;
+            for (var node = _current; node is not null; node = node.Parent) node.Summed += dt;
+        }
         else dt = 0;
         int before = _changes;
-        _busy = true;
-        try { UpdatePath(_current, dt); }
-        finally { _busy = false; }
+        _handlers++;
+        try { UpdatePath(_current, dt, before); }
+        finally { _handlers--; }
         Drain();
         // A handler that changed the state already took this step's way out.
         if (_changes != before) return;
@@ -248,10 +288,15 @@ public class StateMachine<TState, TEvent> : IStateMachine
         }
     }
 
-    private void UpdatePath(Node node, float dt)
+    /// <summary>
+    /// Runs the updates of the path to <paramref name="node"/>, outermost first, until one of them changes the state:
+    /// what is left belongs to a state the machine is no longer in.
+    /// </summary>
+    private void UpdatePath(Node node, float dt, int changes)
     {
-        if (node.Parent is { } parent) UpdatePath(parent, dt);
-        node.Update?.Invoke(dt);
+        if (node.Parent is { } parent) UpdatePath(parent, dt, changes);
+        if (node.Updates is not { } updates) return;
+        for (int i = 0; i < updates.Count && _changes == changes; i++) updates[i](dt);
     }
 
     private Node? FindRule()
@@ -275,15 +320,15 @@ public class StateMachine<TState, TEvent> : IStateMachine
 
     /// <summary>
     /// Fires <paramref name="trigger"/>: the first way out that takes it (the current state's, then its parents', then
-    /// <see cref="Any"/>'s) changes the state or runs its action. Fired from one of the machine's handlers, it waits
-    /// until the change in progress is complete.
+    /// <see cref="Any"/>'s) changes the state or runs its action, before the call returns. Fired from an exit or an
+    /// entry, it waits until the change in progress is complete.
     /// </summary>
     /// <returns>False when nothing took the event; true when it was taken or is waiting.</returns>
     /// <exception cref="InvalidOperationException">Nothing took the event and <see cref="ThrowOnUnhandled"/> is set.</exception>
     public bool Fire(TEvent trigger)
     {
         ArgumentNullException.ThrowIfNull(trigger);
-        if (_busy) { _waiting.Enqueue(new Request(true, trigger, null)); return true; }
+        if (_changing) { _waiting.Enqueue(new Request(true, trigger, null)); return true; }
         Start();
         bool taken = FireNow(trigger);
         Drain();
@@ -315,19 +360,20 @@ public class StateMachine<TState, TEvent> : IStateMachine
 
     /// <summary>
     /// Changes to <paramref name="state"/> whatever the declared ways out say, running the exits and the entries.
-    /// Going to the current state leaves and enters it again. Called from one of the machine's handlers, it waits until
-    /// the change in progress is complete.
+    /// Going to the current state leaves and enters it again. The change is complete when the call returns, also from
+    /// a state's update: <see cref="Current"/> is <paramref name="state"/> on the next line. Called from an exit or an
+    /// entry, it waits until the change in progress is complete.
     /// </summary>
     public void Go(TState state)
     {
         var target = NodeOf(state);
-        if (_busy) { _waiting.Enqueue(new Request(false, default, target)); return; }
+        if (_changing) { _waiting.Enqueue(new Request(false, default, target)); return; }
         Start();
         Change(target);
     }
 
     /// <summary>The current state, its time and its steps, to write into a save.</summary>
-    public MachineSnapshot<TState> Snapshot() => new(Current, Time, Steps);
+    public MachineSnapshot<TState> Snapshot() => new(Current, Time, Steps, SummedTime);
 
     /// <summary>
     /// Puts the machine in the state of <paramref name="snapshot"/> with its time and steps, without running any exit or
@@ -337,7 +383,7 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// <exception cref="InvalidOperationException">Called from one of the machine's own handlers.</exception>
     public void Restore(MachineSnapshot<TState> snapshot)
     {
-        if (_busy) throw new InvalidOperationException("A state machine cannot be restored from one of its own handlers.");
+        if (_handlers > 0) throw new InvalidOperationException("A state machine cannot be restored from one of its own handlers.");
         _current = NodeOf(snapshot.State);
         _previous = snapshot.State;
         _started = true;
@@ -347,11 +393,12 @@ public class StateMachine<TState, TEvent> : IStateMachine
             node.EnteredAt = _clock - snapshot.Time;
             node.EnteredSum = _sum - snapshot.Time;
             node.EnteredStep = _steps - snapshot.Steps;
+            node.Summed = snapshot.SummedTime ?? snapshot.Time;
             node.Restored = true;
         }
     }
 
-    /// <summary>Adds the current state (by the order the states were first named) and the time and the steps in it and in each of its parents.</summary>
+    /// <summary>Adds the current state (by the order the states were first named) and the time, the steps and the summed time in it and in each of its parents.</summary>
     public void HashState(StateHasher hash)
     {
         ArgumentNullException.ThrowIfNull(hash);
@@ -361,6 +408,7 @@ public class StateMachine<TState, TEvent> : IStateMachine
             hash.Add(node.Index);
             hash.Add((float)(_sum - node.EnteredSum));
             hash.Add(_steps - node.EnteredStep);
+            hash.Add(node.Summed);
         }
     }
 
@@ -381,7 +429,8 @@ public class StateMachine<TState, TEvent> : IStateMachine
     {
         var from = _current;
         var border = from == target ? target.Parent : CommonParent(from, target);
-        _busy = true;
+        _changing = true;
+        _handlers++;
         try
         {
             for (var node = from; node is not null && node != border; node = node.Parent) node.Exit?.Invoke();
@@ -390,7 +439,7 @@ public class StateMachine<TState, TEvent> : IStateMachine
             _changes++;
             EnterFrom(border, target);
         }
-        finally { _busy = false; }
+        finally { _changing = false; _handlers--; }
         Changed?.Invoke(_previous, Current);
     }
 
@@ -403,6 +452,7 @@ public class StateMachine<TState, TEvent> : IStateMachine
         {
             _path[i].EnteredAt = _clock;
             _path[i].EnteredSum = _sum;
+            _path[i].Summed = 0;
             _path[i].Restored = false;
             _path[i].EnteredStep = _steps;
             _path[i].Enter?.Invoke();
@@ -418,17 +468,17 @@ public class StateMachine<TState, TEvent> : IStateMachine
         return null;
     }
 
+    /// <summary>Runs the action of an event taken without leaving the state: the machine is whole, so it may change it.</summary>
     private void Run(Action action)
     {
-        bool outer = _busy;
-        _busy = true;
+        _handlers++;
         try { action(); }
-        finally { _busy = outer; }
+        finally { _handlers--; }
     }
 
     private void Drain()
     {
-        while (!_busy && _waiting.TryDequeue(out var request))
+        while (!_changing && _waiting.TryDequeue(out var request))
         {
             if (request.IsEvent) FireNow(request.Event!);
             else ChangeNow(request.Target!);
@@ -459,13 +509,17 @@ public class StateMachine<TState, TEvent> : IStateMachine
             return this;
         }
 
-        /// <summary>Runs every step while the machine is in the state or in one of its parts, with the step. Several calls add up, in order.</summary>
+        /// <summary>
+        /// Runs every step while the machine is in the state or in one of its parts, with the step. Several calls add
+        /// up, in order. A handler may change the state (<c>Go</c>, <c>Fire</c>): the change is made at once, and the
+        /// handlers after it do not run in that step.
+        /// </summary>
         /// <exception cref="InvalidOperationException">Declared on <see cref="Any"/>.</exception>
         public StateConfig OnUpdate(Action<float> action)
         {
             ArgumentNullException.ThrowIfNull(action);
             ThrowIfAny(nameof(OnUpdate));
-            _node.Update += action;
+            (_node.Updates ??= []).Add(action);
             return this;
         }
 
