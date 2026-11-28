@@ -70,15 +70,33 @@ public sealed class TextReveal : IStateHashed
     /// <summary>The part of <see cref="Text"/> that shows, without a copy.</summary>
     public ReadOnlySpan<char> Visible => Text.AsSpan(0, VisibleLength);
 
-    /// <summary>The lines of <see cref="Text"/> (separated by <c>\n</c>), whole.</summary>
-    public IReadOnlyList<string> Lines => _lines ??= Text.Split('\n');
+    /// <summary>The lines of <see cref="Text"/> (separated by <c>\n</c>), whole. <c>foreach</c> over them makes nothing.</summary>
+    public TextLines Lines => _lineList ??= new TextLines(_lines ??= Text.Split('\n'));
+    private TextLines? _lineList, _visibleList;
+
+    /// <summary>
+    /// What shows of line <paramref name="line"/> of <see cref="Lines"/>, without a copy: all of a line that shows
+    /// whole, the beginning of the one being revealed, nothing of a line not reached or that the text does not have.
+    /// A box that draws its lines itself gives it to its font (<c>Font.Draw(r, reveal.VisibleLine(i), at, color)</c>)
+    /// and makes no string, however many characters show.
+    /// </summary>
+    public ReadOnlySpan<char> VisibleLine(int line)
+    {
+        if ((uint)line >= (uint)_starts.Count) return default;
+        int start = _starts[line], end = line + 1 < _starts.Count ? _starts[line + 1] - 1 : Text.Length;
+        int shown = Math.Clamp(VisibleLength - start, 0, end - start);
+        return Text.AsSpan(start, shown);
+    }
+    private readonly List<int> _starts = [0];   // where each line starts in Text
 
     /// <summary>
     /// What shows of each of <see cref="Lines"/>, for a box that draws its lines itself: a line that shows whole is
     /// that line, one not reached yet is empty, and only the line being revealed is a new string, made when another
-    /// character of it shows. The list is the same one until <see cref="Start"/>; its entries change as the text shows.
+    /// character of it shows (<see cref="VisibleLine"/> gives the same without the string). The list is the same one
+    /// until <see cref="Start"/> is given another text; its entries change as the text shows. <c>foreach</c> over it
+    /// makes nothing.
     /// </summary>
-    public IReadOnlyList<string> VisibleLines
+    public TextLines VisibleLines
     {
         get
         {
@@ -87,9 +105,10 @@ public sealed class TextReveal : IStateHashed
             {
                 _visible = new string[lines.Length];
                 _visibleFor = -1;
+                _visibleList = new TextLines(_visible);
             }
             int length = VisibleLength;
-            if (_visibleFor == length) return _visible;
+            if (_visibleFor == length) return _visibleList!;
             int start = 0;
             for (int i = 0; i < lines.Length; i++)
             {
@@ -101,7 +120,7 @@ public sealed class TextReveal : IStateHashed
                 start += line.Length + 1;
             }
             _visibleFor = length;
-            return _visible;
+            return _visibleList!;
         }
     }
 
@@ -117,6 +136,7 @@ public sealed class TextReveal : IStateHashed
     /// </summary>
     public void Start(string text, int revealed = 0)
     {
+        bool same = string.Equals(text ?? "", Text, StringComparison.Ordinal);
         Text = text ?? "";
         _ends.Clear();
         var rest = Text.AsSpan();
@@ -128,9 +148,17 @@ public sealed class TextReveal : IStateHashed
             _ends.Add(at);
             rest = rest[length..];
         }
+        _starts.Clear();
+        _starts.Add(0);
+        for (int i = Text.IndexOf('\n'); i >= 0; i = Text.IndexOf('\n', i + 1)) _starts.Add(i + 1);
         _shown = Math.Clamp(revealed, 0, _ends.Count);
         _pause = 0;
-        _lines = null;
+        if (!same)
+        {
+            // The same text again (a page shown twice) keeps its lines: starting over makes nothing.
+            _lines = null;
+            _lineList = null;
+        }
         _visibleFor = -1;
     }
 

@@ -187,7 +187,20 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     public event Action<FocusChange>? FocusChanged;
 
     private UiContext Context => new(Font ?? throw new InvalidOperationException("Set UiRoot.Font before laying out or drawing the UI."),
-        Theme, UiTheme.Unit(Font), Time) { Localization = Localization, PixelSnap = Space == UiSpace.Canvas };
+        Theme, UiTheme.Unit(Font), Time) { Localization = Localization, PixelSnap = Space == UiSpace.Canvas, Direction = RightToLeft() };
+
+    /// <summary>Whether the language in use reads right to left, asked of the localizer once per change of its texts.</summary>
+    private bool RightToLeft()
+    {
+        if (Localization is not { } texts) return false;
+        if (!ReferenceEquals(texts, _directionOf) || texts.Version != _directionVersion)
+            (_directionOf, _directionVersion, _rightToLeft) = (texts, texts.Version, texts.RightToLeft);
+        return _rightToLeft;
+    }
+
+    private MicroEngine.Localization.Localizer? _directionOf;
+    private int _directionVersion;
+    private bool _rightToLeft;
 
     /// <summary>The visible widgets of the content in focus and drawing order (depth first).</summary>
     public IEnumerable<Widget> AllWidgets
@@ -266,8 +279,21 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     private void Collect()
     {
         _focusable.Clear();
-        foreach (var w in AllWidgets)
+        _visible.Clear();
+        if (_content is not null) Gather(_content, _visible);
+        foreach (var w in _visible)
             if (w.CanFocus) _focusable.Add(w);
+    }
+
+    private readonly List<Widget> _visible = [], _updating = [];
+
+    /// <summary>The visible widgets under <paramref name="widget"/>, itself first, in <see cref="AllWidgets"/>' order, without making anything.</summary>
+    private static void Gather(Widget widget, List<Widget> into)
+    {
+        if (!widget.Visible) return;
+        into.Add(widget);
+        var children = widget.Children;
+        for (int i = 0; i < children.Count; i++) Gather(children[i], into);
     }
 
     /// <summary>
@@ -369,7 +395,11 @@ public sealed class UiRoot : IInputLayer, IStateHashed
         if (Focused is not null && !Focused.CanFocus) Focus(_focusable.Count > 0 ? _focusable[0] : null);
         if (Focused is null && AutoFocus && !_focusTouched && _focusable.Count > 0) Focus(_focusable[0]);
         while (_events.TryDequeue(out var e)) Apply(e);
-        foreach (var w in AllWidgets.ToList()) w.Update(dt);
+        // A copy: a widget's update may change the tree.
+        _updating.Clear();
+        Gather(_content, _updating);
+        foreach (var w in _updating) w.Update(dt);
+        _updating.Clear();
         ReadActions();
     }
 
