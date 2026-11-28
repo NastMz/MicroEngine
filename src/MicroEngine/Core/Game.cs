@@ -125,7 +125,47 @@ public abstract class Game : IEngineModule, IStateHashed
     /// <summary>The UI input layer: what reaches it goes to the widgets of the scene on top, when it has any.</summary>
     private sealed class SceneUiLayer(Game game) : IInputLayer
     {
-        public bool Handle(in InputEvent e) => game.Scenes.Current?.UiOrNull is { } ui && ui.Handle(e);
+        // The game's own widgets are above every scene: they are offered the event first.
+        public bool Handle(in InputEvent e) =>
+            (game._overlay is { } overlay && overlay.Handle(e)) || (game.Scenes.Current?.UiOrNull is { } ui && ui.Handle(e));
+    }
+
+    private UI.UiRoot? _overlay;
+
+    /// <summary>Whether a point of the UI view lies on a widget of the game's own that takes the pointer.</summary>
+    internal bool OverlayContains(System.Numerics.Vector2 uiPoint) => _overlay?.Contains(uiPoint) ?? false;
+
+    /// <summary>
+    /// The game's own widgets (<see cref="UI.UiRoot"/>), above every scene: what belongs to the game rather than to
+    /// one scene and stays while scenes change, such as an unlock banner, a notice, a saving mark or a mute button.
+    /// Created the first time it is read, from <see cref="Load"/> on; set its <see cref="UI.UiRoot.Content"/> (a
+    /// <see cref="UI.Layer"/> places several things) and the engine does the rest:
+    /// <list type="bullet">
+    /// <item>It is drawn after every scene and their transition: in the UI view over the scenes' interfaces, or, with
+    /// <see cref="UI.UiSpace.Canvas"/>, in the canvas after <see cref="DrawAboveScenes"/>, inside
+    /// <see cref="PostProcess"/>.</item>
+    /// <item>It is updated once per update, after the scenes and the game's fixed systems, with the step's length: what
+    /// happened in an update shows in that update's frame. It goes on while scenes change, pause or are replaced.</item>
+    /// <item>Its widgets take the pointer before any scene's (a press on one never reaches a scene), and the pointer
+    /// over them is on the UI (<see cref="GameViews.PointerOnUi"/>).</item>
+    /// <item>It takes no focus by itself (<see cref="UI.UiRoot.AutoFocus"/> is off), so the keyboard and the gamepad
+    /// stay with the scenes. Because it is updated after them, an action it acted on was already read by the scenes:
+    /// a screen that takes the keyboard is a scene.</item>
+    /// <item>Its widgets' state is part of the state hash (section <c>engine.overlay</c>).</item>
+    /// </list>
+    /// A game that never reads it has no overlay and pays nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The game has not started (read from its constructor or from <see cref="Configure"/>).</exception>
+    public UI.UiRoot Overlay
+    {
+        get
+        {
+            if (_overlay is not null) return _overlay;
+            _ = Engine;
+            var root = CreateUi();
+            root.AutoFocus = false;
+            return _overlay = root;
+        }
     }
     /// <summary>
     /// The game's content files: textures, atlases and fonts loaded from <c>Content/</c>, shared and released by the
@@ -556,8 +596,10 @@ public abstract class Game : IEngineModule, IStateHashed
             });
             schedule.Add(FramePhase.FixedUpdate, "engine.scenes", step => game.Scenes.Update((float)step.FixedDelta));
             schedule.Add(FramePhase.PostFixed, "engine.audio", step => game.Audio.Update((float)step.FixedDelta));
-            schedule.Add(FramePhase.PostFixed, "engine.input.end", _ =>
+            schedule.Add(FramePhase.PostFixed, "engine.input.end", step =>
             {
+                // The game's own widgets close the update: after the scenes and the game's systems, before its input ends.
+                game._overlay?.Update((float)step.FixedDelta);
                 game.InputSystem.EndUpdate();
                 // A touch tap shorter than a frame is down in one update only, as a key tap is.
                 if (game._touchWired) game.Touch.EndUpdate();
@@ -696,7 +738,7 @@ public abstract class Game : IEngineModule, IStateHashed
     /// <summary>
     /// The game's post-processing chain for the canvas (<see cref="MicroEngine.Graphics.PostProcess"/>): while it holds an enabled
     /// effect, everything drawn into the canvas (the background, every visible scene, their transition and
-    /// <see cref="DrawAboveScenes"/>) goes through the effects, at the canvas's resolution. Debug drawing and the
+    /// <see cref="DrawAboveScenes"/> and an <see cref="Overlay"/> on the canvas) goes through the effects, at the canvas's resolution. Debug drawing and the
     /// interface (the UI view) are drawn after it and are not affected; <see cref="ScreenPostProcess"/> covers them.
     /// Captures of the canvas show the result. The engine releases the chain when the game ends.
     /// </summary>
@@ -730,6 +772,7 @@ public abstract class Game : IEngineModule, IStateHashed
         if (!processed) renderer.Clear(Settings.Background);
         Scenes.Draw(renderer);
         DrawAboveScenes(renderer);
+        if (_overlay is { Space: UI.UiSpace.Canvas } onCanvas) onCanvas.Draw(renderer);
         if (processed) PostProcess.End(renderer, opaque: true);
         _debugDraw?.Flush(renderer, Scenes.Current?.WorldCamera, (float)Frame.Delta);
         // The UI view: at the window's resolution where the platform offers it, else in the canvas over the world.
@@ -738,23 +781,28 @@ public abstract class Game : IEngineModule, IStateHashed
         _drawingInterfaces = true;
         try
         {
+            // The game's own widgets come last: over the scenes' interfaces and over their transition.
+            var overlay = _overlay is { Space: UI.UiSpace.UiView } ? _overlay : null;
             if (!TryGetCapability(out IScreenView? screen))
             {
                 Scenes.DrawUi(renderer);
+                overlay?.Draw(renderer);
                 return;
             }
             var ui = _uiView.Begin(screen);
             Scenes.DrawUi(ui);
             if (ui.Started) Scenes.DrawTransitionUi(ui);
+            overlay?.Draw(ui);
         }
         finally { _drawingInterfaces = false; }
     }
 
     /// <summary>
     /// Draws above every scene, in the canvas, once the scenes and their transition are drawn and before the scenes'
-    /// interfaces: what belongs to the game rather than to one scene, such as an unlock banner or a notice that stays
-    /// while scenes change. Advance what it shows from a frame system (<c>builder.Schedule.Add</c> in
-    /// <see cref="Configure"/>). The default draws nothing.
+    /// interfaces: drawing of the game's own that is not widgets, such as a mark in a corner or a pass over the whole
+    /// picture. Advance what it shows from a frame system (<c>builder.Schedule.Add</c> in <see cref="Configure"/>).
+    /// Widgets that belong to the game (an unlock banner, a notice) go in <see cref="Overlay"/>, which the engine
+    /// updates and draws after this. The default draws nothing.
     /// </summary>
     /// <param name="canvas">The canvas renderer, in the game's virtual pixels.</param>
     protected virtual void DrawAboveScenes(IRenderer canvas) { }
@@ -852,7 +900,7 @@ public abstract class Game : IEngineModule, IStateHashed
     /// time), <c>engine.random</c> (<see cref="Random"/>), <c>engine.input</c> (<see cref="Input"/> after sampling, then the other players and the pairings when there are any),
     /// <c>engine.audio</c> (the music playing or paused and the volumes), <c>engine.assets</c> (how many assets are
     /// loaded), <c>engine.localization</c> (the language in use, once the game loaded a string table), the sections modules added (<see cref="Kernel.StateSections"/>: <c>engine.achievements</c> when on, then
-    /// any other), <c>engine.scenes</c> (the stack and the transition), one
+    /// any other), <c>engine.overlay</c> (the game's own widgets, once it read <see cref="Overlay"/>), <c>engine.scenes</c> (the stack and the transition), one
     /// <c>scene[i]:Type</c> per scene from the bottom (its age, coroutines, tweens, objects, widgets and systems, then <see cref="Scene.HashState"/>)
     /// and <c>game</c> (<see cref="HashState"/>). The loop records it after every fixed step of a run given a
     /// <see cref="RunOptions.StateTrace"/>; drawing never changes it.
@@ -890,6 +938,12 @@ public abstract class Game : IEngineModule, IStateHashed
         }
         // What modules own: achievements when on, then the sections other modules added, in the order they were added.
         Engine.StateSections.HashAll(hash);
+        // Only once the game has widgets of its own, so games without them hash as they always did.
+        if (_overlay is { } overlay)
+        {
+            hash.Section("engine.overlay");
+            overlay.HashState(hash);
+        }
         Scenes.HashState(hash);
         hash.Section("game");
         HashState(hash);

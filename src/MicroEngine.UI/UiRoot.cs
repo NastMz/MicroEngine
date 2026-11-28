@@ -150,6 +150,28 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     public bool AutoFocus { get; set; } = true;
     /// <summary>Whether moving the focus past the last widget in a direction continues from the other side (true by default).</summary>
     public bool WrapFocus { get; set; } = true;
+
+    /// <summary>
+    /// Whether the widgets take the pointer (true by default): the mouse, touch and the wheel. Off, the root is driven
+    /// by the actions alone (keyboard and gamepad): presses and the wheel over its widgets go on to gameplay as if the
+    /// root were not there, nothing is hovered, and the pointer over them is not on the UI
+    /// (<see cref="Contains"/> is false). For a menu that was never meant to be clicked, or one whose game reads taps
+    /// on the canvas itself. Turning it off lets go of a press in course.
+    /// </summary>
+    public bool PointerInput
+    {
+        get => _pointerInput;
+        set
+        {
+            if (value == _pointerInput) return;
+            _pointerInput = value;
+            if (value) return;
+            CancelPress();
+            Hovered = null;
+            _pressPointer = -1;
+        }
+    }
+    private bool _pointerInput = true;
     /// <summary>
     /// Maps a pointer event's position (virtual canvas pixels, <see cref="InputEvent.Position"/>) into UI units. The engine
     /// sets it to the game's view mapping; the identity by default (UI units are canvas pixels).
@@ -302,7 +324,7 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     /// the canvas (<see cref="UiSpace.Canvas"/>) maps the point into canvas pixels first; a root made by hand takes it
     /// in its own units. <see cref="WidgetAt"/> always takes the root's own units.
     /// </summary>
-    public bool Contains(Vector2 uiPoint) => WidgetAt(UiViewToRoot is { } map ? map(uiPoint) : uiPoint) is not null;
+    public bool Contains(Vector2 uiPoint) => _pointerInput && WidgetAt(UiViewToRoot is { } map ? map(uiPoint) : uiPoint) is not null;
 
     /// <summary>Whether a point in the root's own units lies on a widget that takes the pointer.</summary>
     private bool Takes(Vector2 point) => WidgetAt(point) is not null;
@@ -405,6 +427,8 @@ public sealed class UiRoot : IInputLayer, IStateHashed
 
     private void Apply(in InputEvent e)
     {
+        // Pointer events taken before the pointer was turned off are dropped.
+        if (!_pointerInput && e.Kind is not InputEventKind.KeyDown) return;
         switch (e.Kind)
         {
             case InputEventKind.PointerMove:
@@ -548,12 +572,13 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     /// Takes an event as the UI's input layer (see <see cref="IInputLayer"/>): a pointer press on the content, everything
     /// of a press it took, the wheel over the content, and keys while a text field has the focus. Taken events are
     /// applied at the next <see cref="Update"/>. Pointer moves are watched (for the hover) but left to gameplay, and text
-    /// goes to the text channel.
+    /// goes to the text channel. Without <see cref="PointerInput"/> it takes keys only.
     /// </summary>
     public bool Handle(in InputEvent e)
     {
         if (e.Kind is InputEventKind.KeyDown or InputEventKind.KeyUp) Track(e.Key, e.Kind == InputEventKind.KeyDown);
         if (_content is not { Visible: true }) return false;
+        if (!_pointerInput && e.Kind is not (InputEventKind.KeyDown or InputEventKind.KeyUp)) return false;
         switch (e.Kind)
         {
             case InputEventKind.PointerDown:

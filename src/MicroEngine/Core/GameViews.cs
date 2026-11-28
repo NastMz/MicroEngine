@@ -96,15 +96,16 @@ public sealed class GameViews
     public PointerState UiPointer => _game.Input.Pointer with { Position = CanvasToUi(_game.Input.Pointer.Position) };
 
     /// <summary>
-    /// Whether the pointer is over the UI of a visible scene (<see cref="Scenes.Scene.UiContains"/>): the UI view gets the
-    /// pointer first, and <see cref="WorldPointer"/> is then not present.
+    /// Whether the pointer is over the UI of a visible scene (<see cref="Scenes.Scene.UiContains"/>) or over the game's
+    /// own widgets (<see cref="Game.Overlay"/>): the UI gets the pointer first, and <see cref="WorldPointer"/> is then
+    /// not present.
     /// </summary>
     public bool PointerOnUi
     {
         get
         {
             var pointer = UiPointer;
-            return pointer.Present && _game.Scenes.VisibleUiContains(pointer.Position);
+            return pointer.Present && (_game.OverlayContains(pointer.Position) || _game.Scenes.VisibleUiContains(pointer.Position));
         }
     }
 
