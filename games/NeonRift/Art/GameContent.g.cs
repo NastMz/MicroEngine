@@ -320,6 +320,21 @@ internal static class GameContent
             public const string HeroRunCredits = "hero_run_credits";
             public const string MuzzleFlash = "muzzle_flash";
         }
+
+        /// <summary>The points of its frames, by the name sprite.Point(name) takes.</summary>
+        public static class Points
+        {
+            public const string Shoulder = "shoulder";
+            public const string Tip = "tip";
+        }
+
+        /// <summary>The boxes of its frames, by the name sprite.Box(name) takes.</summary>
+        public static class Boxes
+        {
+            public const string Hurt = "hurt";
+            public const string Hit = "hit";
+            public const string HitCarrier = "hit_carrier";
+        }
     }
 
     public static class Bosses

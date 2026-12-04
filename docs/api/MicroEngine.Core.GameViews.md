@@ -48,8 +48,9 @@ public bool HasScreenView { get; }
 
 ### <a id="MicroEngine_Core_GameViews_PointerOnUi"></a> PointerOnUi
 
-Whether the pointer is over the UI of a visible scene ([UiContains](MicroEngine.Scenes.Scene.md#MicroEngine_Scenes_Scene_UiContains_System_Numerics_Vector2_)): the UI view gets the
-pointer first, and [WorldPointer](MicroEngine.Core.GameViews.md#MicroEngine_Core_GameViews_WorldPointer_MicroEngine_Graphics_Camera2D_) is then not present.
+Whether the pointer is over the UI of a visible scene ([UiContains](MicroEngine.Scenes.Scene.md#MicroEngine_Scenes_Scene_UiContains_System_Numerics_Vector2_)) or over the game's
+own widgets ([Overlay](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Overlay)): the UI gets the pointer first, and [WorldPointer](MicroEngine.Core.GameViews.md#MicroEngine_Core_GameViews_WorldPointer_MicroEngine_Graphics_Camera2D_) is then
+not present.
 
 ```csharp
 public bool PointerOnUi { get; }

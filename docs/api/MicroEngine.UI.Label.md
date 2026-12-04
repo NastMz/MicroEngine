@@ -7,8 +7,9 @@ Assembly: MicroEngine.UI.dll
 Guide: [UI widgets](../manual/ui.md)  
 
 Text that does nothing: a heading, a value, a hint, a line of dialogue. Lines are separated by <code>\n</code>; with
-[Wrap](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Wrap) and a fixed [Width](MicroEngine.UI.Widget.md#MicroEngine_UI_Widget_Width) the text also breaks between words to fit. Set
-[VisibleCharacters](MicroEngine.UI.Label.md#MicroEngine_UI_Label_VisibleCharacters) to reveal it a little at a time: the lines stay where the whole text puts them.
+[Wrap](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Wrap) and a fixed [Width](MicroEngine.UI.Widget.md#MicroEngine_UI_Widget_Width) the text also breaks between words to fit, and
+[LinePitch](MicroEngine.UI.Label.md#MicroEngine_UI_Label_LinePitch) sets how far apart the lines are. Set [VisibleCharacters](MicroEngine.UI.Label.md#MicroEngine_UI_Label_VisibleCharacters) to reveal it a little
+at a time: the lines stay where the whole text puts them.
 
 ```csharp
 public sealed class Label : Widget
@@ -91,17 +92,36 @@ public Color? Color { get; set; }
 
  [Color](MicroEngine.Color.md)?
 
-### <a id="MicroEngine_UI_Label_Lines"></a> Lines
+### <a id="MicroEngine_UI_Label_LinePitch"></a> LinePitch
 
-The lines the text is drawn in, after wrapping, as of the last layout.
+The distance from the top of one line to the top of the next, in UI units: the pitch of a text box whose lines
+sit further apart (or closer) than the font's own. Null (the default) is the font's line height plus one layout
+unit: 11 pixels with the built-in font. It holds for lines separated by <code>\n</code>, for wrapped text and for text
+being revealed alike, and the label's height follows it. On the canvas ([Canvas](MicroEngine.UI.UiSpace.md)) it is
+rounded to whole pixels, a half going up (12.5 is 13). A value that is not a number, or that is zero or less (on
+the canvas, after rounding: every line would be drawn on one row), counts as null.
 
 ```csharp
-public IReadOnlyList<string> Lines { get; }
+public float? LinePitch { get; set; }
 ```
 
 #### Property Value
 
- [IReadOnlyList](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist\-1)<[string](https://learn.microsoft.com/dotnet/api/system.string)\>
+ [float](https://learn.microsoft.com/dotnet/api/system.single)?
+
+### <a id="MicroEngine_UI_Label_Lines"></a> Lines
+
+The lines the text is drawn in, after wrapping, as of the last layout. <code>foreach</code> over them makes nothing.
+The list is the same one while the text is laid out the same way, and a new one after: a list a program kept
+goes on holding the lines of then.
+
+```csharp
+public TextLines Lines { get; }
+```
+
+#### Property Value
+
+ [TextLines](MicroEngine.UI.TextLines.md)
 
 ### <a id="MicroEngine_UI_Label_Localized"></a> Localized
 
@@ -189,16 +209,17 @@ public int? VisibleCharacters { get; set; }
 The part of each of [Lines](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Lines) that shows: all of it, or what [Reveal](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Reveal) or
 [VisibleCharacters](MicroEngine.UI.Label.md#MicroEngine_UI_Label_VisibleCharacters) lets through. While the label keeps its lines the list is the same one, brought
 up to date in place: a line that shows whole is the line itself, a line not reached is empty, and the one line
-being revealed is a new string each time another character of it shows. Nothing else is allocated, and nothing
-at all while what shows does not change.
+being revealed is a new string each time another character of it shows ([VisibleLine](MicroEngine.UI.Label.md#MicroEngine_UI_Label_VisibleLine_System_Int32_) gives the
+same without the string, and the label draws from it). Nothing else is allocated, nothing at all while what
+shows does not change, and nothing by <code>foreach</code>.
 
 ```csharp
-public IReadOnlyList<string> VisibleLines { get; }
+public TextLines VisibleLines { get; }
 ```
 
 #### Property Value
 
- [IReadOnlyList](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist\-1)<[string](https://learn.microsoft.com/dotnet/api/system.string)\>
+ [TextLines](MicroEngine.UI.TextLines.md)
 
 ### <a id="MicroEngine_UI_Label_Wrap"></a> Wrap
 
@@ -287,5 +308,22 @@ protected override void Update(float dt)
 #### Parameters
 
 `dt` [float](https://learn.microsoft.com/dotnet/api/system.single)
+
+### <a id="MicroEngine_UI_Label_VisibleLine_System_Int32_"></a> VisibleLine\(int\)
+
+What shows of line <code class="paramref">line</code> of [Lines](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Lines), without a copy: the whole line, the
+beginning of the one being revealed, or nothing of a line not reached or that the label does not have.
+
+```csharp
+public ReadOnlySpan<char> VisibleLine(int line)
+```
+
+#### Parameters
+
+`line` [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+#### Returns
+
+ [ReadOnlySpan](https://learn.microsoft.com/dotnet/api/system.readonlyspan\-1)<[char](https://learn.microsoft.com/dotnet/api/system.char)\>
 
 </div>

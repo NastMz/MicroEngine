@@ -330,37 +330,66 @@ public sealed class MenuExampleTests
     }
 }
 
-/// <summary>The achievements example (UI guide): a list built from widgets and a banner per unlock, one at a time.</summary>
+/// <summary>The achievements example: the engine's list in the scene, its banner in the game's own widgets, and a look of the example's own.</summary>
 [TestClass]
 public sealed class AchievementsExampleTests
 {
-    /// <summary>Every label's text under <paramref name="w"/>, in tree order, each followed by '|'.</summary>
-    private static string Text(MicroEngine.UI.Widget w) =>
-        (w is MicroEngine.UI.Label l ? l.Text + "|" : "") + string.Concat(w.Children.Select(Text));
-
     [TestMethod]
     public void ProgressShowsInTheListAndEveryUnlockGetsItsOwnBanner()
     {
         var (game, platform) = SettingsExampleTests.Start(new AchievementsExample());
         var scene = (AchievementsExample)game.Scenes.Current!;
-        Assert.AreEqual(0f, scene.Banner.Opacity, "no banner before an unlock");
+        Assert.IsNull(scene.Banner.Current, "no banner before an unlock");
+        Assert.AreSame(scene.Banner, ((MicroEngine.UI.Layer)game.Overlay.Content!).Children.Single(), "the banner is the game's, above every scene");
         Assert.AreEqual("COLLECT A GEM", ((MicroEngine.UI.Button)scene.Widgets.Focused!).Text);
 
         SettingsExampleTests.Press(game, platform, "confirm");
         Assert.IsTrue(scene.Tracker.IsUnlocked("first"));
         Assert.AreEqual(1, scene.Tracker.Progress("five"));
+        Assert.AreEqual("first", scene.Banner.Current!.Id);
         for (int i = 0; i < 30; i++) SettingsExampleTests.Frame(game, platform);
-        Assert.AreEqual(1f, scene.Banner.Opacity, 0.01f, "the banner slid in");
-        StringAssert.Contains(Text(scene.Banner), "FIRST GEM|");
-        StringAssert.Contains(Text(scene.Widgets.Content!), "FIRST GEM|UNLOCKED|");
-        StringAssert.Contains(Text(scene.Widgets.Content!), "GEM HOARDER|1/5|");
+        Assert.AreEqual(1f, scene.Banner.Queue.Shown, "the banner slid in");
 
         SettingsExampleTests.Press(game, platform, "right");
         SettingsExampleTests.Press(game, platform, "confirm");   // a second unlock while the first banner shows
         Assert.IsTrue(scene.Tracker.IsUnlocked("reset"));
-        StringAssert.Contains(Text(scene.Banner), "FIRST GEM|", "it waits for the first banner to leave");
-        for (int i = 0; i < 180; i++) SettingsExampleTests.Frame(game, platform);
-        StringAssert.Contains(Text(scene.Banner), "FRESH START|", "then shows in turn");
+        Assert.AreEqual("first", scene.Banner.Current!.Id, "it waits for the first banner to leave");
+        Assert.AreEqual(1, scene.Banner.Queue.Pending);
+        for (int i = 0; i < 200; i++) SettingsExampleTests.Frame(game, platform);
+        Assert.AreEqual("reset", scene.Banner.Current!.Id, "then shows in turn");
+
+        // Down from the buttons is the list; its cursor walks the achievements and stops at the last one.
+        SettingsExampleTests.Press(game, platform, "down");
+        Assert.AreSame(scene.List, scene.Widgets.Focused);
+        for (int i = 0; i < 5; i++) SettingsExampleTests.Press(game, platform, "down");
+        Assert.AreEqual(3, scene.List.Selected);
+        Assert.AreEqual((4, 0), (scene.List.VisibleRows, scene.List.FirstVisible), "the four achievements are in sight, the secret one among them");
+    }
+
+    [TestMethod]
+    public void TheOwnLookDrawsTheSameBannerAndTheSameRows()
+    {
+        var (game, platform) = SettingsExampleTests.Start(new AchievementsExample());
+        var scene = (AchievementsExample)game.Scenes.Current!;
+        Assert.IsNull(scene.Banner.Skin);
+        SettingsExampleTests.Press(game, platform, "right");
+        SettingsExampleTests.Press(game, platform, "right");
+        Assert.AreEqual("OWN LOOK", ((MicroEngine.UI.Button)scene.Widgets.Focused!).Text);
+        SettingsExampleTests.Press(game, platform, "confirm");
+        Assert.IsNotNull(scene.Banner.Skin);
+        Assert.IsNotNull(scene.List.RowSkin);
+        scene.Tracker.Unlock("first");
+        SettingsExampleTests.Frame(game, platform);
+        var frame = new MicroEngine.Kernel.FrameContext(1 / 60.0, 1 / 60.0, 1f, game.UpdateCount, 0);
+        game.Schedule.Run(MicroEngine.Kernel.FramePhase.Render, frame);       // the skins draw without a fault
+        game.Schedule.Run(MicroEngine.Kernel.FramePhase.Present, frame);
+        Assert.AreEqual("first", scene.Banner.Current!.Id);
+
+        game.Scenes.Pop();
+        SettingsExampleTests.Frame(game, platform);
+        Assert.IsNull(game.Overlay.Content, "the example takes its banner down when it leaves");
+        scene.Tracker.Unlock("reset");
+        Assert.AreEqual(0, scene.Banner.Queue.Pending, "and detaches it: a scene that left hears no more unlocks");
     }
 }
 

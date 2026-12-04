@@ -97,7 +97,10 @@ public readonly record struct UiContext(IFont Font, UiTheme Theme, float Unit, f
     public Localizer? Localization { get; init; }
 
     /// <summary>Whether the language in use reads right to left: text then starts from the right edge of its widget.</summary>
-    public bool RightToLeft => Localization?.RightToLeft ?? false;
+    public bool RightToLeft => Direction ?? Localization?.RightToLeft ?? false;
+
+    /// <summary>The direction of the language in use when the root already knows it, so drawing does not ask the localizer for every line.</summary>
+    internal bool? Direction { get; init; }
 
     /// <summary>
     /// Whether widgets are placed on whole units (false by default): set by a root on the canvas

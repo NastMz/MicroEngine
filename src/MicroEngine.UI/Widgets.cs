@@ -7,8 +7,9 @@ namespace MicroEngine.UI;
 
 /// <summary>
 /// Text that does nothing: a heading, a value, a hint, a line of dialogue. Lines are separated by <c>\n</c>; with
-/// <see cref="Wrap"/> and a fixed <see cref="Widget.Width"/> the text also breaks between words to fit. Set
-/// <see cref="VisibleCharacters"/> to reveal it a little at a time: the lines stay where the whole text puts them.
+/// <see cref="Wrap"/> and a fixed <see cref="Widget.Width"/> the text also breaks between words to fit, and
+/// <see cref="LinePitch"/> sets how far apart the lines are. Set <see cref="VisibleCharacters"/> to reveal it a little
+/// at a time: the lines stay where the whole text puts them.
 /// </summary>
 public sealed class Label : Widget
 {
@@ -74,42 +75,73 @@ public sealed class Label : Widget
     /// </example>
     public TextReveal? Reveal { get; set; }
 
-    /// <summary>The lines the text is drawn in, after wrapping, as of the last layout.</summary>
-    public IReadOnlyList<string> Lines => _lines;
+    /// <summary>
+    /// The distance from the top of one line to the top of the next, in UI units: the pitch of a text box whose lines
+    /// sit further apart (or closer) than the font's own. Null (the default) is the font's line height plus one layout
+    /// unit: 11 pixels with the built-in font. It holds for lines separated by <c>\n</c>, for wrapped text and for text
+    /// being revealed alike, and the label's height follows it. On the canvas (<see cref="UiSpace.Canvas"/>) it is
+    /// rounded to whole pixels, a half going up (12.5 is 13). A value that is not a number, or that is zero or less (on
+    /// the canvas, after rounding: every line would be drawn on one row), counts as null.
+    /// </summary>
+    public float? LinePitch { get; set; }
+
+    /// <summary>The pitch in use, or null for the font's own (line height plus a unit).</summary>
+    private float? PitchOf(in UiContext context) =>
+        LinePitch is { } pitch && float.IsFinite(pitch) && (context.PixelSnap ? MathF.Floor(pitch + 0.5f) : pitch) is > 0 and var used ? used : null;
+
+    /// <summary>
+    /// The lines the text is drawn in, after wrapping, as of the last layout. <c>foreach</c> over them makes nothing.
+    /// The list is the same one while the text is laid out the same way, and a new one after: a list a program kept
+    /// goes on holding the lines of then.
+    /// </summary>
+    public TextLines Lines => _lineList;
+    private TextLines _lineList = new([""]);
+    private int[] _starts = [0];                // where each line starts in the text, past what a wrap took
 
     /// <summary>
     /// The part of each of <see cref="Lines"/> that shows: all of it, or what <see cref="Reveal"/> or
     /// <see cref="VisibleCharacters"/> lets through. While the label keeps its lines the list is the same one, brought
     /// up to date in place: a line that shows whole is the line itself, a line not reached is empty, and the one line
-    /// being revealed is a new string each time another character of it shows. Nothing else is allocated, and nothing
-    /// at all while what shows does not change.
+    /// being revealed is a new string each time another character of it shows (<see cref="VisibleLine"/> gives the
+    /// same without the string, and the label draws from it). Nothing else is allocated, nothing at all while what
+    /// shows does not change, and nothing by <c>foreach</c>.
     /// </summary>
-    public IReadOnlyList<string> VisibleLines
+    public TextLines VisibleLines
     {
         get
         {
-            if (ShownCharacters() is not { } count) return _lines;
+            if (ShownCharacters() is not { } count) return _lineList;
             bool sameLines = ReferenceEquals(_visibleOf, _lines) && _visible is not null;
-            if (sameLines && _visibleCount == count) return _visible!;
+            if (sameLines && _visibleCount == count) return _visibleList!;
             // The same list while the lines are the same: only the entries that changed are written.
             var visible = sameLines ? _visible! : new string[_lines.Length];
-            int at = 0;
             for (int i = 0; i < _lines.Length; i++)
             {
                 var line = _lines[i];
-                at = StartOf(line, at);
-                int shown = Math.Clamp(count - at, 0, line.Length);
+                int shown = Math.Clamp(count - _starts[i], 0, line.Length);
                 if (shown == line.Length) visible[i] = line;
                 else if (shown == 0) visible[i] = "";
                 else if (!sameLines || visible[i] is not { } was || was.Length != shown) visible[i] = line[..shown];
-                at += line.Length;
             }
+            if (!sameLines) _visibleList = new TextLines(visible);
             (_visible, _visibleOf, _visibleCount) = (visible, _lines, count);
-            return visible;
+            return _visibleList!;
         }
     }
     private string[]? _visible, _visibleOf;
+    private TextLines? _visibleList;
     private int _visibleCount;
+
+    /// <summary>
+    /// What shows of line <paramref name="line"/> of <see cref="Lines"/>, without a copy: the whole line, the
+    /// beginning of the one being revealed, or nothing of a line not reached or that the label does not have.
+    /// </summary>
+    public ReadOnlySpan<char> VisibleLine(int line)
+    {
+        if ((uint)line >= (uint)_lines.Length) return default;
+        string text = _lines[line];
+        return ShownCharacters() is { } count ? text.AsSpan(0, Math.Clamp(count - _starts[line], 0, text.Length)) : text;
+    }
 
     /// <summary>How many <c>char</c>s of the text show, or null for all: the reveal's, once it is revealing this text, else <see cref="VisibleCharacters"/>.</summary>
     private int? ShownCharacters() =>
@@ -150,6 +182,14 @@ public sealed class Label : Widget
         float width = Wrap && Width is { } w ? w : float.PositiveInfinity;
         if (_laidOut == (_text, context.Font, width)) return;
         _lines = float.IsPositiveInfinity(width) ? _text.Split('\n') : [.. context.Font.Wrap(_text, width)];
+        _lineList = new TextLines(_lines);
+        if (_starts.Length != _lines.Length) _starts = new int[_lines.Length];
+        int at = 0;
+        for (int i = 0; i < _lines.Length; i++)
+        {
+            _starts[i] = at = StartOf(_lines[i], at);
+            at += _lines[i].Length;
+        }
         _laidOut = (_text, context.Font, width);
     }
 
@@ -157,28 +197,48 @@ public sealed class Label : Widget
     protected override Vector2 MeasureContent(UiContext context)
     {
         LayOut(context);
-        float width = _lines.Max(l => context.Font.MeasureWidth(l));
-        return new Vector2(width, _lines.Length * context.Font.LineHeight + (_lines.Length - 1) * context.Unit);
+        float width = 0;
+        foreach (string line in _lines) width = MathF.Max(width, context.Font.MeasureWidth(line));
+        int count = _lines.Length;
+        float height = PitchOf(context) is { } pitch ? (count - 1) * pitch + context.Font.LineHeight
+            : count * context.Font.LineHeight + (count - 1) * context.Unit;
+        return new Vector2(width, height);
     }
 
     /// <inheritdoc/>
     protected override void DrawContent(IRenderer renderer, UiContext context)
     {
         LayOut(context);
+        var font = context.Font;
         var color = Color is { } own ? context.Fade(own) : IsEnabledInTree ? context.Theme.Text : context.Theme.Muted;
-        float y = Bounds.Y;
-        var lines = VisibleLines;
-        if (_lineStarts is null || _lineStarts.Length != lines.Count) _lineStarts = new float[lines.Count];
-        for (int i = 0; i < lines.Count; i++)
+        float y = Bounds.Y, pitch = PitchOf(context) ?? font.LineHeight + context.Unit;
+        int? count = ShownCharacters();
+        if (_lineStarts is null || _lineStarts.Length != _lines.Length) _lineStarts = new float[_lines.Length];
+        var shadow = new Vector2(context.Unit);
+        for (int i = 0; i < _lines.Length; i++)
         {
-            string line = lines[i];
+            string line = _lines[i];
+            int shown = count is { } c ? Math.Clamp(c - _starts[i], 0, line.Length) : line.Length;
             // A right-to-left line starts from the right edge; revealed a little at a time, it grows leftwards.
-            float x = context.RightToLeft ? MathF.Round(Bounds.Right - context.Font.MeasureWidth(line)) : Bounds.X;
-            _lineStarts[i] = x;
-            var at = new Vector2(x, y);
-            if (Shadow) context.Font.DrawShadowed(renderer, line, at, color, context.Theme.TextShadow, new Vector2(context.Unit));
-            else context.Font.Draw(renderer, line, at, color);
-            y += context.Font.LineHeight + context.Unit;
+            if (shown == line.Length)
+            {
+                // A line that shows whole is drawn as the string it is.
+                float x = context.RightToLeft ? MathF.Round(Bounds.Right - font.MeasureWidth(line)) : Bounds.X;
+                _lineStarts[i] = x;
+                if (Shadow) font.DrawShadowed(renderer, line, new Vector2(x, y), color, context.Theme.TextShadow, shadow);
+                else font.Draw(renderer, line, new Vector2(x, y), color);
+            }
+            else
+            {
+                // The line being revealed is drawn from its characters, with no string made for what shows of it.
+                var part = line.AsSpan(0, shown);
+                float x = context.RightToLeft ? MathF.Round(Bounds.Right - font.MeasureWidth(part)) : Bounds.X;
+                _lineStarts[i] = x;
+                if (shown == 0) { }
+                else if (Shadow) font.DrawShadowed(renderer, part, new Vector2(x, y), color, context.Theme.TextShadow, shadow);
+                else font.Draw(renderer, part, new Vector2(x, y), color);
+            }
+            y += pitch;
         }
     }
 }

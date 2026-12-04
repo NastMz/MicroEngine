@@ -103,6 +103,30 @@ public static class ContentTool
         }
     }
 
+    /// <summary>
+    /// The frames of a sheet whose anchor lies on a fraction of a pixel, as one message: drawn at a whole position
+    /// such a frame is between two pixels, and graphics hardware differs on which one each texel lands on.
+    /// </summary>
+    private static string? FractionalAnchors(SpriteSheet sheet)
+    {
+        static bool Whole(float v) => MathF.Abs(v - MathF.Round(v)) < 0.01f;
+        static string At(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        SheetFrame? first = null;
+        int count = 0;
+        foreach (var frame in sheet.Frames)
+        {
+            if (Whole(frame.Origin.X) && Whole(frame.Origin.Y)) continue;
+            first ??= frame;
+            count++;
+        }
+        if (first is null) return null;
+        var o = first.Origin;
+        return $"{count} {(count == 1 ? "frame has its" : "frames have their")} anchor between two pixels (the first is '{first.Name}', {first.Image.Width}x{first.Image.Height}, anchored at ({At(o.X)}, {At(o.Y)})). "
+            + "Drawn at a whole position such a frame lies a fraction of a pixel off, and pixel art then shows a pixel apart on different graphics hardware. "
+            // The anchor that leaves the picture where corner snapping puts it: floor(p - a + 0.5) is p - ceil(a - 0.5).
+            + $"Give the anchor in whole pixels (\"origin\": [{At(MathF.Ceiling(o.X - 0.5f))}, {At(MathF.Ceiling(o.Y - 0.5f))}] draws it where effects snapped by their corner draw it) or a pivot that gives one; smooth, filtered art can ignore this.";
+    }
+
     private static SpriteSheet? Describe(string contentDir, string path, HashSet<string> files, out string? image)
     {
         image = null;
@@ -218,7 +242,10 @@ public static class ContentTool
                     try
                     {
                         if (Describe(contentDir, path, set, out _) is { } sheet)
+                        {
                             foreach (string stray in StrayMarks(sheet)) Warn(stray);
+                            if (FractionalAnchors(sheet) is { } between) Warn(between);
+                        }
                     }
                     catch (Exception e) when (e is InvalidDataException or FileNotFoundException or NotSupportedException)
                     {
@@ -364,7 +391,7 @@ public static class ContentTool
 
     /// <summary>
     /// The C# file that names every content file as a constant holding its path, in classes that follow the folders.
-    /// A sheet, an Aseprite file or an atlas becomes a class with its <c>Path</c> and the names of its sprites, strips
+    /// A sheet, an Aseprite file or an atlas becomes a class with its <c>Path</c> and the names of its sprites, strips, points, boxes
     /// (the numbered frames <c>atlas.Frames</c> takes) and clips, so a name that no longer exists fails to compile.
     /// </summary>
     public static string Names(string contentDir, string @namespace, string className)
@@ -406,7 +433,7 @@ public static class ContentTool
         {
             string indent = new(' ', depth * 4), self = identifier ?? Identifier(Name);
             code.Append(indent).Append(declaration).Append(' ').Append(self).Append('\n').Append(indent).Append("{\n");
-            var taken = new HashSet<string>(StringComparer.Ordinal) { self };
+            var taken = new HashSet<string>(ObjectMembers, StringComparer.Ordinal) { self };
             // Folders first, so a file named like a folder is the one that takes a suffix.
             var folders = Folders.Values.Select(f => (Node: f, Id: Unique(Identifier(f.Name), taken))).ToList();
             // Two files of one name in a folder are told apart by their extensions; a description keeps the bare name.
@@ -458,17 +485,22 @@ public static class ContentTool
             Group(code, depth + 1, "Sprites", "The sprites, by the name atlas[name] takes.", names, id);
             if (strips.Count > 0) Group(code, depth + 1, "Strips", "Runs of numbered sprites, by the name atlas.Frames(name) takes.", strips, id);
             if (sheet.Clips.Count > 0) Group(code, depth + 1, "Clips", "The animations, by the name atlas.Clip(name) and an Animator take.", [.. sheet.Clips.Select(c => c.Name)], id);
+            // Each name once, in the order the frames first carry it.
+            string[] points = [.. sheet.Frames.SelectMany(f => f.Points).Select(p => p.Name).Distinct(StringComparer.Ordinal)];
+            string[] boxes = [.. sheet.Frames.SelectMany(f => f.Boxes).Select(b => b.Name).Distinct(StringComparer.Ordinal)];
+            if (points.Length > 0) Group(code, depth + 1, "Points", "The points of its frames, by the name sprite.Point(name) takes.", points, id);
+            if (boxes.Length > 0) Group(code, depth + 1, "Boxes", "The boxes of its frames, by the name sprite.Box(name) takes.", boxes, id);
             code.Append(indent).Append("}\n");
         }
 
         private static void Group(StringBuilder code, int depth, string name, string summary, IReadOnlyList<string> values, string owner)
         {
             // A class cannot hold a member of its own name ("sprites.sheet" would hold a class Sprites).
-            if (name == owner) name = name[..^1] + "Names";
+            if (name == owner) name = (name == "Boxes" ? "Box" : name[..^1]) + "Names";
             string indent = new(' ', depth * 4);
             code.Append('\n').Append(indent).Append("/// <summary>").Append(summary).Append("</summary>\n");
             code.Append(indent).Append("public static class ").Append(name).Append('\n').Append(indent).Append("{\n");
-            var taken = new HashSet<string>(StringComparer.Ordinal) { name, owner };
+            var taken = new HashSet<string>(ObjectMembers, StringComparer.Ordinal) { name, owner };
             foreach (var value in values)
                 code.Append(indent).Append("    public const string ").Append(Unique(Identifier(value), taken)).Append(" = ").Append(Literal(value)).Append(";\n");
             code.Append(indent).Append("}\n");
@@ -482,19 +514,33 @@ public static class ContentTool
         }
     }
 
-    /// <summary>A C# identifier for a file, folder or sprite name: words joined in PascalCase, an underscore before a leading digit.</summary>
+    /// <summary>
+    /// The members every class has: a constant or a nested class of one of these names would hide it (warning CS0108,
+    /// an error in a project that treats warnings as errors), so such a name takes a suffix as a repeated one does.
+    /// </summary>
+    private static readonly string[] ObjectMembers = ["Equals", "GetHashCode", "GetType", "ToString", "ReferenceEquals", "MemberwiseClone", "Finalize"];
+
+    /// <summary>
+    /// A C# identifier for a file, folder, sprite, point or box name: words joined in PascalCase, an underscore before
+    /// a leading digit. Letters and digits of any alphabet are kept (C# takes them in identifiers); everything else
+    /// separates words.
+    /// </summary>
     public static string Identifier(string name)
     {
+        // What C# lets an identifier hold beyond its first character, less the marks and connectors that would not
+        // survive as a word of their own: letters, letter numbers and decimal digits.
+        static bool Kept(char c) => char.GetUnicodeCategory(c) is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+            or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.LetterNumber or UnicodeCategory.DecimalDigitNumber;
         var id = new StringBuilder(name.Length);
         bool upper = true;
         foreach (char c in name)
         {
-            if (!char.IsAsciiLetterOrDigit(c)) { upper = true; continue; }
+            if (!Kept(c)) { upper = true; continue; }
             id.Append(upper ? char.ToUpperInvariant(c) : c);
             upper = false;
         }
         if (id.Length == 0) return "_";
-        if (char.IsAsciiDigit(id[0])) id.Insert(0, '_');
+        if (char.IsDigit(id[0])) id.Insert(0, '_');
         return id.ToString();
     }
 

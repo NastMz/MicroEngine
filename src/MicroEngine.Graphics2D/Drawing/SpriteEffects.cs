@@ -10,6 +10,26 @@ public readonly record struct SpriteEffect
     internal long Id { get; }
 }
 
+/// <summary>What a <see cref="SpriteEffects"/> rounds to whole pixels when it draws (<see cref="SpriteEffects.Snap"/>).</summary>
+public enum SpriteSnap
+{
+    /// <summary>Nothing: an effect is drawn where it was played, on a fraction of a pixel if that is where it is.</summary>
+    None,
+    /// <summary>
+    /// The frame's top-left corner, as it is drawn (mirrored and scaled): the position less the distance to the anchor,
+    /// rounded once to the nearest whole pixel, a half going up (<c>floor(x + 0.5)</c>). Every texel of the frame
+    /// covers whole pixels whatever the anchor. What pixel art on a low-resolution canvas wants.
+    /// </summary>
+    Corner,
+    /// <summary>
+    /// The position alone, to the nearest whole pixel, a half going to the even one; the anchor is subtracted as the
+    /// sheet has it. A frame anchored on a whole pixel is on whole pixels; one anchored on a fraction lies between two,
+    /// where graphics hardware and software renderers pick different texels. For a game whose recorded pictures were
+    /// made this way.
+    /// </summary>
+    Position,
+}
+
 /// <summary>
 /// One-shot sprite animations: "play this clip once here, after a delay, mirrored, tinted, then go away". Impacts,
 /// puffs of smoke, sparkles and explosions are each one call, with no object to keep and nothing to remove. A scene
@@ -50,6 +70,7 @@ public sealed class SpriteEffects : IStateHashed
         public Color Tint;
         public int Layer;
         public float Depth;
+        public float Scale;
     }
 
     private Playing[] _playing;
@@ -69,10 +90,22 @@ public sealed class SpriteEffects : IStateHashed
     /// <summary>Whether any effect is waiting or playing: a turn-based rule waits for it before going on.</summary>
     public bool Busy => _count > 0;
     /// <summary>
-    /// Whether effects are drawn on whole pixels (their position rounded), as pixel art on a low-resolution canvas wants.
-    /// False by default: an effect is drawn where it was played.
+    /// What is rounded to whole pixels when the effects are drawn: nothing (the default), the frame's corner or the
+    /// position alone. The rounding is done in the coordinates the effects are drawn in: under a camera that is itself
+    /// on whole pixels at a zoom of 1 those are the canvas's pixels.
     /// </summary>
-    public bool SnapToPixels { get; set; }
+    public SpriteSnap Snap { get; set; }
+    /// <summary>
+    /// Whether effects are drawn on whole pixels, as pixel art on a low-resolution canvas wants. Setting it true asks
+    /// for <see cref="SpriteSnap.Corner"/> (the frame's top-left texel lands on a whole pixel whatever the anchor: a
+    /// frame of 25 pixels anchored at its middle, 12.5, played at 100 is drawn from 88) unless <see cref="Snap"/>
+    /// already names a rule; false is <see cref="SpriteSnap.None"/>.
+    /// </summary>
+    public bool SnapToPixels
+    {
+        get => Snap != SpriteSnap.None;
+        set => Snap = !value ? SpriteSnap.None : Snap == SpriteSnap.None ? SpriteSnap.Corner : Snap;
+    }
 
     /// <summary>Plays <paramref name="clip"/> once with its anchor at <paramref name="at"/>, then removes it.</summary>
     /// <param name="clip">The frames and their timing (<see cref="SpriteAtlas.Clip(string, bool?)"/>).</param>
@@ -83,12 +116,14 @@ public sealed class SpriteEffects : IStateHashed
     /// <param name="framesPerSecond">Plays it at this rate instead of the clip's own timing.</param>
     /// <param name="layer">Its layer in a <see cref="SortedRenderer"/> block.</param>
     /// <param name="depth">Its depth within the layer in a <see cref="SortedRenderer"/> block.</param>
+    /// <param name="scale">Its size, as a multiple of the frames' own (1 by default): the frames grow or shrink around their anchor, which stays at <paramref name="at"/>.</param>
     /// <returns>The effect, to ask about, move or stop; most callers ignore it.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="framesPerSecond"/> is not a positive number.</exception>
-    public SpriteEffect Play(AnimationClip clip, Vector2 at, float delay = 0, bool flipX = false, Color? tint = null, float? framesPerSecond = null, int layer = 0, float depth = 0)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="framesPerSecond"/> or <paramref name="scale"/> is not a positive number.</exception>
+    public SpriteEffect Play(AnimationClip clip, Vector2 at, float delay = 0, bool flipX = false, Color? tint = null, float? framesPerSecond = null, int layer = 0, float depth = 0, float scale = 1)
     {
         ArgumentNullException.ThrowIfNull(clip);
         if (framesPerSecond is { } rate && (!(rate > 0) || float.IsInfinity(rate))) throw new ArgumentOutOfRangeException(nameof(framesPerSecond), rate, "An effect's rate is positive.");
+        if (!(scale > 0) || float.IsInfinity(scale)) throw new ArgumentOutOfRangeException(nameof(scale), scale, "An effect's scale is positive.");
         if (_count == _playing.Length) Array.Resize(ref _playing, _playing.Length * 2);
         long id = _nextId++;
         _playing[_count++] = new Playing
@@ -96,7 +131,7 @@ public sealed class SpriteEffects : IStateHashed
             // A delay that never ends would keep whoever waits on Busy waiting for ever.
             Id = id, Clip = clip, At = at, Delay = delay > 0 && float.IsFinite(delay) ? delay : 0, FlipX = flipX, Tint = tint ?? Color.White,
             // A clip with a fixed rate is counted in frames, exactly as (int)(time * rate).
-            Rate = framesPerSecond ?? (clip.HasFrameDurations ? 0 : clip.FramesPerSecond), Layer = layer, Depth = float.IsFinite(depth) ? depth : 0,
+            Rate = framesPerSecond ?? (clip.HasFrameDurations ? 0 : clip.FramesPerSecond), Layer = layer, Depth = float.IsFinite(depth) ? depth : 0, Scale = scale,
         };
         return new SpriteEffect(id);
     }
@@ -172,9 +207,21 @@ public sealed class SpriteEffects : IStateHashed
             var frames = p.Clip.Frames;
             int index = p.Rate > 0 ? Math.Clamp((int)(p.Time * p.Rate), 0, frames.Count - 1) : p.Clip.FrameIndexOnce(p.Time);
             var frame = frames[index];
-            var at = SnapToPixels ? new Vector2(MathF.Round(p.At.X), MathF.Round(p.At.Y)) : p.At;
+            // From the frame's top-left corner to its anchor, as it is drawn: mirrored and scaled.
+            var anchor = p.FlipX ? new Vector2(frame.Source.Width - frame.Origin.X, frame.Origin.Y) : frame.Origin;
+            if (p.Scale != 1) anchor *= p.Scale;
+            var corner = Snap switch
+            {
+                // One rounding of the corner itself, a half up on both sides of zero: a frame anchored on a half
+                // pixel is not left between two, where one machine's graphics hardware and another's pick
+                // different texels, and something moving half a pixel a step advances evenly.
+                SpriteSnap.Corner => new Vector2(MathF.Floor(p.At.X - anchor.X + 0.5f), MathF.Floor(p.At.Y - anchor.Y + 0.5f)),
+                // As it always was, bit for bit: the position to the even pixel on a half, the anchor as it is.
+                SpriteSnap.Position => new Vector2(MathF.Round(p.At.X), MathF.Round(p.At.Y)) - anchor,
+                _ => p.At - anchor,
+            };
             sorted?.At(p.Layer, p.Depth);
-            renderer.Draw(frame.Texture, frame.Source, at - (p.FlipX ? new Vector2(frame.Source.Width - frame.Origin.X, frame.Origin.Y) : frame.Origin), p.Tint, new DrawOptions(FlipX: p.FlipX));
+            renderer.Draw(frame.Texture, frame.Source, corner, p.Tint, p.Scale != 1 ? new DrawOptions(FlipX: p.FlipX, Scale: new Vector2(p.Scale)) : new DrawOptions(FlipX: p.FlipX));
         }
         sorted?.At(layer, depth);
     }

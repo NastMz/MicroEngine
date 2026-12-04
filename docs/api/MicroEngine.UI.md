@@ -8,6 +8,25 @@ Guide: [UI widgets](../manual/ui.md)
 
 ### Classes
 
+ [AchievementBanner](MicroEngine.UI.AchievementBanner.md)
+
+"Achievement unlocked" banners, one at a time: every unlock of a tracker is queued and shown for a few seconds,
+sliding in from the nearest edge and out again. It reads no input and lets the pointer through, so play goes on
+under it. Put it in the game's own widgets (<code>Game.Overlay</code>) and it stays up while scenes change:
+<code>Overlay.Content = new Layer().Add(new AchievementBanner(Achievements), Anchor.Top, new Vector2(0, 4));</code>
+The queue and its timing are [Queue](MicroEngine.UI.AchievementBanner.md#MicroEngine_UI_AchievementBanner_Queue) (a [NoticeQueue`1](MicroEngine.UI.md), part of the state hash); the look
+is the theme's, or the game's own with [Skin](MicroEngine.UI.AchievementBanner.md#MicroEngine_UI_AchievementBanner_Skin). While nothing shows it takes no room and draws nothing.
+
+ [AchievementList](MicroEngine.UI.AchievementList.md)
+
+The list of a game's achievements: a box with a title, the count of unlocked ones, and a row per achievement with
+its icon, name, description and state (unlocked ones lit, locked ones dimmed, a bar under the progressive ones,
+secrets shown as a placeholder). The cursor moves with up and down and stops at the ends, and the rows scroll to
+keep it in sight ([Cursor](MicroEngine.UI.AchievementList.md#MicroEngine_UI_AchievementList_Cursor), a [MenuCursor](MicroEngine.UI.MenuCursor.md)); a press on a row puts the cursor there and the
+wheel moves it. By default it fills the view less a margin; give it a [Width](MicroEngine.UI.Widget.md#MicroEngine_UI_Widget_Width) and a
+[Height](MicroEngine.UI.Widget.md#MicroEngine_UI_Widget_Height) for another size. It takes the focus. The look is the theme's, or the game's own row by
+row with [RowSkin](MicroEngine.UI.AchievementList.md#MicroEngine_UI_AchievementList_RowSkin).
+
  [Button](MicroEngine.UI.Button.md)
 
 A button: confirm while it has the focus, or a click (a press and release of the pointer on it), raises
@@ -22,8 +41,9 @@ Focus moves between cells by direction, as it does anywhere in the tree.
  [Label](MicroEngine.UI.Label.md)
 
 Text that does nothing: a heading, a value, a hint, a line of dialogue. Lines are separated by <code>\n</code>; with
-[Wrap](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Wrap) and a fixed [Width](MicroEngine.UI.Widget.md#MicroEngine_UI_Widget_Width) the text also breaks between words to fit. Set
-[VisibleCharacters](MicroEngine.UI.Label.md#MicroEngine_UI_Label_VisibleCharacters) to reveal it a little at a time: the lines stay where the whole text puts them.
+[Wrap](MicroEngine.UI.Label.md#MicroEngine_UI_Label_Wrap) and a fixed [Width](MicroEngine.UI.Widget.md#MicroEngine_UI_Widget_Width) the text also breaks between words to fit, and
+[LinePitch](MicroEngine.UI.Label.md#MicroEngine_UI_Label_LinePitch) sets how far apart the lines are. Set [VisibleCharacters](MicroEngine.UI.Label.md#MicroEngine_UI_Label_VisibleCharacters) to reveal it a little
+at a time: the lines stay where the whole text puts them.
 
  [Layer](MicroEngine.UI.Layer.md)
 
@@ -41,6 +61,13 @@ show of a list longer than its box. It holds no labels and draws nothing: the sc
 and reads [Index](MicroEngine.UI.MenuCursor.md#MicroEngine_UI_MenuCursor_Index). For a menu with layout, the mouse and touch built in, use widgets instead
 ([Button](MicroEngine.UI.Button.md) in a [Stack](MicroEngine.UI.Stack.md), with a [ControlSkin](MicroEngine.UI.ControlSkin.md) for the look); with a cursor, the
 scene maps its own pointer through [MoveTo](MicroEngine.UI.MenuCursor.md#MicroEngine_UI_MenuCursor_MoveTo_System_Int32_).
+
+ [NoticeQueue<T\>](MicroEngine.UI.NoticeQueue\-1.md)
+
+Notices shown one at a time: an unlock banner, a "saved" mark, a pickup line. It keeps which one shows, for how
+long, how far in or out it is, and the ones waiting behind it; it holds no look and draws nothing. Advance it with
+the clock of whatever shows it: a widget of the game's own widgets (<code>Game.Overlay</code>) stays up while scenes
+change. <code>AchievementBanner</code> shows a game's unlocks with one.
 
  [Panel](MicroEngine.UI.Panel.md)
 
@@ -79,6 +106,12 @@ Delete, the arrows, Home and End edit, Enter submits, Escape leaves the field, T
 focus. Shift with the arrows, Home or End selects, as does dragging the pointer across the text; Ctrl (Command on
 macOS) with A selects everything, and with C, X and V copies, cuts and pastes through the root's
 [Clipboard](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_Clipboard). A gamepad edits nothing but moves the caret with left and right and submits with confirm.
+
+ [TextLines](MicroEngine.UI.TextLines.md)
+
+The lines of a text, as a [Label](MicroEngine.UI.Label.md) or a [TextReveal](MicroEngine.UI.TextReveal.md) gives them: a list of strings that
+<code>foreach</code> walks without making anything (its enumerator is a value), so a box that draws its lines every frame
+writes the obvious loop. Read through `IReadOnlyList`1` it is a list like any other.
 
  [TextReveal](MicroEngine.UI.TextReveal.md)
 
@@ -121,6 +154,14 @@ focus, act on the engine's actions while they have it and on the pointer. Derive
 
 ### Structs
 
+ [AchievementBannerState](MicroEngine.UI.AchievementBannerState.md)
+
+What an unlock banner shows when it is drawn, as its skin receives it ([AchievementBannerSkin](MicroEngine.UI.AchievementBannerSkin.md)).
+
+ [AchievementRowState](MicroEngine.UI.AchievementRowState.md)
+
+A row of an achievement list when it is drawn, as its skin receives it ([AchievementRowSkin](MicroEngine.UI.AchievementRowSkin.md)).
+
  [ControlState](MicroEngine.UI.ControlState.md)
 
 The state a control is in when it is drawn, as its skin receives it ([ControlSkin](MicroEngine.UI.ControlSkin.md)).
@@ -128,6 +169,11 @@ The state a control is in when it is drawn, as its skin receives it ([ControlSki
  [FocusChange](MicroEngine.UI.FocusChange.md)
 
 A move of the focus, as [FocusChanged](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_FocusChanged) reports it.
+
+ [TextLines.Enumerator](MicroEngine.UI.TextLines.Enumerator.md)
+
+Walks the lines of a [TextLines](MicroEngine.UI.TextLines.md). A value: <code>foreach</code> makes nothing. It is also an
+`IEnumerator`1` of strings, for code that keeps one in a variable of that type (which boxes it).
 
  [UiClip](MicroEngine.UI.UiClip.md)
 
@@ -160,6 +206,17 @@ What a widget is asked to do by the engine's actions ([UiActions](MicroEngine.UI
 The view a [UiRoot](MicroEngine.UI.UiRoot.md) lives in: where its widgets are laid out and drawn, and in which units.
 
 ### Delegates
+
+ [AchievementBannerSkin](MicroEngine.UI.AchievementBannerSkin.md)
+
+Draws an unlock banner in the game's own look, from its <code class="paramref">state</code>: the box, the icon, the lines and
+the way it comes in and goes out. Set on [Skin](MicroEngine.UI.AchievementBanner.md#MicroEngine_UI_AchievementBanner_Skin); the banner keeps its queue, its
+timing and its size.
+
+ [AchievementRowSkin](MicroEngine.UI.AchievementRowSkin.md)
+
+Draws one row of an [AchievementList](MicroEngine.UI.AchievementList.md) in the game's own look, from its <code class="paramref">state</code>. Set on
+[RowSkin](MicroEngine.UI.AchievementList.md#MicroEngine_UI_AchievementList_RowSkin); the list keeps its cursor, its window and the rows' places.
 
  [ControlSkin](MicroEngine.UI.ControlSkin.md)
 

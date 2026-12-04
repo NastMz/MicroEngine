@@ -204,6 +204,22 @@ public Vector2 Offset { get; set; }
 
  [Vector2](https://learn.microsoft.com/dotnet/api/system.numerics.vector2)
 
+### <a id="MicroEngine_UI_UiRoot_PointerInput"></a> PointerInput
+
+Whether the widgets take the pointer (true by default): the mouse, touch and the wheel. Off, the root is driven
+by the actions alone (keyboard and gamepad): presses and the wheel over its widgets go on to gameplay as if the
+root were not there, nothing is hovered, and the pointer over them is not on the UI
+([Contains](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_Contains_System_Numerics_Vector2_) is false). For a menu that was never meant to be clicked, or one whose game reads taps
+on the canvas itself. Turning it off lets go of a press in course.
+
+```csharp
+public bool PointerInput { get; set; }
+```
+
+#### Property Value
+
+ [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
 ### <a id="MicroEngine_UI_UiRoot_PointerToUi"></a> PointerToUi
 
 Maps a pointer event's position (virtual canvas pixels, [Position](MicroEngine.Input.InputEvent.md#MicroEngine_Input_InputEvent_Position)) into UI units. The engine
@@ -383,7 +399,7 @@ public bool Focus(Widget? widget)
 Takes an event as the UI's input layer (see [IInputLayer](MicroEngine.Input.IInputLayer.md)): a pointer press on the content, everything
 of a press it took, the wheel over the content, and keys while a text field has the focus. Taken events are
 applied at the next [Update](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_Update_System_Single_). Pointer moves are watched (for the hover) but left to gameplay, and text
-goes to the text channel.
+goes to the text channel. Without [PointerInput](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_PointerInput) it takes keys only.
 
 ```csharp
 public bool Handle(in InputEvent e)

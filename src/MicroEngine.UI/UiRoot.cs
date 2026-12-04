@@ -82,6 +82,9 @@ public sealed class UiRoot : IInputLayer, IStateHashed
         TextInput = text;
     }
 
+    /// <summary>The input map the root reads its actions from, for widgets of the engine that read them themselves.</summary>
+    internal InputMap Input => _input;
+
     /// <summary>The text channel text fields type through, or null.</summary>
     public TextInput? TextInput { get; }
 
@@ -150,6 +153,28 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     public bool AutoFocus { get; set; } = true;
     /// <summary>Whether moving the focus past the last widget in a direction continues from the other side (true by default).</summary>
     public bool WrapFocus { get; set; } = true;
+
+    /// <summary>
+    /// Whether the widgets take the pointer (true by default): the mouse, touch and the wheel. Off, the root is driven
+    /// by the actions alone (keyboard and gamepad): presses and the wheel over its widgets go on to gameplay as if the
+    /// root were not there, nothing is hovered, and the pointer over them is not on the UI
+    /// (<see cref="Contains"/> is false). For a menu that was never meant to be clicked, or one whose game reads taps
+    /// on the canvas itself. Turning it off lets go of a press in course.
+    /// </summary>
+    public bool PointerInput
+    {
+        get => _pointerInput;
+        set
+        {
+            if (value == _pointerInput) return;
+            _pointerInput = value;
+            if (value) return;
+            CancelPress();
+            Hovered = null;
+            _pressPointer = -1;
+        }
+    }
+    private bool _pointerInput = true;
     /// <summary>
     /// Maps a pointer event's position (virtual canvas pixels, <see cref="InputEvent.Position"/>) into UI units. The engine
     /// sets it to the game's view mapping; the identity by default (UI units are canvas pixels).
@@ -187,7 +212,20 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     public event Action<FocusChange>? FocusChanged;
 
     private UiContext Context => new(Font ?? throw new InvalidOperationException("Set UiRoot.Font before laying out or drawing the UI."),
-        Theme, UiTheme.Unit(Font), Time) { Localization = Localization, PixelSnap = Space == UiSpace.Canvas };
+        Theme, UiTheme.Unit(Font), Time) { Localization = Localization, PixelSnap = Space == UiSpace.Canvas, Direction = RightToLeft() };
+
+    /// <summary>Whether the language in use reads right to left, asked of the localizer once per change of its texts.</summary>
+    private bool RightToLeft()
+    {
+        if (Localization is not { } texts) return false;
+        if (!ReferenceEquals(texts, _directionOf) || texts.Version != _directionVersion)
+            (_directionOf, _directionVersion, _rightToLeft) = (texts, texts.Version, texts.RightToLeft);
+        return _rightToLeft;
+    }
+
+    private MicroEngine.Localization.Localizer? _directionOf;
+    private int _directionVersion;
+    private bool _rightToLeft;
 
     /// <summary>The visible widgets of the content in focus and drawing order (depth first).</summary>
     public IEnumerable<Widget> AllWidgets
@@ -266,8 +304,21 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     private void Collect()
     {
         _focusable.Clear();
-        foreach (var w in AllWidgets)
+        _visible.Clear();
+        if (_content is not null) Gather(_content, _visible);
+        foreach (var w in _visible)
             if (w.CanFocus) _focusable.Add(w);
+    }
+
+    private readonly List<Widget> _visible = [], _updating = [];
+
+    /// <summary>The visible widgets under <paramref name="widget"/>, itself first, in <see cref="AllWidgets"/>' order, without making anything.</summary>
+    private static void Gather(Widget widget, List<Widget> into)
+    {
+        if (!widget.Visible) return;
+        into.Add(widget);
+        var children = widget.Children;
+        for (int i = 0; i < children.Count; i++) Gather(children[i], into);
     }
 
     /// <summary>
@@ -276,7 +327,7 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     /// the canvas (<see cref="UiSpace.Canvas"/>) maps the point into canvas pixels first; a root made by hand takes it
     /// in its own units. <see cref="WidgetAt"/> always takes the root's own units.
     /// </summary>
-    public bool Contains(Vector2 uiPoint) => WidgetAt(UiViewToRoot is { } map ? map(uiPoint) : uiPoint) is not null;
+    public bool Contains(Vector2 uiPoint) => _pointerInput && WidgetAt(UiViewToRoot is { } map ? map(uiPoint) : uiPoint) is not null;
 
     /// <summary>Whether a point in the root's own units lies on a widget that takes the pointer.</summary>
     private bool Takes(Vector2 point) => WidgetAt(point) is not null;
@@ -369,12 +420,18 @@ public sealed class UiRoot : IInputLayer, IStateHashed
         if (Focused is not null && !Focused.CanFocus) Focus(_focusable.Count > 0 ? _focusable[0] : null);
         if (Focused is null && AutoFocus && !_focusTouched && _focusable.Count > 0) Focus(_focusable[0]);
         while (_events.TryDequeue(out var e)) Apply(e);
-        foreach (var w in AllWidgets.ToList()) w.Update(dt);
+        // A copy: a widget's update may change the tree.
+        _updating.Clear();
+        Gather(_content, _updating);
+        foreach (var w in _updating) w.Update(dt);
+        _updating.Clear();
         ReadActions();
     }
 
     private void Apply(in InputEvent e)
     {
+        // Pointer events taken before the pointer was turned off are dropped.
+        if (!_pointerInput && e.Kind is not InputEventKind.KeyDown) return;
         switch (e.Kind)
         {
             case InputEventKind.PointerMove:
@@ -518,12 +575,13 @@ public sealed class UiRoot : IInputLayer, IStateHashed
     /// Takes an event as the UI's input layer (see <see cref="IInputLayer"/>): a pointer press on the content, everything
     /// of a press it took, the wheel over the content, and keys while a text field has the focus. Taken events are
     /// applied at the next <see cref="Update"/>. Pointer moves are watched (for the hover) but left to gameplay, and text
-    /// goes to the text channel.
+    /// goes to the text channel. Without <see cref="PointerInput"/> it takes keys only.
     /// </summary>
     public bool Handle(in InputEvent e)
     {
         if (e.Kind is InputEventKind.KeyDown or InputEventKind.KeyUp) Track(e.Key, e.Kind == InputEventKind.KeyDown);
         if (_content is not { Visible: true }) return false;
+        if (!_pointerInput && e.Kind is not (InputEventKind.KeyDown or InputEventKind.KeyUp)) return false;
         switch (e.Kind)
         {
             case InputEventKind.PointerDown:

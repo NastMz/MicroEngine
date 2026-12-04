@@ -92,15 +92,15 @@ public int Count { get; }
 
 ### <a id="MicroEngine_UI_TextReveal_Lines"></a> Lines
 
-The lines of [Text](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_Text) (separated by <code>\n</code>), whole.
+The lines of [Text](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_Text) (separated by <code>\n</code>), whole. <code>foreach</code> over them makes nothing.
 
 ```csharp
-public IReadOnlyList<string> Lines { get; }
+public TextLines Lines { get; }
 ```
 
 #### Property Value
 
- [IReadOnlyList](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist\-1)<[string](https://learn.microsoft.com/dotnet/api/system.string)\>
+ [TextLines](MicroEngine.UI.TextLines.md)
 
 ### <a id="MicroEngine_UI_TextReveal_PauseAfter"></a> PauseAfter
 
@@ -169,15 +169,17 @@ public int VisibleLength { get; }
 
 What shows of each of [Lines](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_Lines), for a box that draws its lines itself: a line that shows whole is
 that line, one not reached yet is empty, and only the line being revealed is a new string, made when another
-character of it shows. The list is the same one until [Start](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_Start_System_String_System_Int32_); its entries change as the text shows.
+character of it shows ([VisibleLine](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_VisibleLine_System_Int32_) gives the same without the string). The list is the same one
+until [Start](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_Start_System_String_System_Int32_) is given another text; its entries change as the text shows. <code>foreach</code> over it
+makes nothing.
 
 ```csharp
-public IReadOnlyList<string> VisibleLines { get; }
+public TextLines VisibleLines { get; }
 ```
 
 #### Property Value
 
- [IReadOnlyList](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist\-1)<[string](https://learn.microsoft.com/dotnet/api/system.string)\>
+ [TextLines](MicroEngine.UI.TextLines.md)
 
 ## Methods
 
@@ -229,6 +231,25 @@ public void Update(float dt)
 #### Parameters
 
 `dt` [float](https://learn.microsoft.com/dotnet/api/system.single)
+
+### <a id="MicroEngine_UI_TextReveal_VisibleLine_System_Int32_"></a> VisibleLine\(int\)
+
+What shows of line <code class="paramref">line</code> of [Lines](MicroEngine.UI.TextReveal.md#MicroEngine_UI_TextReveal_Lines), without a copy: all of a line that shows
+whole, the beginning of the one being revealed, nothing of a line not reached or that the text does not have.
+A box that draws its lines itself gives it to its font (<code>Font.Draw(r, reveal.VisibleLine(i), at, color)</code>)
+and makes no string, however many characters show.
+
+```csharp
+public ReadOnlySpan<char> VisibleLine(int line)
+```
+
+#### Parameters
+
+`line` [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+#### Returns
+
+ [ReadOnlySpan](https://learn.microsoft.com/dotnet/api/system.readonlyspan\-1)<[char](https://learn.microsoft.com/dotnet/api/system.char)\>
 
 ### <a id="MicroEngine_UI_TextReveal_CharacterRevealed"></a> CharacterRevealed
 

@@ -6,7 +6,7 @@ Namespace: [MicroEngine.Graphics](MicroEngine.Graphics.md)
 Assembly: MicroEngine.Graphics2D.dll  
 Guide: [Graphics](../manual/rendering.md)  
 
-An effect played by [Play](MicroEngine.Graphics.SpriteEffects.md#MicroEngine_Graphics_SpriteEffects_Play_MicroEngine_Graphics_AnimationClip_System_Numerics_Vector2_System_Single_System_Boolean_System_Nullable_MicroEngine_Color__System_Nullable_System_Single__System_Int32_System_Single_): asks whether it still plays, moves it or stops it. The default value is no effect.
+An effect played by [Play](MicroEngine.Graphics.SpriteEffects.md#MicroEngine_Graphics_SpriteEffects_Play_MicroEngine_Graphics_AnimationClip_System_Numerics_Vector2_System_Single_System_Boolean_System_Nullable_MicroEngine_Color__System_Nullable_System_Single__System_Int32_System_Single_System_Single_): asks whether it still plays, moves it or stops it. The default value is no effect.
 
 ```csharp
 public readonly struct SpriteEffect : IEquatable<SpriteEffect>

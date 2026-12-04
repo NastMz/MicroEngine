@@ -8,9 +8,10 @@ using MicroEngine.UI;
 namespace Examples;
 
 /// <summary>
-/// Achievements shown with widgets: a scrolling list of every achievement (unlocked ones lit, progress for the
-/// progressive one) and a banner that slides in on each unlock. The tracker keeps the rules and raises
-/// <see cref="AchievementTracker.Unlocked"/>; how unlocks look is the game's.
+/// Achievements shown with the engine's widgets: an <see cref="AchievementList"/> (unlocked ones lit, a bar under the
+/// progressive one, a secret shown as "???") and an <see cref="AchievementBanner"/> in the game's own widgets, which
+/// slides in on each unlock, one at a time, and stays up while scenes change. A button swaps both to a look of the
+/// example's own.
 /// </summary>
 public sealed class AchievementsExample : Scene
 {
@@ -19,77 +20,74 @@ public sealed class AchievementsExample : Scene
         new("first", "FIRST GEM", "Collect a gem."),
         new("five", "GEM HOARDER", "Collect five gems.", Goal: 5),
         new("reset", "FRESH START", "Start over once."),
+        new("secret", "PATIENCE", "Start over three times.", Goal: 3) { Hidden = true },
     ];
-
-    private readonly Dictionary<string, (Label Name, Label State)> _rows = [];
-    private readonly Queue<Achievement> _waiting = new();
-    private bool _showing;
-    private Label _bannerName = null!;
 
     /// <summary>The achievements; kept in memory, so they start over each visit.</summary>
     public AchievementTracker Tracker { get; } = new(Catalog);
-    /// <summary>The unlock banner, for tests.</summary>
-    public Panel Banner { get; private set; } = null!;
+    /// <summary>The unlock banner, in the game's own widgets.</summary>
+    public AchievementBanner Banner { get; private set; } = null!;
+    /// <summary>The list of achievements, in the scene's widgets.</summary>
+    public AchievementList List { get; private set; } = null!;
 
     public override void Enter()
     {
-        Widgets.Content = new Layer().Add(Screen(), Anchor.Center).Add(CreateBanner(), Anchor.Top, new Vector2(0, 14));
-        Tracker.Unlocked += a =>
-        {
-            _waiting.Enqueue(a);                                             // one banner at a time
-            if (!_showing) ShowNext();
-        };
-    }
+        #region banner
+        // The banner belongs to the game, not to a scene: in a game this is a line of Load, with Game.Achievements.
+        Banner = new AchievementBanner(Tracker);
+        Banner.Queue.Started += _ => Audio.TryPlay("select", 0.5f);
+        Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 1));
+        #endregion
 
-    #region list
-    /// <summary>A row per achievement in a scrolling list, and two buttons that make progress.</summary>
-    private Widget Screen()
-    {
-        var list = new Stack { Spacing = 2, Align = Align.Start };
-        foreach (var a in Catalog)
-        {
-            var row = (Name: new Label(a.Name), State: new Label { Color = UiTheme.Default.Muted });
-            _rows[a.Id] = row;
-            list.Add(new Panel(new Stack { Spacing = 1, Align = Align.Start }
-                .Add(new Stack { Orientation = Orientation.Horizontal, Spacing = 8 }.Add(row.Name).Add(row.State))
-                .Add(new Label(a.Description) { Color = UiTheme.Default.Muted })) { Width = 180, Padding = 4 });
-        }
+        #region list
+        List = new AchievementList(Tracker) { Width = 250, Height = 150 };
+        List.Cursor.Moved += () => Audio.TryPlay("select", 0.25f);
         var buttons = new Stack { Orientation = Orientation.Horizontal, Spacing = 6 }
             .Add(new Button("COLLECT A GEM", () => { Tracker.Unlock("first"); Tracker.AddProgress("five"); }))
-            .Add(new Button("START OVER", () => Tracker.Unlock("reset")));
-        return new Stack { Spacing = 6 }.Add(new ScrollView(list) { Height = 90 }).Add(buttons);
+            .Add(new Button("START OVER", () => { Tracker.Unlock("reset"); Tracker.AddProgress("secret"); }))
+            .Add(new Button("OWN LOOK", OwnLook));
+        // Under the banner's place, so an unlock covers neither the buttons nor the list.
+        Widgets.Content = new Layer().Add(new Stack { Spacing = 6 }.Add(buttons).Add(List), Anchor.Bottom, new Vector2(0, -4));
+        #endregion
+    }
+
+    /// <summary>
+    /// The banner is the game's: a game makes it once in Load and keeps it. This example made it for one scene, so it
+    /// takes it down when it leaves and stops it hearing the tracker.
+    /// </summary>
+    public override void Exit()
+    {
+        Banner.Detach();
+        Game.Overlay.Content = null;
     }
 
     public override void Update(float dt)
     {
-        if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
-        foreach (var s in Tracker.All)
+        if (Input.Pressed("pause")) Game.Scenes.Pop();
+    }
+
+    #region skin
+    /// <summary>The same banner and the same list in another look: the widgets keep the queue, the cursor and the window.</summary>
+    private void OwnLook()
+    {
+        var ink = new Color(20, 24, 46);
+        var gold = new Color(255, 205, 80);
+        Banner.Skin = (IRenderer r, in UiContext ui, in AchievementBannerState banner) =>
         {
-            var (name, state) = _rows[s.Definition.Id];
-            name.Color = s.Unlocked ? UiTheme.Default.Accent : null;
-            state.Text = s.Unlocked ? "UNLOCKED" : s.IsProgressive ? $"{s.Progress}/{s.Goal}" : "LOCKED";
-        }
-    }
-    #endregion
-
-    #region banner
-    /// <summary>The banner: hidden until an unlock slides it in.</summary>
-    private Panel CreateBanner()
-    {
-        _bannerName = new Label();
-        return Banner = new Panel(new Stack { Spacing = 1, Align = Align.Start }
-            .Add(new Label("ACHIEVEMENT UNLOCKED") { Color = UiTheme.Default.Accent })
-            .Add(_bannerName)) { Opacity = 0 };
-    }
-
-    private void ShowNext()
-    {
-        if (!_waiting.TryDequeue(out var achievement)) { _showing = false; return; }
-        _showing = true;
-        _bannerName.Text = achievement.Name;
-        Audio.TryPlay("select", 0.5f);
-        Tweens.Add(0.3f, t => { Banner.Offset = new Vector2(0, (t - 1) * 20); Banner.Opacity = t; }, Ease.OutCubic);
-        Tweens.Add(0.3f, t => Banner.Opacity = 1 - t, delay: 2f, done: ShowNext);
+            // Fades in and out where it rests instead of sliding.
+            r.FillRect(banner.Bounds, ink.WithAlpha(0.9f * banner.Shown));
+            r.DrawRect(banner.Bounds, gold.WithAlpha(banner.Shown));
+            ui.Font.Draw(r, banner.Achievement.Name, banner.Bounds.Position + new Vector2(8, 8), gold.WithAlpha(banner.Shown));
+        };
+        List.RowSkin = (IRenderer r, in UiContext ui, in AchievementRowState row) =>
+        {
+            if (row.Selected) r.FillRect(row.Bounds, ink);
+            var status = row.Status;
+            string name = row.Secret ? "? ? ?" : status.Definition.Name;
+            ui.Font.Draw(r, name, row.Bounds.Position + new Vector2(6, 4), status.Unlocked ? gold : ui.Theme.Muted);
+            // A secret keeps its progress to itself, as it keeps its name.
+            if (!row.Secret) r.FillRect(new RectF(row.Bounds.X + 6, row.Bounds.Bottom - 5, (row.Bounds.Width - 12) * status.Fraction, 2), gold);
+        };
     }
     #endregion
 

@@ -6,6 +6,56 @@ it. Newest first.
 
 ## Next release
 
+### Effects drawn with `SnapToPixels`: the corner is rounded, not the position
+
+`SpriteEffects.SnapToPixels = true` rounds the frame's top-left corner once, a half going up
+(`floor(position - anchor + 0.5)`); it used to round the position alone, a half going to the even pixel, and subtract
+the anchor as the sheet has it. What a game that set it sees:
+
+- An effect whose frames have a whole anchor, played at a position that is not exactly on a half: the same picture.
+- The same effect played exactly on a half (`x = 10.5`): where the earlier rule drew it at the even pixel (10), it is
+  now drawn at 11. One pixel, for those positions only.
+- An effect whose frames are anchored on a fraction (a pivot of `[0.5, 0.75]` on a 25x30 frame is (12.5, 22.5)): it
+  was drawn between two pixels, which graphics hardware and software renderers resolve differently, and is now on
+  whole pixels. Its picture moves by up to half a pixel, on every renderer.
+
+One line keeps the earlier pictures exactly, for a game with reference captures it does not want to record again:
+
+```csharp
+Effects.Snap = SpriteSnap.Position;     // instead of Effects.SnapToPixels = true
+```
+
+### `Lines` and `VisibleLines` of a label and of a `TextReveal` are `TextLines`
+
+`Label.Lines`, `Label.VisibleLines`, `TextReveal.Lines` and `TextReveal.VisibleLines` return `TextLines` instead of
+`IReadOnlyList<string>`, so that `foreach` over them allocates nothing. `TextLines` is an `IReadOnlyList<string>`:
+code that indexes, counts, walks, queries with LINQ, assigns to a variable or a field of the interface's type or
+passes them to a method compiles as it is. A game built against the earlier SDK is built again. What no longer
+compiles is code that left the compiler to find a common type with another list:
+
+| Earlier code | Now |
+| --- | --- |
+| `var lines = which ? label.Lines : other;` (a `List<string>` or an array) | `IReadOnlyList<string> lines = which ? label.Lines : other;` |
+| `var lines = label?.Lines ?? other;` | `var lines = (IReadOnlyList<string>?)label?.Lines ?? other;` |
+| `var all = new[] { label.Lines, reveal.Lines, other };` | `new IReadOnlyList<string>[] { ... }` |
+| `var lines = which switch { 0 => label.Lines, _ => other };` | `IReadOnlyList<string> lines = which switch { ... };` |
+| `var lines = label.Lines; lines = other;` | `IReadOnlyList<string> lines = label.Lines;` |
+| `(string[])reveal.Lines` | `reveal.Lines.ToArray()` |
+
+And two tests that compile but answer differently: `lines is string[]` and `lines is IList<string>` are now always
+false (a reveal's `Lines` used to be an array). The lists hold what they held: a label's `Lines` is a new list after
+each layout, so one kept from before a text change still holds the earlier lines, and `VisibleLines` is one list
+brought up to date in place, as it was.
+
+### `microengine content names` writes `Points` and `Boxes`
+
+A sheet whose frames carry points or boxes gets two more classes in the generated file. Run `microengine content
+names` again and commit the file; `--check` reports it out of date until then.
+
+Two kinds of name change in every generated class. A name with letters outside ASCII keeps them (`café.png` was
+`Caf` and is `Café`; a name of such letters only was `_`). A file, folder, sprite, strip or clip named like a member
+every class has (`Equals`, `GetHashCode`, `GetType`, `ToString`, `ReferenceEquals`, `MemberwiseClone`, `Finalize`)
+gets `_2`, where it used to hide that member with a compiler warning.
 ### Physics: the tile backend touches what a box is flush with, and a character loses speed to what stopped it
 
 `TilePhysicsWorld2D.Move` reported as contacts the surfaces within 0.01 units of the box where the move ended. It

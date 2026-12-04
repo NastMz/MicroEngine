@@ -3,16 +3,22 @@
 The engine keeps score and the game decides what counts. A game declares a catalog of `Achievement`s, turns the
 system on with `TrackAchievements`, and reports events where they already happen. `AchievementTracker` owns
 progress, guarantees that each achievement unlocks exactly once across sessions, and persists through the game's
-`SaveStore`. How unlocks look is the game's: a banner on `Unlocked`, a list built from widgets
-([Showing achievements](#showing-achievements)). Each of the four sample games ships five achievements.
+`SaveStore`. Two widgets show them: `AchievementBanner` announces each unlock and `AchievementList` lists them all,
+in the theme's look or the game's own ([Showing achievements](#showing-achievements)). Each of the four sample games ships five achievements.
 
 ## Declaring a catalog
 
 ```csharp
 public sealed record Achievement(string Id, string Name, string Description, int Goal = 1)
 {
-    /// <summary>Optional picture for the game's banner and list.</summary>
+    /// <summary>Optional picture for the banner and the list.</summary>
     public Sprite? Icon { get; init; }
+
+    /// <summary>
+    /// Whether the achievement is a secret (false by default): a list shows a placeholder instead of its name and
+    /// description until it is unlocked. It is tracked, saved and announced like any other.
+    /// </summary>
+    public bool Hidden { get; init; }
 }
 ```
 
@@ -51,20 +57,19 @@ with .NET's `PublishTrimmed` or `PublishAot`; the game declares nothing for them
 Call `TrackAchievements(catalog)` before the engine is composed, from the game's `Configure(EngineBuilder)`
 override. It creates the tracker over the `"achievements"` slot of the game's store (`Saves`);
 `TrackAchievements(catalog, store)` keeps them in a store of your choice, and can also be called from the
-constructor. What only exists once the game runs (sounds) stays in `Load`:
+constructor. What only exists once the game runs (sounds, widgets) stays in `Load`:
 
 ```csharp
-public override void Configure(EngineBuilder builder) => Banners.Attach(builder, TrackAchievements(RiftAchievements.Catalog));
+public override void Configure(EngineBuilder builder) => TrackAchievements(RiftAchievements.Catalog);
 
 protected override void Load()
 {
     // ...
-    Achievements.Unlocked += _ => Sfx("powerup", 0.8f);
-    // ...
+    var banner = new AchievementBanner(Achievements);
+    banner.Queue.Started += _ => Audio.TryPlay("powerup", 0.8f);
+    Overlay.Content = new Layer().Add(banner, Anchor.Top, new Vector2(0, 4));
 }
 ```
-
-Source: [`games/NeonRift/RiftGame.cs`](../../games/NeonRift/RiftGame.cs)
 
 Achievements are an optional engine module. Declared before composition, the engine adds the module: the tracker and the store become services
 (`Services.Get<AchievementTracker>()`, `Services.Get<SaveStore>()`), and the `engine.achievements` frame system writes
@@ -117,80 +122,142 @@ convenient in tests.
 
 ## Showing achievements
 
-`AchievementTracker.Unlocked` is raised once per unlock: show a banner, play a sound. A screen that lists every
-achievement reads `All` (each one's `Progress`, `Goal`, `Unlocked` and `Fraction`). Both are a few widgets of the
-game's own. The Achievements example builds the list as rows in a scrolling view:
+### The unlock banner
 
-<!-- code: samples/Examples/Examples/AchievementsExample.cs#list -->
+`AchievementBanner` shows every unlock of a tracker for a few seconds, one at a time: unlocks that arrive while a
+banner is up wait their turn. It reads no input and lets the pointer through, so play goes on under it. Put it in the
+game's own widgets (`Game.Overlay`, [Widgets above every scene](ui.md#widgets-above-every-scene)) and it stays up
+while scenes change, pause or are replaced:
+
 ```csharp
-/// <summary>A row per achievement in a scrolling list, and two buttons that make progress.</summary>
-private Widget Screen()
+protected override void Load()
 {
-    var list = new Stack { Spacing = 2, Align = Align.Start };
-    foreach (var a in Catalog)
-    {
-        var row = (Name: new Label(a.Name), State: new Label { Color = UiTheme.Default.Muted });
-        _rows[a.Id] = row;
-        list.Add(new Panel(new Stack { Spacing = 1, Align = Align.Start }
-            .Add(new Stack { Orientation = Orientation.Horizontal, Spacing = 8 }.Add(row.Name).Add(row.State))
-            .Add(new Label(a.Description) { Color = UiTheme.Default.Muted })) { Width = 180, Padding = 4 });
-    }
-    var buttons = new Stack { Orientation = Orientation.Horizontal, Spacing = 6 }
-        .Add(new Button("COLLECT A GEM", () => { Tracker.Unlock("first"); Tracker.AddProgress("five"); }))
-        .Add(new Button("START OVER", () => Tracker.Unlock("reset")));
-    return new Stack { Spacing = 6 }.Add(new ScrollView(list) { Height = 90 }).Add(buttons);
-}
-
-public override void Update(float dt)
-{
-    if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
-    foreach (var s in Tracker.All)
-    {
-        var (name, state) = _rows[s.Definition.Id];
-        name.Color = s.Unlocked ? UiTheme.Default.Accent : null;
-        state.Text = s.Unlocked ? "UNLOCKED" : s.IsProgressive ? $"{s.Progress}/{s.Goal}" : "LOCKED";
-    }
+    Overlay.Content = new Layer().Add(new AchievementBanner(Achievements), Anchor.Top, new Vector2(0, 4));
+    // ...
 }
 ```
 
-and a banner per unlock, one at a time, that slides in with `Offset` and `Opacity`:
+A pixel-art game sets `Overlay.Space = UiSpace.Canvas` first, so the banner is drawn in canvas pixels with the rest
+of the picture. The layer's anchor says where the banner rests (`Anchor.Top`, `Anchor.Bottom`, a corner); it slides
+in from the edge of the view it is nearest to and out the same way.
+
+| Member | Use |
+| --- | --- |
+| `Queue` | The unlocks, a `NoticeQueue<Achievement>`: `Current`, `Pending`, `ShowTime` (3.4 s, the way in and out included), `SlideTime` (0.25 s), `Started` (raised when a banner starts showing: play the sound there), `Clear()` |
+| `Current` | The achievement on screen, or null |
+| `Heading` | The first line ("ACHIEVEMENT UNLOCKED" by default) |
+| `MaxWidth` | The widest a banner gets (240 units); it is never wider than the view less a margin |
+| `Skin` | Draws the banner in the game's own look |
+| `Detach()` | Stops hearing the tracker: what shows and what waits go on, nothing is added |
+
+The banner shows the achievement's `Icon`, the heading, the name and up to two lines of the description. While
+nothing shows it takes no room and draws nothing. The queue is part of the state hash and advances on the game's
+update, so a scripted run shows every banner on the same frames.
+
+Every unlock gets its turn: a game that can unlock many at once (a save imported, a debug key) sets
+`banner.Queue.MaxPending` to the number that may wait, and the rest are dropped (`Queue.Dropped` counts them).
+
+A banner is made once, for the game. One made by a scene instead (in `Enter`, for a screen of its own) calls
+`Detach()` when the scene leaves, so later unlocks queue nothing in it; the tracker never keeps a banner alive, so one
+nobody holds any more is released without it.
+
+`new AchievementBanner()` without a tracker is a banner the game feeds itself (`banner.Queue.Show(achievement)`).
+`NoticeQueue<T>` is the same queue for any other notice shown one at a time (a "saved" mark, a pickup line): it keeps
+which one shows, for how long and how far in it is (`Shown`, 0 to 1), and draws nothing.
+
+### The list
+
+`AchievementList` is the screen: a box with a title, the count of unlocked achievements and a row per achievement in
+catalog order, with its icon, name, description and state. Unlocked ones are lit, locked ones dimmed, a progressive
+one shows its count and a bar, and a secret (`Hidden`) shows "???" with no description and no progress until it is
+unlocked. Up and down move the cursor, which stops at the ends, and the rows scroll to keep it in sight; a press on a
+row puts the cursor there and the wheel moves it. By default the list fills the view less a margin; `Width` and
+`Height` give it another size.
+
+```csharp
+sealed class AchievementsScreen : Scene
+{
+    public override bool IsOverlay => true;
+    public override void Enter() => Widgets.Content = new AchievementList(Game.Achievements);
+    public override void Update(float dt)
+    {
+        if (Input.Pressed("cancel") || Input.Pressed("confirm")) Game.Scenes.Pop();
+    }
+    public override void Draw(IRenderer r) => r.FillRect(new RectF(0, 0, r.Width, r.Height), Color.Black.WithAlpha(0.55f));
+}
+```
+
+| Member | Use |
+| --- | --- |
+| `Cursor` | A `MenuCursor`: `Index` is the highlighted achievement, `Moved` is raised when it moves (for a sound), `Wrap` (off) makes it go round |
+| `Selected`, `FirstVisible`, `VisibleRows` | The highlighted achievement, the first row shown and how many fit |
+| `Title`, `LockedLabel`, `UnlockedLabel`, `SecretLabel` | The texts ("ACHIEVEMENTS", "LOCKED", "UNLOCKED", "???") |
+| `RowSkin` | Draws each row in the game's own look |
+
+The Achievements example puts both in a scene, with buttons that make progress:
 
 <!-- code: samples/Examples/Examples/AchievementsExample.cs#banner -->
 ```csharp
-/// <summary>The banner: hidden until an unlock slides it in.</summary>
-private Panel CreateBanner()
-{
-    _bannerName = new Label();
-    return Banner = new Panel(new Stack { Spacing = 1, Align = Align.Start }
-        .Add(new Label("ACHIEVEMENT UNLOCKED") { Color = UiTheme.Default.Accent })
-        .Add(_bannerName)) { Opacity = 0 };
-}
-
-private void ShowNext()
-{
-    if (!_waiting.TryDequeue(out var achievement)) { _showing = false; return; }
-    _showing = true;
-    _bannerName.Text = achievement.Name;
-    Audio.TryPlay("select", 0.5f);
-    Tweens.Add(0.3f, t => { Banner.Offset = new Vector2(0, (t - 1) * 20); Banner.Opacity = t; }, Ease.OutCubic);
-    Tweens.Add(0.3f, t => Banner.Opacity = 1 - t, delay: 2f, done: ShowNext);
-}
+// The banner belongs to the game, not to a scene: in a game this is a line of Load, with Game.Achievements.
+Banner = new AchievementBanner(Tracker);
+Banner.Queue.Started += _ => Audio.TryPlay("select", 0.5f);
+Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 1));
 ```
 
-A banner that must stay up while scenes change belongs to the game, not to a scene: draw it from
-`Game.DrawAboveScenes(canvas)`, which runs after every scene and transition, and advance it from a frame system added
-in `Configure` (`builder.Schedule.Add`). The four demos do that with banners of their own:
-
+<!-- code: samples/Examples/Examples/AchievementsExample.cs#list -->
 ```csharp
-protected override void DrawAboveScenes(IRenderer canvas) => Banners.Draw(canvas, Font);
+List = new AchievementList(Tracker) { Width = 250, Height = 150 };
+List.Cursor.Moved += () => Audio.TryPlay("select", 0.25f);
+var buttons = new Stack { Orientation = Orientation.Horizontal, Spacing = 6 }
+    .Add(new Button("COLLECT A GEM", () => { Tracker.Unlock("first"); Tracker.AddProgress("five"); }))
+    .Add(new Button("START OVER", () => { Tracker.Unlock("reset"); Tracker.AddProgress("secret"); }))
+    .Add(new Button("OWN LOOK", OwnLook));
+// Under the banner's place, so an unlock covers neither the buttons nor the list.
+Widgets.Content = new Layer().Add(new Stack { Spacing = 6 }.Add(buttons).Add(List), Anchor.Bottom, new Vector2(0, -4));
 ```
 
-Source: [`games/NeonRift/RiftGame.cs`](../../games/NeonRift/RiftGame.cs)
+### A look of the game's own
 
-An achievement's optional `Icon` sprite is there for the game to draw in its banner and its list.
+The box, the colours and the text come from the root's theme ([`UiTheme`](ui.md#uitheme)), so a game that set its
+theme has banners and a list that match its menus. For a look that is not a recolour, `AchievementBanner.Skin` draws
+the whole banner from its state (where it rests, the achievement, the wrapped description, how far in it is from 0 to
+1 and the size of the view), and `AchievementList.RowSkin` draws each row from its state (its bounds, the
+`AchievementStatus`, whether the cursor is on it, whether it is a secret still locked). The widgets keep the queue
+and its timing, the cursor, the window and the rows' places:
+
+<!-- code: samples/Examples/Examples/AchievementsExample.cs#skin -->
+```csharp
+/// <summary>The same banner and the same list in another look: the widgets keep the queue, the cursor and the window.</summary>
+private void OwnLook()
+{
+    var ink = new Color(20, 24, 46);
+    var gold = new Color(255, 205, 80);
+    Banner.Skin = (IRenderer r, in UiContext ui, in AchievementBannerState banner) =>
+    {
+        // Fades in and out where it rests instead of sliding.
+        r.FillRect(banner.Bounds, ink.WithAlpha(0.9f * banner.Shown));
+        r.DrawRect(banner.Bounds, gold.WithAlpha(banner.Shown));
+        ui.Font.Draw(r, banner.Achievement.Name, banner.Bounds.Position + new Vector2(8, 8), gold.WithAlpha(banner.Shown));
+    };
+    List.RowSkin = (IRenderer r, in UiContext ui, in AchievementRowState row) =>
+    {
+        if (row.Selected) r.FillRect(row.Bounds, ink);
+        var status = row.Status;
+        string name = row.Secret ? "? ? ?" : status.Definition.Name;
+        ui.Font.Draw(r, name, row.Bounds.Position + new Vector2(6, 4), status.Unlocked ? gold : ui.Theme.Muted);
+        // A secret keeps its progress to itself, as it keeps its name.
+        if (!row.Secret) r.FillRect(new RectF(row.Bounds.X + 6, row.Bounds.Bottom - 5, (row.Bounds.Width - 12) * status.Fraction, 2), gold);
+    };
+}
+```
+
+`Shown` is linear: pass it through an easing function for a slide (`Ease.OutCubic(banner.Shown)`) or use it as an
+opacity. A row skin that draws a secret must not draw its name or description: `Secret` says so.
 
 ## Limitations
 
 - Local only: no platform services (Steam, consoles, web portals) and no cloud sync.
-- No hidden or secret achievements and no per-achievement unlock timestamps.
-- No banner or list screen of the engine: the game draws its own ([Showing achievements](#showing-achievements)).
+- No per-achievement unlock timestamps.
+- The banner and the list show the names and descriptions of the catalog as they are: they do not follow a language
+  that changes while the game runs. The heading, the title and the state labels are properties the game sets.
+- The list is a widget, not a scene: the screen around it (what closes it, what is drawn behind) is the game's.

@@ -283,6 +283,41 @@ public ILog Log { get; }
 
  [ILog](MicroEngine.Kernel.ILog.md)
 
+### <a id="MicroEngine_Core_Game_Overlay"></a> Overlay
+
+The game's own widgets ([UiRoot](MicroEngine.UI.UiRoot.md)), above every scene: what belongs to the game rather than to
+one scene and stays while scenes change, such as an unlock banner, a notice, a saving mark or a mute button.
+Created the first time it is read, from [Load](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Load) on; set its [Content](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_Content) (a
+[Layer](MicroEngine.UI.Layer.md) places several things) and the engine does the rest:
+
+<ul><li>It is drawn after every scene and their transition: in the UI view over the scenes' interfaces, or, with
+[Canvas](MicroEngine.UI.UiSpace.md), in the canvas after [DrawAboveScenes](MicroEngine.Core.Game.md#MicroEngine_Core_Game_DrawAboveScenes_MicroEngine_Graphics_IRenderer_). On the canvas it goes
+through the game's [PostProcess](MicroEngine.Core.Game.md#MicroEngine_Core_Game_PostProcess) and not through a scene's own chain (which ends with the scene);
+in either space it goes through [ScreenPostProcess](MicroEngine.Core.Game.md#MicroEngine_Core_Game_ScreenPostProcess).</li><li>It is updated once per update with the step's length, after the scenes and the systems the game added
+to [FixedUpdate](MicroEngine.Kernel.FramePhase.md) and before the ones it added to [PostFixed](MicroEngine.Kernel.FramePhase.md):
+what a scene or a fixed system did shows in that update's frame, and what a <code>PostFixed</code> system does (an
+unlock raised there) is first advanced in the next update. It goes on while scenes change, pause or are
+replaced.</li><li>Its widgets take the pointer before any scene's (a press on one never reaches a scene), and the pointer
+over them is on the UI ([PointerOnUi](MicroEngine.Core.GameViews.md#MicroEngine_Core_GameViews_PointerOnUi)).</li><li>It takes no focus by itself ([AutoFocus](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_AutoFocus) is off), so the keyboard and the gamepad
+stay with the scenes. Because it is updated after them, an action it acted on was already read by the scenes:
+a screen that takes the keyboard is a scene.</li><li>Its widgets' state is part of the state hash (section <code>engine.overlay</code>).</li></ul>
+
+A game that never reads it has no overlay and pays nothing.
+
+```csharp
+public UiRoot Overlay { get; }
+```
+
+#### Property Value
+
+ [UiRoot](MicroEngine.UI.UiRoot.md)
+
+#### Exceptions
+
+ [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
+
+The game has not started (read from its constructor or from [Configure](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Configure_MicroEngine_Kernel_EngineBuilder_)).
+
 ### <a id="MicroEngine_Core_Game_PhysicsBackend"></a> PhysicsBackend
 
 Makes the physics world of each scene that uses physics ([Physics](MicroEngine.Scenes.Scene.md#MicroEngine_Scenes_Scene_Physics)): the tile backend by
@@ -313,7 +348,7 @@ protected IPlatform Platform { get; }
 
 The game's post-processing chain for the canvas ([PostProcess](MicroEngine.Graphics.PostProcess.md)): while it holds an enabled
 effect, everything drawn into the canvas (the background, every visible scene, their transition and
-[DrawAboveScenes](MicroEngine.Core.Game.md#MicroEngine_Core_Game_DrawAboveScenes_MicroEngine_Graphics_IRenderer_)) goes through the effects, at the canvas's resolution. Debug drawing and the
+[DrawAboveScenes](MicroEngine.Core.Game.md#MicroEngine_Core_Game_DrawAboveScenes_MicroEngine_Graphics_IRenderer_) and an [Overlay](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Overlay) on the canvas) goes through the effects, at the canvas's resolution. Debug drawing and the
 interface (the UI view) are drawn after it and are not affected; [ScreenPostProcess](MicroEngine.Core.Game.md#MicroEngine_Core_Game_ScreenPostProcess) covers them.
 Captures of the canvas show the result. The engine releases the chain when the game ends.
 
@@ -577,7 +612,7 @@ Hashes the simulation state now ([StateHasher](MicroEngine.Kernel.StateHasher.md
 time), <code>engine.random</code> ([Random](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Random)), <code>engine.input</code> ([Input](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Input) after sampling, then the other players and the pairings when there are any),
 <code>engine.audio</code> (the music playing or paused and the volumes), <code>engine.assets</code> (how many assets are
 loaded), <code>engine.localization</code> (the language in use, once the game loaded a string table), the sections modules added ([StateSections](MicroEngine.Kernel.StateSections.md): <code>engine.achievements</code> when on, then
-any other), <code>engine.scenes</code> (the stack and the transition), one
+any other), <code>engine.overlay</code> (the game's own widgets, once it read [Overlay](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Overlay)), <code>engine.scenes</code> (the stack and the transition), one
 <code>scene[i]:Type</code> per scene from the bottom (its age, coroutines, tweens, objects, widgets and systems, then [HashState](MicroEngine.Scenes.Scene.md#MicroEngine_Scenes_Scene_HashState_MicroEngine_Kernel_StateHasher_))
 and <code>game</code> ([HashState](MicroEngine.Core.Game.md#MicroEngine_Core_Game_HashState_MicroEngine_Kernel_StateHasher_)). The loop records it after every fixed step of a run given a
 [StateTrace](MicroEngine.Core.RunOptions.md#MicroEngine_Core_RunOptions_StateTrace); drawing never changes it.
@@ -678,9 +713,10 @@ protected virtual TouchLayout CreateTouchLayout()
 ### <a id="MicroEngine_Core_Game_DrawAboveScenes_MicroEngine_Graphics_IRenderer_"></a> DrawAboveScenes\(IRenderer\)
 
 Draws above every scene, in the canvas, once the scenes and their transition are drawn and before the scenes'
-interfaces: what belongs to the game rather than to one scene, such as an unlock banner or a notice that stays
-while scenes change. Advance what it shows from a frame system (<code>builder.Schedule.Add</code> in
-[Configure](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Configure_MicroEngine_Kernel_EngineBuilder_)). The default draws nothing.
+interfaces: drawing of the game's own that is not widgets, such as a mark in a corner or a pass over the whole
+picture. Advance what it shows from a frame system (<code>builder.Schedule.Add</code> in [Configure](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Configure_MicroEngine_Kernel_EngineBuilder_)).
+Widgets that belong to the game (an unlock banner, a notice) go in [Overlay](MicroEngine.Core.Game.md#MicroEngine_Core_Game_Overlay), which the engine
+updates and draws after this. The default draws nothing.
 
 ```csharp
 protected virtual void DrawAboveScenes(IRenderer canvas)
