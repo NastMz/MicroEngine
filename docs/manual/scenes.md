@@ -310,9 +310,36 @@ seconds changes with the update rate, and an update of zero seconds (the world f
 `Timers.Remaining(handle)` gives what is left of a timer, in the unit it was added with. A handle belongs to the
 `Timers` that gave it: on another one it cancels nothing and names no timer.
 
+Timers that are due on the same update are called in the order they were added, whatever their delays and whether
+they count seconds or updates. Two calls that must happen in a given order on one update are added in that order.
+
 A repeating timer whose interval is shorter than the step is called once for every interval that passed, up to
 `Timers.MaxCallsPerUpdate` (1000) calls in one update; what was due beyond that is dropped, and its next call is one
 interval later.
+
+`Every` and `EverySteps` take the time of the first call when it is not one interval: `first: 0` for a beat that
+starts at once and then repeats (it is called on the next update), or what was left of a repeating timer that a save
+puts back. The calls after it are whole intervals after it.
+
+### A timer that counts only at times
+
+`Timers.SetPaused(handle, paused)` holds one timer: it counts nothing and is not called, `Remaining` stands still, and
+it goes on from where it was. A call that counts only while a condition holds sets it every update:
+
+```csharp
+// A heartbeat while the hero is nearly out of health: at once, then every 0.9 s of that time.
+_beat = Timers.Every(0.9f, () => Audio.Play("heartbeat"), first: 0);
+
+public override void Update(float dt)
+{
+    Timers.SetPaused(_beat, Hero.Health > 1 || Mode != PlayMode.Play);   // takes effect from the next update
+    // ...
+}
+```
+
+`Timers.IsPaused(handle)` reads it back, a timer may pause itself from its action, and whether a timer is paused is in
+the state hash. Several timers that stop together (everything that belongs to the play field while a dialogue is
+open) are a `Timers` of their own, stepped only then: see [Timers outside a scene](#timers-outside-a-scene).
 
 ### Zero, and steps that are no time
 
@@ -358,7 +385,81 @@ public sealed class Stage
 `Update(dt, unscaledDt)` steps two clocks, the second for timers added with `unscaled: true`. A
 [state machine](../guide/state-machines.md) needs no scene either: its owner calls `Update`. A save cannot hold a
 timer's action; an object that is saved with timers waiting writes `Remaining` for each and adds them again when it is
-loaded.
+loaded (`After(remaining, ...)`, or `Every(seconds, ..., first: remaining)`).
+
+A `Timers` counts only when it is stepped, so a set of its own is also a clock the game can stop: the timers of the
+play field in a `Timers` that `Update` steps only while no dialogue is open all hold together and go on together,
+with no call per timer. The same holds for tweens: a `Tweener` you create advances when you call its `Update`.
+
+```csharp
+private readonly Timers _field = new();      // ambience, spawns, the room's own clocks
+
+public override void Update(float dt)
+{
+    if (Mode == PlayMode.Play) _field.Update(dt);
+    // ...
+}
+
+public override void HashState(StateHasher hash) => hash.Add(_field);
+```
+
+## How seconds are counted
+
+Every piece that takes a time in seconds counts it one of two ways, and every one of them also takes a time in
+updates:
+
+| Piece | Counts seconds | At 60 updates a second, 0.9 s and 1 s last | In updates |
+| --- | --- | --- | --- |
+| `Timers.After`, `Timers.Every` | the exact rule: `seconds x R` updates | 54 and 60 | `AfterSteps`, `EverySteps` |
+| A state machine's `After` | the exact rule | 54 and 60 | `AfterSteps` |
+| A tween's length (`Tweens.Add`) | a single-precision sum that reaches the length: `t += step` until `t >= seconds` | 55 and 61 | `AddSteps` |
+| `Wait.Seconds` | a single-precision countdown: `t -= step` until `t <= 0` | 55 and 61 | `Wait.Steps` |
+
+The exact rule is the one to write new rules on: its updates can be worked out before running anything
+([When a timer is called](#when-a-timer-is-called)). Tweens and waits keep the arithmetic of the loops they replace
+in a cutscene, so a sequence written as loops moves onto them without moving a frame; they can last one update more
+than the rule when the steps add up to a hair under the time.
+
+`StepCount` turns seconds into updates by each of those ways, at a step that stays the same, so any piece can be
+given the count of any other and a length stays written in seconds:
+
+| `StepCount` | The loop it counts | Who counts that way |
+| --- | --- | --- |
+| `Exact(seconds, step)` | none: `seconds / step`, rounded up | timers, a machine's `After` |
+| `SummedTo(seconds, step)` | `t += step; if (t >= seconds)` from 0 | a tween's length |
+| `SummedPast(seconds, step)` | `t += step; if (t > seconds)` from 0 | a timer kept by hand with `>` |
+| `CountedDown(seconds, step)` | `t -= step; if (t <= 0)` from `seconds` | `Wait.Seconds`, a countdown kept by hand |
+
+```csharp
+yield return Wait.Steps(StepCount.Exact(1f, EngineStep));                     // 60 updates at 60 a second, not 61
+Tweens.AddSteps(StepCount.Exact(0.9f, EngineStep), t => _fade = t);           // 54, where Tweens.Add(0.9f, ...) is 55
+Timers.EverySteps(StepCount.CountedDown(0.9f, EngineStep), Beat);             // 55: the countdown this timer replaces
+```
+
+A count made this way is a number of updates at one rate: it does not follow slow motion, and it is worked out again
+when the rate changes.
+
+### A game that already has its timers
+
+A game with recorded runs, or a feel tuned on timers kept by hand, moves them onto the engine without changing the
+update anything happens on:
+
+- **A timer that starts from zero** (`t = 0` when a phase begins, `t += dt`, `if (t > seconds)`) is a state of a
+  machine with a condition on its `SummedTime`, which is that `float` bit for bit at any rate and through slow
+  motion ([A timer that was kept by hand](../guide/state-machines.md#a-timer-that-was-kept-by-hand)); or, at one
+  rate, `AfterSteps(StepCount.SummedPast(seconds, step), ...)`.
+- **A countdown** (`t = seconds`, `t -= dt`, `if (t <= 0)`) is `AfterSteps` or `EverySteps` with
+  `StepCount.CountedDown(seconds, step)`.
+- **A scheduler on a clock that keeps running** (`time += dt`, a list of `time + delay`, called when
+  `time >= at`) is `new Timers(TimeCounting.Summed)`. On such a clock a delay takes N or N + 1 updates depending on
+  where the clock stands when it is asked for (0.9 s at 60 updates a second: 54 or 55), so no table gives its
+  count; the summed `Timers` keeps the same single-precision clock (`Time`) and works out each call as the game did.
+  `After`, `Every`, pausing, `Remaining` and the state hash work as on any `Timers`; timers in updates count the
+  same either way. A scheduler that called the last added of two actions due on one update first adds those two in
+  the other order.
+
+`TimeCounting.Summed` and `SummedTime` drift as any single-precision sum does (a tenth of a second after ten minutes
+at 60 updates a second), which is why they are not the default.
 
 ## Scene systems
 

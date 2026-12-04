@@ -287,8 +287,9 @@ public sealed class SceneTimers : SceneSystem
     /// <param name="action">What to call.</param>
     /// <param name="times">How many calls before the timer ends; 0 (the default) repeats until it is cancelled.</param>
     /// <param name="unscaled">True to count the engine's step, so the timer runs through slow motion and a frozen world.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is not above zero, or <paramref name="times"/> is negative.</exception>
-    public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false) => _timers.Every(seconds, action, times, unscaled);
+    /// <param name="first">Seconds before the first call, when it is not one interval; the calls after it are whole intervals after it.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is not above zero, or <paramref name="times"/> or <paramref name="first"/> is negative.</exception>
+    public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false, float? first = null) => _timers.Every(seconds, action, times, unscaled, first);
 
     /// <summary>Calls <paramref name="action"/> once, on the <paramref name="steps"/>-th step of the scene from now; a step of zero seconds (the world frozen) is not counted.</summary>
     /// <param name="steps">The delay in steps; 0 and 1 both call it in the scene's next step.</param>
@@ -302,14 +303,24 @@ public sealed class SceneTimers : SceneSystem
     /// <param name="action">What to call.</param>
     /// <param name="times">How many calls before the timer ends; 0 (the default) repeats until it is cancelled.</param>
     /// <param name="unscaled">True to count every step of the engine, so the timer runs through a frozen world.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="steps"/> is not above zero, or <paramref name="times"/> is negative.</exception>
-    public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false) => _timers.EverySteps(steps, action, times, unscaled);
+    /// <param name="first">Steps before the first call, when it is not one interval: 1 is a call in the scene's next step and then every <paramref name="steps"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="steps"/> is not above zero, or <paramref name="times"/> or <paramref name="first"/> is negative.</exception>
+    public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false, int? first = null) => _timers.EverySteps(steps, action, times, unscaled, first);
 
     /// <summary>Cancels a timer; false when it already ended or was cancelled. A timer may cancel itself from its action.</summary>
     public bool Cancel(TimerHandle handle) => _timers.Cancel(handle);
 
     /// <summary>Whether <paramref name="handle"/> names a timer that is still waiting.</summary>
     public bool IsActive(TimerHandle handle) => _timers.IsActive(handle);
+
+    /// <summary>
+    /// Pauses a timer or lets it go on: a paused timer counts nothing, keeps what it had counted and goes on from
+    /// there (<see cref="Timers.SetPaused"/>). False when the timer already ended or was cancelled.
+    /// </summary>
+    public bool SetPaused(TimerHandle handle, bool paused) => _timers.SetPaused(handle, paused);
+
+    /// <summary>Whether <paramref name="handle"/> names a timer that is paused.</summary>
+    public bool IsPaused(TimerHandle handle) => _timers.IsPaused(handle);
 
     /// <summary>What is left before the next call of a timer, in seconds or in steps as it was added; 0 when it ended or was cancelled.</summary>
     public float Remaining(TimerHandle handle) => _timers.Remaining(handle);

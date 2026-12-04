@@ -313,4 +313,105 @@ public sealed class TimersTests
         // The game's update depends on where its clock is; the timer's does not.
         Assert.IsTrue(earlier > 0 && earlier < cases, $"{earlier} of {cases}");
     }
+
+    [TestMethod]
+    public void Neon_rifts_schedule_moves_onto_summed_timers_in_seconds_wherever_its_clock_stands()
+    {
+        // The game's clock is a float sum, and a delay is due at clock + delay in single precision: 0.9 s is 54 updates
+        // from some places of the clock and 55 from others. Timers told to count that way do the same from each.
+        var starts = new List<int> { 0, 1, 137, 1000, 4321, 20000, 50724, 57276 };
+        for (int at = 2; at < 600; at += 7) starts.Add(at);
+        var updatesOfNineTenths = new HashSet<int>();
+        foreach (int startedAt in starts)
+        {
+            var game = new HandKeptSchedule();
+            var timers = new Timers(TimeCounting.Summed);
+            for (int i = 0; i < startedAt; i++) { game.Update(Step); timers.Update(Step); }
+            foreach (float delay in NeonRiftDelays)
+            {
+                int gameUpdate = 0, timerUpdate = 0, update = 0;
+                game.Schedule(delay, () => gameUpdate = update);
+                timers.After(delay, () => timerUpdate = update);
+                for (update = 1; gameUpdate == 0 || timerUpdate == 0; update++)
+                {
+                    game.Update(Step);
+                    timers.Update(Step);
+                    Assert.IsTrue(update < 400, $"{delay} s scheduled at update {startedAt}: game {gameUpdate}, timer {timerUpdate}");
+                }
+                Assert.AreEqual(gameUpdate, timerUpdate, $"{delay} s scheduled at update {startedAt}");
+                if (delay == 0.9f) updatesOfNineTenths.Add(gameUpdate);
+            }
+        }
+        CollectionAssert.AreEquivalent(new[] { 54, 55 }, updatesOfNineTenths.ToList(), "0.9 s on the game's clock, by where it stands");
+    }
+
+    [TestMethod]
+    public void Summed_timers_keep_the_clock_a_game_keeps_by_hand_and_repeat_pause_and_hash_on_it()
+    {
+        var timers = new Timers(TimeCounting.Summed);
+        Assert.AreEqual(TimeCounting.Summed, timers.Counting);
+        Assert.AreEqual(TimeCounting.Exact, new Timers().Counting);
+        float clock = 0;
+        var calls = new List<int>();
+        var byHand = new List<int>();
+        int update = 0;
+        timers.Every(0.9f, () => calls.Add(update));
+        float due = clock + 0.9f;
+        for (update = 1; update <= 400; update++)
+        {
+            timers.Update(Step);
+            clock += Step;
+            if (!(due > clock)) { byHand.Add(update); due += 0.9f; }
+            Assert.AreEqual(BitConverter.SingleToInt32Bits(clock), BitConverter.SingleToInt32Bits(timers.Time), $"the clock at update {update}");
+        }
+        CollectionAssert.AreEqual(byHand, calls);
+        Assert.IsTrue(calls.Count >= 7);
+
+        // In updates they count as any timers do.
+        var steps = new Timers(TimeCounting.Summed);
+        int called = 0;
+        steps.AfterSteps(5, () => called = update);
+        for (update = 1; update <= 6; update++) steps.Update(Step);
+        Assert.AreEqual(5, called);
+
+        // Paused, a summed timer is due later by the time it was paused.
+        var paused = new Timers(TimeCounting.Summed);
+        called = 0;
+        var handle = paused.After(0.5f, () => called = update);
+        float left = 0;
+        for (update = 1; update <= 60; update++)
+        {
+            if (update == 11) { paused.SetPaused(handle, true); left = paused.Remaining(handle); }
+            if (update == 21) { Assert.AreEqual(left, paused.Remaining(handle)); paused.SetPaused(handle, false); }
+            paused.Update(Step);
+        }
+        Assert.IsTrue(called is 40 or 41, $"ten updates paused: {called}");
+
+        // The clock is state: two sets with the same timers and different clocks are not in the same state.
+        var a = new Timers(TimeCounting.Summed);
+        var b = new Timers(TimeCounting.Summed);
+        a.Update(Step);
+        Assert.AreNotEqual(Hash(a), Hash(b));
+        b.Update(Step);
+        Assert.AreEqual(Hash(a), Hash(b));
+        Assert.AreEqual(Hash(new Timers()), Hash(new Timers()), "exact timers hash as they did");
+    }
+
+    [TestMethod]
+    public void Timers_due_on_the_same_update_are_called_in_the_order_added_whatever_their_delays()
+    {
+        foreach (var counting in new[] { TimeCounting.Exact, TimeCounting.Summed })
+        {
+            var timers = new Timers(counting);
+            var order = new List<string>();
+            timers.After(0.5f, () => order.Add("first added, half a second"));
+            timers.Update(Step);
+            timers.AfterSteps(29, () => order.Add("second added, 29 updates"));
+            timers.Every(29f / 60f, () => order.Add("third added, repeating"), times: 1);
+            for (int i = 0; i < 40; i++) timers.Update(Step);
+            // Neon Rift's own loop walks its list from the end and would call the last added first: the engine keeps
+            // the one order a developer can predict.
+            CollectionAssert.AreEqual(new[] { "first added, half a second", "second added, 29 updates", "third added, repeating" }, order, $"{counting}");
+        }
+    }
 }
