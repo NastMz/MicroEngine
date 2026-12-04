@@ -389,6 +389,21 @@ A sprite also carries what its sheet says about the frame beside the anchor: nam
 is drawn at gives the place on screen; pass `flipX: true` when the sprite is drawn mirrored and they mirror with it.
 `TryPoint` and `TryBox` answer for frames that may lack one ([Assets](assets.md#points-and-boxes-on-frames)).
 
+### Whole pixels for pixel art
+
+A sprite is drawn with its anchor at the position given, so its top-left corner is at the position less the anchor.
+On a low-resolution canvas that corner must be a whole pixel: when it lies on a half (a position of 100 and an anchor
+at 12.5, the middle of a 25-pixel frame), every texel straddles two pixels, and which one it lands on depends on the
+graphics hardware. The same game then shows the sprite one pixel apart on two machines.
+
+- Give pixel art anchors in whole pixels: `"origin": [12, 22]` in a sheet, or a pivot that gives one. A pivot of
+  `[0.5, 1]` is whole on a frame of even width only. `microengine content check` warns about every anchor on a
+  fraction ([Assets](assets.md#checking-content)).
+- Round the position the sprite is drawn at, or let the camera do it (`CameraPixelSnap`).
+- [One-shot effects](#one-shot-effects) with `SnapToPixels` round both, so a sheet with a middle pivot is safe there.
+
+A game with smooth, high-resolution art needs none of this: its sprites are filtered and may lie anywhere.
+
 ## Animation
 
 `AnimationClip(frames, framesPerSecond, loop = true)` is an immutable frame sequence; `FrameAt(time)` picks a
@@ -446,7 +461,7 @@ public override void Update(float dt)
 }
 ```
 
-`Effects.Play(clip, at, delay, flipX, tint, framesPerSecond, layer, depth)` shows nothing during the delay, then the
+`Effects.Play(clip, at, delay, flipX, tint, framesPerSecond, layer, depth, scale)` shows nothing during the delay, then the
 clip's frames once at the clip's own timing (or at the rate given), and removes the effect on the update its time
 reaches the clip's length; a looping clip plays one pass. The scene steps its effects before `Update`, on the scene's
 time, and drops them when it leaves; the scene's `Draw` calls `Effects.Draw(renderer)` where they belong among its own
@@ -456,13 +471,20 @@ and `depth`.
 - `Play` returns the effect: `Effects.IsPlaying(effect)`, `Effects.Move(effect, at)` (an effect that follows
   something is moved to it each update) and `Effects.Stop(effect)`. `Effects.Busy` says whether any is waiting or
   playing, for a rule that waits for them.
-- `Effects.SnapToPixels = true` draws them on whole pixels.
+- `scale` draws the effect larger or smaller around its anchor, which stays where it was played: a spark at half
+  size is `Effects.Play(spark, at, scale: 0.5f)`.
+- `Effects.SnapToPixels = true` draws them on whole pixels, as pixel art on a low-resolution canvas wants: the
+  position is rounded, and so is the distance from the frame's corner to its anchor (a half rounds up), so the frame's
+  top-left texel lands on a whole pixel whatever the anchor. A 25-pixel frame anchored at its middle (12.5) is drawn
+  13 pixels to the left of the position, mirrored or not; a scaled effect rounds the scaled distance. A sprite left
+  between two pixels is drawn differently by one machine's graphics hardware and another's
+  ([Whole pixels](#whole-pixels-for-pixel-art)).
 - A delay or a step that is not a time (negative, infinite, not a number) is none: every effect ends.
 - Playing, stepping and drawing effects allocates nothing once the pool is as large as the most effects alive at once.
 - A scene's effects are part of its state in a scripted run, because a rule may wait for them.
 - A game whose effects live outside a scene makes a `SpriteEffects` of its own and calls its `Update(dt)`.
-- An effect has no rotation and no scale, and is one clip: a burst of many moving pieces is a [particle
-  system](#particles).
+- An effect has no rotation and one scale for both axes, and is one clip: a burst of many moving pieces is a
+  [particle system](#particles).
 
 Source: [`EffectsExample.cs`](../../samples/Examples/Examples/EffectsExample.cs).
 

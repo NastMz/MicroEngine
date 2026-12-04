@@ -14,7 +14,7 @@ namespace MicroEngine.Tests;
 [TestClass]
 public sealed class SpriteEffectsTests
 {
-    private readonly record struct Drawn(RectF Source, Vector2 Position, Color Tint, bool FlipX, int Layer, float Depth);
+    private readonly record struct Drawn(RectF Source, Vector2 Position, Color Tint, bool FlipX, int Layer, float Depth, Vector2? Scale = null);
 
     /// <summary>Remembers what is drawn in a list it reuses.</summary>
     private sealed class Recording : IRenderer
@@ -23,7 +23,7 @@ public sealed class SpriteEffectsTests
         public int Width => 320;
         public int Height => 180;
         public void Clear(Color color) { }
-        public void Draw(Texture texture, RectF source, Vector2 position, Color tint, in DrawOptions options = default) => Draws.Add(new(source, position, tint, options.FlipX, 0, 0));
+        public void Draw(Texture texture, RectF source, Vector2 position, Color tint, in DrawOptions options = default) => Draws.Add(new(source, position, tint, options.FlipX, 0, 0, options.Scale));
         public void DrawStretched(Texture texture, RectF source, RectF destination, Color tint) { }
         public void FillRect(RectF rect, Color color) { }
         public void FillCircle(Vector2 center, float radius, Color color) { }
@@ -130,7 +130,7 @@ public sealed class SpriteEffectsTests
         var ours = new SpriteEffects { SnapToPixels = true };
         var expected = new Recording();
         var actual = new Recording();
-        int shown = 0, busy = 0;
+        int shown = 0, busy = 0, same = 0, moved = 0;
         for (int update = 0; update < 300; update++)
         {
             foreach (var p in plays)
@@ -146,10 +146,23 @@ public sealed class SpriteEffectsTests
             actual.Draws.Clear();
             theirs.Draw(expected);
             ours.Draw(actual);
-            CollectionAssert.AreEqual(expected.Draws, actual.Draws, $"update {update}: the frames drawn, where, mirrored and tinted");
+            // The same frames, mirrored and tinted alike, where the game draws them; a frame the game leaves between
+            // two pixels (an anchor on a fraction: the flame's is (12.5, 22.5)) is on the nearest whole one.
+            Assert.AreEqual(expected.Draws.Count, actual.Draws.Count, $"update {update}: how many show");
+            for (int i = 0; i < expected.Draws.Count; i++)
+            {
+                var (theirDraw, ourDraw) = (expected.Draws[i], actual.Draws[i]);
+                Assert.AreEqual(theirDraw with { Position = default }, ourDraw with { Position = default }, $"update {update}: the frame drawn, mirrored and tinted");
+                var whole = new Vector2(MathF.Ceiling(theirDraw.Position.X - 0.5f), MathF.Ceiling(theirDraw.Position.Y - 0.5f));
+                Assert.AreEqual(whole, ourDraw.Position, $"update {update}: where ({theirDraw.Position} in the game)");
+                if (theirDraw.Position == whole) same++;
+                else moved++;
+            }
             shown += actual.Draws.Count;
             if (ours.Busy) busy++;
         }
+        Assert.IsTrue(same > 100, $"frames anchored on a whole pixel are drawn exactly where the game draws them: {same}");
+        Assert.IsTrue(moved > 100, $"and the others no longer lie between two: {moved}");
         Assert.IsTrue(shown > 400, $"the effects were drawn: {shown}");
         Assert.IsTrue(busy > 100 && !ours.Busy, "they played and they all ended");
     }
@@ -217,6 +230,80 @@ public sealed class SpriteEffectsTests
         r.Draws.Clear();
         effects.Draw(r);
         Assert.AreEqual(1, r.Draws.Count, "a delay that is not a number is none");
+    }
+
+    /// <summary>Two frames of 5 by 4 anchored at (2.5, 3): the middle of an odd width, as a pivot of 0.5 gives.</summary>
+    private static SpriteAtlas HalfPixelAtlas()
+    {
+        var builder = new SpriteAtlasBuilder();
+        builder.AddFrames("flame", Enumerable.Range(0, 2).Select(_ => new PixelImage(5, 4)), 10, new Vector2(2.5f, 3), loop: false);
+        builder.AddFrames("bolt", Enumerable.Range(0, 2).Select(_ => new PixelImage(6, 4)), 10, new Vector2(1.25f, 2), loop: false);
+        return builder.Build(new HeadlessGraphicsDevice());
+    }
+
+    [TestMethod]
+    public void A_snapped_effect_puts_its_corner_on_a_whole_pixel_whatever_its_anchor_mirrored_or_not()
+    {
+        using var atlas = HalfPixelAtlas();
+        var r = new Recording();
+        var effects = new SpriteEffects { SnapToPixels = true };
+        effects.Play(atlas.Clip("flame"), new Vector2(100.3f, 50.2f));
+        effects.Play(atlas.Clip("flame"), new Vector2(100.3f, 50.2f), flipX: true);
+        effects.Play(atlas.Clip("bolt"), new Vector2(40, 20));
+        effects.Play(atlas.Clip("bolt"), new Vector2(40, 20), flipX: true);
+        effects.Draw(r);
+        Assert.AreEqual(new Vector2(100 - 3, 50 - 3), r.Draws[0].Position, "the position rounded, less the anchor rounded (2.5 is 3): no half pixel left");
+        Assert.AreEqual(new Vector2(100 - 3, 50 - 3), r.Draws[1].Position, "mirrored: 5 - 2.5 is 2.5 too, so it covers the same pixels");
+        Assert.AreEqual(new Vector2(40 - 1, 18), r.Draws[2].Position, "an anchor at 1.25 counts as 1");
+        Assert.AreEqual(new Vector2(40 - 5, 18), r.Draws[3].Position, "mirrored, at 6 - 1.25 = 4.75, as 5: it turns around the same pixel");
+
+        // An effect that moves a pixel moves a pixel, anchored on a half or not.
+        var moving = effects.Play(atlas.Clip("flame"), default);
+        var xs = new List<float>();
+        for (int x = 10; x < 15; x++)
+        {
+            effects.Move(moving, new Vector2(x, 9));
+            r.Draws.Clear();
+            effects.Draw(r);
+            xs.Add(r.Draws[^1].Position.X);
+        }
+        CollectionAssert.AreEqual(new float[] { 7, 8, 9, 10, 11 }, xs);
+
+        // Without snapping an effect is drawn where it was played, on a fraction if that is where its anchor puts it.
+        var smooth = new SpriteEffects();
+        smooth.Play(atlas.Clip("flame"), new Vector2(100.3f, 50.2f));
+        r.Draws.Clear();
+        smooth.Draw(r);
+        Assert.AreEqual(new Vector2(100.3f, 50.2f) - new Vector2(2.5f, 3), r.Draws.Single().Position);
+    }
+
+    [TestMethod]
+    public void An_effect_is_scaled_around_its_anchor_and_a_snapped_one_keeps_its_corner_whole()
+    {
+        using var atlas = Atlas();                      // puff: 6 by 6 and wider, anchored at (3, 6); spark: 4 wide, anchored at (2, 2)
+        using var halves = HalfPixelAtlas();
+        var r = new Recording();
+        var effects = new SpriteEffects();
+        effects.Play(atlas.Clip("puff"), new Vector2(50, 20), scale: 0.5f);
+        effects.Play(atlas.Clip("spark"), new Vector2(10, 10), flipX: true, scale: 3);
+        effects.Play(atlas.Clip("puff"), new Vector2(50, 20));
+        effects.Draw(r);
+        var puff = atlas["puff0"];
+        Assert.AreEqual(new Drawn(puff.Source, new Vector2(50, 20) - new Vector2(1.5f, 3), Color.White, false, 0, 0, new Vector2(0.5f)), r.Draws[0], "half the size: its anchor, 1.5 pixels in and 3 down now, is where it was played");
+        Assert.AreEqual(new Drawn(atlas["spark0"].Source, new Vector2(10, 10) - new Vector2(6, 6), Color.White, true, 0, 0, new Vector2(3)), r.Draws[1], "three times, mirrored");
+        Assert.IsNull(r.Draws[2].Scale, "an effect at its own size is drawn as before");
+
+        var snapped = new SpriteEffects { SnapToPixels = true };
+        snapped.Play(atlas.Clip("puff"), new Vector2(50.4f, 20), scale: 0.5f);
+        snapped.Play(halves.Clip("flame"), new Vector2(30, 30), scale: 0.75f);         // (2.5, 3) * 0.75 = (1.875, 2.25)
+        r.Draws.Clear();
+        snapped.Draw(r);
+        Assert.AreEqual(new Vector2(50 - 2, 20 - 3), r.Draws[0].Position, "the scaled distance to the anchor is rounded: 1.5 is 2");
+        Assert.AreEqual(new Vector2(30 - 2, 30 - 2), r.Draws[1].Position);
+        Assert.AreEqual(new Vector2(0.75f), r.Draws[1].Scale);
+
+        foreach (float bad in new[] { 0f, -1f, float.NaN, float.PositiveInfinity })
+            Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => effects.Play(atlas.Clip("puff"), default, scale: bad), $"a scale of {bad}");
     }
 
     [TestMethod]
@@ -314,7 +401,7 @@ public sealed class SpriteEffectsTests
         void Step()
         {
             step++;
-            if (step % 3 == 0) effects.Play(puff, new Vector2(step % 300, 40), delay: 0.05f, flipX: step % 2 == 0);
+            if (step % 3 == 0) effects.Play(puff, new Vector2(step % 300, 40), delay: 0.05f, flipX: step % 2 == 0, scale: step % 2 == 0 ? 0.5f : 1);
             if (step % 5 == 0) effects.Play(spark, new Vector2(step % 300, 80), tint: Color.White, framesPerSecond: 30);
             effects.Update(1 / 60f);
             r.Draws.Clear();
