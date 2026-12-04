@@ -19,12 +19,12 @@ namespace NeonRift.Tests;
 /// compared exactly after every step. Set NEON_DIFFERENTIAL_REPORT to a file path to get the report.
 /// </summary>
 /// <remarks>
-/// The result keeps Vela on her own mover: every rule is identical, and over the stages the two are apart in 113 of
-/// 25,849 steps, each time by under a ten-thousandth of a pixel in height and in nothing else. Vela lands when ground
-/// is within a pixel under her feet and keeps her speed until the floor stops her on the next step, which puts her on
-/// it exactly; when such a landing ends within the tile world's contact distance of the floor (0.00009 px above it)
-/// and she does not run, the controller takes her as resting there and never makes that last move. The test holds
-/// that measure: it fails if the two come apart in any other way, or come together entirely (then she can move over).
+/// The two are identical: every rule, and every one of the 25,849 steps over the stages and the scripts. Vela lands
+/// when ground is within a pixel under her feet and keeps her speed until the floor stops her on the next step, which
+/// puts her on it exactly; the controller does the same, because the tile world touches only what a box is flush
+/// with or was let into, so a landing that ends a hair over the floor still makes that last move. (With a contact
+/// distance of a hundredth of a pixel the two were apart in 113 steps, by under a ten-thousandth of a pixel in
+/// height.) The test pins the identity; Vela still moves with her own mover.
 /// </remarks>
 [TestClass]
 public sealed class ControllerDifferentialTests
@@ -62,15 +62,14 @@ public sealed class ControllerDifferentialTests
     }
 
     [TestMethod]
-    public void TheControllerShadowsVelaOverTheStagesAndTheScripts()
+    public void TheControllerMovesAsVelaOverTheStagesAndTheScripts()
     {
         var text = new StringBuilder();
-        int steps = 0, apart = 0, other = 0;
+        int steps = 0, apart = 0;
         void Add(string name, VelaShadow shadow)
         {
             steps += shadow.Steps;
             apart += shadow.Divergences.Count;
-            other += shadow.Divergences.Count(d => d.Differs != "position" || d.Apart.X != 0 || MathF.Abs(d.Apart.Y) >= 1e-4f);
             text.AppendLine(CultureInfo.InvariantCulture, $"{name}: {shadow.Steps} steps compared, {shadow.Divergences.Count} apart");
             foreach (var group in shadow.Divergences.GroupBy(d => d.Differs).OrderByDescending(g => g.Count()))
                 text.AppendLine(CultureInfo.InvariantCulture, $"  {group.Count(),5} x differs in {group.Key}; first: {group.First()}");
@@ -96,8 +95,7 @@ public sealed class ControllerDifferentialTests
         text.AppendLine(CultureInfo.InvariantCulture, $"total: {steps} steps compared, {apart} apart");
         Report(text);
         Assert.IsTrue(steps > 20000, $"only {steps} steps were compared");
-        Assert.AreEqual(0, other, $"steps apart in something other than a height under 0.0001 px:{Environment.NewLine}{text}");
-        Assert.AreNotEqual(0, apart, "the controller never left Vela: she can move with it");
+        Assert.AreEqual(0, apart, $"steps in which the controller left Vela:{Environment.NewLine}{text}");
     }
 
     /// <summary>A small stage for one rule of the movement and the input of each of its steps.</summary>

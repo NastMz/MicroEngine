@@ -71,6 +71,12 @@ public enum PhysicsCapabilities
     /// one when they are added with an area.
     /// </summary>
     TileSlopes = 1 << 16,
+    /// <summary>
+    /// Solids given to one move (<see cref="QueryFilter.Solids"/>): rectangles that block that
+    /// <see cref="IPhysicsWorld2D.Move"/> and are no shape of the world. The tile backend declares it; a backend that
+    /// does not refuses a move whose filter has any.
+    /// </summary>
+    MoveSolids = 1 << 17,
 }
 
 /// <summary>
@@ -96,7 +102,7 @@ public sealed class PhysicsCapabilityException : NotSupportedException
             | PhysicsCapabilities.Capsules | PhysicsCapabilities.Circles | PhysicsCapabilities.Polygons | PhysicsCapabilities.ContinuousCollision
             | PhysicsCapabilities.FrictionRestitution | PhysicsCapabilities.MassProperties | PhysicsCapabilities.ContactDetail
             | PhysicsCapabilities.TileSlopes,
-        TilesOnly = PhysicsCapabilities.MovingSolids;
+        TilesOnly = PhysicsCapabilities.MovingSolids | PhysicsCapabilities.MoveSolids;
 
     /// <summary>Which of the engine's backends declares what is missing, for the message.</summary>
     private static string Provider(PhysicsCapabilities missing) =>
