@@ -73,7 +73,7 @@ public const float ContactDistance = 0.01
 The capabilities this backend declares.
 
 ```csharp
-public const PhysicsCapabilities Declared = TileGeometry | OneWayPlatforms | MovingSolids | ShapeInspection | ShapeQueries | FilterPredicates
+public const PhysicsCapabilities Declared = TileGeometry | OneWayPlatforms | MovingSolids | ShapeInspection | ShapeQueries | FilterPredicates | MoveSolids
 ```
 
 #### Field Value

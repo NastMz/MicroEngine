@@ -78,6 +78,7 @@ it; nothing is approximated silently.
 | `ContactDetail` | `ContactImpacts` (speed and impulse of each hit), `ContactsOf` (the points a body touches at) | no | yes |
 | `FilterPredicates` | `QueryFilter.Where`: a predicate that leaves single shapes out of a move or a query | yes | yes |
 | `TileSlopes` | slope tiles in tile geometry: `TileFlags.SlopeRight`, `TileFlags.SlopeLeft` | no | yes |
+| `MoveSolids` | `QueryFilter.Solids`: rectangles that block one move and are no shape of the world | yes | no |
 
 ## The common core
 
@@ -364,6 +365,54 @@ character: put it in a layer the character's mask leaves out. A character put ba
 `LeftGround`; one that was in the air reports `Landed`, and its `AirTime` is the flight up to that step, as in a
 landing made by a step.
 
+### Obstacles that are the game's own objects
+
+A door that is solid while it is closed, a pot until it breaks, a crate between two pushes: such things are objects
+of the game with a box of their own, and what makes them solid is a line of the game's rules. On the tile backend
+they need no body: the game gathers the boxes that are solid for a mover now into a list it keeps, and gives the
+list to the mover's filter. Every move stops at them as at a static box.
+
+<!-- code: samples/PhysicsPlayground/RoomScene.cs#world -->
+```csharp
+// This scene's world is the tile backend: a grid, a character, and nothing else.
+var world = new TilePhysicsWorld2D();
+Systems.Add(new ScenePhysics(world) { SyncTransforms = false });
+world.AddTiles(world.CreateBody(default, BodyDescription.Static()), _grid, _grid.Layer.Width, _grid.Layer.Height);
+// The character's position is its box's top-left corner: on the tile backend such a body is placed exactly.
+Hero = Physics.Track(TopDownController2D.Create(world, default, new Vector2(40, 74), Size, new TopDownMotion { MoveSpeed = 80 }, offset: Size / 2));
+// Its moves stop at the list too. The list is read at each move, so the filter is set once.
+Hero.Filter = Hero.Filter with { Solids = _solids };
+```
+
+<!-- code: samples/PhysicsPlayground/RoomScene.cs#step -->
+```csharp
+// What is solid for the character in this step: every thing that is still there.
+_solids.Clear();
+_which.Clear();
+for (int i = 0; i < _things.Count; i++)
+{
+    if (_things[i].Gone) continue;
+    _solids.Add(_things[i].Box);
+    _which.Add(i);
+}
+var move = Hero.Step(dt, new Vector2(Input.Axis("left", "right"), Input.Axis("up", "down")));
+
+// The thing the character is against: a contact with one of the move's solids says which.
+_against = -1;
+foreach (ref readonly var contact in move.Contacts)
+    if (contact.Solid is { } index) _against = _which[index];
+
+// A strike opens the door or breaks the pot. From the next move on it is not in the list.
+if (Input.Pressed("confirm") && _against >= 0) _things[_against].Gone = true;
+```
+
+The list is read during each move and never kept, so opening the door is leaving its box out: nothing is created,
+moved or destroyed in the world. A contact with one of these rectangles has no shape; its `Solid` is the rectangle's
+index in the list. A rectangle the body already overlaps when a move starts does not block it, like any shape, and
+queries (rays, overlaps) do not see the list. `world.Move(body, delta, filter with { Solids = solids })` is the same
+without a controller. It needs the `MoveSolids` capability: on Box2D an obstacle is a body, switched with the
+filter's `Where` or a layer.
+
 ### Beyond the parameters
 
 What the parameters do not cover, the game writes over the controller instead of replacing it:
@@ -380,7 +429,7 @@ What the parameters do not cover, the game writes over the controller instead of
 
 **The same numbers as `TileMotion`.** A body on the tile backend and `TileMotion.Move` count tiles the same way.
 With the body's origin at the box's top-left corner (`offset: size / 2`) the two give the same positions and the
-same stopped sides bit for bit, tiles and rectangles: the box's left
+same stopped sides bit for bit, tiles and rectangles (`QueryFilter.Solids` for the helper's `solids`): the box's left
 and top edges are the body's position itself, so a tile stops a move that would enter it by any amount on those
 sides, a ledge holds a box by any sliver of them, and a box touches a tile only when it is exactly where the tile
 would stop it. The right and bottom edges are sums (position plus size) and carry a rounding allowance of 0.001
@@ -795,7 +844,7 @@ normal for each contact that began in the latest step. See [diagnosing a game](d
 
 - Tile backend: axis-aligned boxes only, no slopes, no dynamic bodies, no joints, no contact detail.
 - Box2D backend: no solids that push kinematic bodies (the character controller carries a character standing on a
-  moved body on either backend); tile geometry is read when it is added and is hollow inside; slope tiles are the two
+  moved body on either backend); no solids given to one move (`QueryFilter.Solids`); tile geometry is read when it is added and is hollow inside; slope tiles are the two
   diagonals of a tile, and only a capsule character walks on them; a level costs memory by the edges of its outline
   ([Tile levels](#tile-levels)).
 - A query shape is a box, a circle or a standing capsule: no rotated or polygon query shapes.

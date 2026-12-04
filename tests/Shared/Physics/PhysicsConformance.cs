@@ -210,6 +210,12 @@ public abstract class PhysicsConformance
             (PhysicsCapabilities.ShapeQueries, w => w.OverlapPoint(Vector2.Zero, default, [])),
             (PhysicsCapabilities.ContactDetail, w => w.ContactsOf(w.CreateBody(default, BodyDescription.Static()), [])),
             (PhysicsCapabilities.FilterPredicates, w => w.RayCast(Vector2.Zero, Vector2.One, new QueryFilter { Where = _ => true }, out _)),
+            (PhysicsCapabilities.MoveSolids, w =>
+            {
+                var body = w.CreateBody(default, BodyDescription.Kinematic(Vector2.Zero));
+                w.AddShape(body, ShapeDescription.Box(Vector2.One * Scale));
+                w.Move(body, Vector2.Zero, new QueryFilter { Solids = [new RectF(5 * Scale, 5 * Scale, Scale, Scale)] });
+            }),
         };
         int refused = 0, accepted = 0;
         foreach (var (flag, request) in requests)

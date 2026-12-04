@@ -98,6 +98,26 @@ public bool PassOneWay { get; init; }
 
  [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
 
+### <a id="MicroEngine_Physics_QueryFilter_Solids"></a> Solids
+
+Solids for one move, as rectangles in world units: [Move](MicroEngine.Physics.IPhysicsWorld2D.md#MicroEngine_Physics_IPhysicsWorld2D_Move_MicroEngine_Physics_BodyId_System_Numerics_Vector2_MicroEngine_Physics_QueryFilter__) stops at them as it stops
+at a static box, whatever the filter's layers, and no query sees them. For obstacles that are the game's own
+objects and not bodies: a door while it is closed, a pot until it breaks, a crate that slides. The game gathers
+the boxes of what is solid for this mover now into a list it keeps, and passes it with each move:
+<code>world.Move(body, delta, filter with { Solids = solids })</code>. A rectangle the body already overlaps when
+the move starts does not block it, like any other shape. A contact with one has no shape and says which
+rectangle it was ([Solid](MicroEngine.Physics.MoveContact.md#MicroEngine_Physics_MoveContact_Solid)). Null or empty (the default) adds nothing. It needs
+[MoveSolids](MicroEngine.Physics.PhysicsCapabilities.md), which the tile backend declares. The list is read during the
+move and not kept.
+
+```csharp
+public IReadOnlyList<RectF>? Solids { get; init; }
+```
+
+#### Property Value
+
+ [IReadOnlyList](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist\-1)<[RectF](MicroEngine.RectF.md)\>?
+
 ### <a id="MicroEngine_Physics_QueryFilter_Where"></a> Where
 
 Leaves single shapes out, whatever their layers: a move or a query considers a shape only when this returns

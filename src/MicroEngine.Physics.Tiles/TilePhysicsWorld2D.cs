@@ -33,7 +33,7 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
 {
     /// <summary>The capabilities this backend declares.</summary>
     public const PhysicsCapabilities Declared = PhysicsCapabilities.TileGeometry | PhysicsCapabilities.OneWayPlatforms | PhysicsCapabilities.MovingSolids
-        | PhysicsCapabilities.ShapeInspection | PhysicsCapabilities.ShapeQueries | PhysicsCapabilities.FilterPredicates;
+        | PhysicsCapabilities.ShapeInspection | PhysicsCapabilities.ShapeQueries | PhysicsCapabilities.FilterPredicates | PhysicsCapabilities.MoveSolids;
 
     /// <summary>The distance within which a kinematic body over a solid that pushes counts as riding it, and is carried when the solid moves.</summary>
     public const float ContactDistance = 0.01f;
@@ -474,12 +474,14 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         foreach (int source in _touching) AddContact(source, normal);
     }
 
-    private void AddContact(int shapeSlot, Vector2 normal, bool stopped = false)
+    /// <summary>Adds a contact with an obstacle of the move: a shape slot, or (negative) one of the move's own solids.</summary>
+    private void AddContact(int source, Vector2 normal, bool stopped = false)
     {
-        var id = IdOf(shapeSlot);
+        int? solid = source < 0 ? ~source : null;
+        var id = solid is null ? IdOf(source) : ShapeId.None;
         foreach (var c in _contacts)
-            if (c.Shape == id && c.Normal == normal) return;
-        _contacts.Add(new MoveContact(id, _bodySlots[_shapeSlots[shapeSlot].Body].Owner, normal) { Stopped = stopped });
+            if (c.Shape == id && c.Solid == solid && c.Normal == normal) return;
+        _contacts.Add(new MoveContact(id, solid is null ? _bodySlots[_shapeSlots[source].Body].Owner : default, normal) { Stopped = stopped, Solid = solid });
     }
 
     /// <summary>The non-sensor shapes of other bodies <paramref name="filter"/> accepts that may reach <paramref name="area"/>, as obstacles.</summary>
@@ -496,6 +498,10 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
             if (s.Grid is not null) _grids.Add(new GridObstacle(s.Grid, owner.Position, i));
             else _boxes.Add(new BoxObstacle(BoxOf(owner.Position, s.Description), s.Description.OneWay, i));
         }
+        // The move's own solids, after the world's shapes: their source is the complement of their index.
+        if (filter.Solids is { } solids)
+            for (int i = 0; i < solids.Count; i++)
+                _boxes.Add(new BoxObstacle(solids[i], OneWay: false, ~i));
     }
 
     /// <summary>A body that pushes: moves the whole way, then pushes and carries the kinematic bodies its filter accepts.</summary>
@@ -526,6 +532,7 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
                 int other = (int)_live[i].Index;
                 if (!Pushable(other, bodySlot, filter, out var rider, out var box)) continue;
                 var shape = _shapeSlots[rider];
+                // A rider moves as its own shape collides; the solids of the pusher's move are not its.
                 var riderFilter = QueryFilter.For(shape.Description);
                 Vector2 push;
                 if (TileSweep.Hits(box, swept, TileSweep.Tolerance))

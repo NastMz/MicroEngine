@@ -28,6 +28,9 @@ skin. `HitCeiling` and the rebound move the same way. `IsOnWall`, `IsGrounded` a
 meaning. The controller's state hash has one more value (the air time before the latest step): a recorded hash of a
 scene that tracks a character is recorded again.
 
+`PhysicsCapabilities` has a new flag, `MoveSolids`; a backend of your own that does not declare it refuses a `Move`
+whose filter has `Solids`.
+
 ### Text: an interpolated string given to a font is no longer a `string`
 
 Every method of a font that draws or measures text has an overload that takes the interpolated string itself, so

@@ -75,6 +75,14 @@ Per-shape density and the mass it gives a dynamic body ([Density](MicroEngine.Ph
 
 
 
+`MoveSolids = 131072` 
+
+Solids given to one move ([Solids](MicroEngine.Physics.QueryFilter.md#MicroEngine_Physics_QueryFilter_Solids)): rectangles that block that
+[Move](MicroEngine.Physics.IPhysicsWorld2D.md#MicroEngine_Physics_IPhysicsWorld2D_Move_MicroEngine_Physics_BodyId_System_Numerics_Vector2_MicroEngine_Physics_QueryFilter__) and are no shape of the world. The tile backend declares it; a backend that
+does not refuses a move whose filter has any.
+
+
+
 `MovingSolids = 2048` 
 
 Moving solids ([PushesBodies](MicroEngine.Physics.BodyDescription.md#MicroEngine_Physics_BodyDescription_PushesBodies)): a kinematic body that, when moved, pushes the

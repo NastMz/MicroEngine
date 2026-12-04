@@ -22,4 +22,14 @@
 760 capture tiles-settled.png
 762 press confirm
 775 capture tiles-explosion.png
-860 quit
+# The room of doors and pots (through the character room): the door stops the walk, a strike opens it, a pot breaks.
+860 press pause
+870 press up
+880 press up
+890 hold right 200
+1000 capture room-door.png
+1005 press confirm
+1090 capture room-through.png
+1100 press confirm
+1110 capture room-pot.png
+1130 quit

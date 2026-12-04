@@ -78,6 +78,19 @@ public ShapeId Shape { get; init; }
 
  [ShapeId](MicroEngine.Physics.ShapeId.md)
 
+### <a id="MicroEngine_Physics_MoveContact_Solid"></a> Solid
+
+For a surface that is one of the move's own solids ([Solids](MicroEngine.Physics.QueryFilter.md#MicroEngine_Physics_QueryFilter_Solids)), its index in that list;
+null for a shape of the world. Such a contact has no shape ([None](MicroEngine.Physics.ShapeId.md#MicroEngine_Physics_ShapeId_None)) and no owner.
+
+```csharp
+public int? Solid { get; init; }
+```
+
+#### Property Value
+
+ [int](https://learn.microsoft.com/dotnet/api/system.int32)?
+
 ### <a id="MicroEngine_Physics_MoveContact_Stopped"></a> Stopped
 
 Whether the surface stopped the movement in this move: the body was moving into it and went less far than it

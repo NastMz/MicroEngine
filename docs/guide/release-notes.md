@@ -73,6 +73,10 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   with it, no longer by one within a hundredth of a unit. A body whose origin is its box's top-left corner moves as
   `TileMotion.Move` moves a box, bit for bit: a tile stops a move that would enter it by any amount on the box's
   left and top, and a landing within `LandingReach` closes the whole way to the floor.
+- **Solids for one move.** `QueryFilter.Solids` is a list of rectangles that block a move and are no shape of the
+  world (the `MoveSolids` capability, on the tile backend): a door while it is closed, a pot until it breaks, with
+  no body kept in step. `MoveContact.Solid` says which rectangle a contact is. The playground has a room of them
+  ([Obstacles that are the game's own objects](../manual/physics.md#obstacles-that-are-the-games-own-objects)).
 - **A corner correction does not skirt a solid that depends on where the character is**: the tries keep the
   answers `Solid` gave for the move the ceiling cut.
 - **`AirTime` after `StandOn`** is the flight up to the step the game ended on the ground, as after a landing made

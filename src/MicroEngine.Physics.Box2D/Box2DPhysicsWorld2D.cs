@@ -1051,6 +1051,7 @@ public sealed unsafe class Box2DPhysicsWorld2D : IPhysicsWorld2D, IStateHashed, 
         if (!float.IsFinite(delta.X) || !float.IsFinite(delta.Y)) throw new ArgumentOutOfRangeException(nameof(delta), delta, "The movement must be finite.");
         var b = Resolve(body);
         if (b.Kind != BodyKind.Kinematic) throw new InvalidOperationException($"Only kinematic bodies are moved with Move: {body} is {b.Kind}.");
+        if (filter.Solids is { Count: > 0 }) throw new PhysicsCapabilityException("Move (a filter with solids)", Backend, PhysicsCapabilities.MoveSolids);
         int mover = -1;
         foreach (int s in b.Shapes)
         {

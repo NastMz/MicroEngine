@@ -18,6 +18,12 @@ public readonly record struct MoveContact(ShapeId Shape, EntityId Owner, Vector2
     /// by this shape in this step".
     /// </summary>
     public bool Stopped { get; init; }
+
+    /// <summary>
+    /// For a surface that is one of the move's own solids (<see cref="QueryFilter.Solids"/>), its index in that list;
+    /// null for a shape of the world. Such a contact has no shape (<see cref="ShapeId.None"/>) and no owner.
+    /// </summary>
+    public int? Solid { get; init; }
 }
 
 /// <summary>The contacts of one <see cref="MoveResult"/>, stored inline (no allocation).</summary>
