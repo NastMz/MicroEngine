@@ -36,22 +36,30 @@ public sealed class AchievementsExample : Scene
         // The banner belongs to the game, not to a scene: in a game this is a line of Load, with Game.Achievements.
         Banner = new AchievementBanner(Tracker);
         Banner.Queue.Started += _ => Audio.TryPlay("select", 0.5f);
-        Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 14));
+        Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 1));
         #endregion
 
         #region list
-        List = new AchievementList(Tracker) { Width = 250, Height = 120 };
+        List = new AchievementList(Tracker) { Width = 250, Height = 150 };
         List.Cursor.Moved += () => Audio.TryPlay("select", 0.25f);
         var buttons = new Stack { Orientation = Orientation.Horizontal, Spacing = 6 }
             .Add(new Button("COLLECT A GEM", () => { Tracker.Unlock("first"); Tracker.AddProgress("five"); }))
             .Add(new Button("START OVER", () => { Tracker.Unlock("reset"); Tracker.AddProgress("secret"); }))
             .Add(new Button("OWN LOOK", OwnLook));
-        Widgets.Content = new Stack { Spacing = 6 }.Add(buttons).Add(List);
+        // Under the banner's place, so an unlock covers neither the buttons nor the list.
+        Widgets.Content = new Layer().Add(new Stack { Spacing = 6 }.Add(buttons).Add(List), Anchor.Bottom, new Vector2(0, -4));
         #endregion
     }
 
-    /// <summary>The banner is the game's: this example takes it down when it leaves, a game keeps it.</summary>
-    public override void Exit() => Game.Overlay.Content = null;
+    /// <summary>
+    /// The banner is the game's: a game makes it once in Load and keeps it. This example made it for one scene, so it
+    /// takes it down when it leaves and stops it hearing the tracker.
+    /// </summary>
+    public override void Exit()
+    {
+        Banner.Detach();
+        Game.Overlay.Content = null;
+    }
 
     public override void Update(float dt)
     {
@@ -77,7 +85,8 @@ public sealed class AchievementsExample : Scene
             var status = row.Status;
             string name = row.Secret ? "? ? ?" : status.Definition.Name;
             ui.Font.Draw(r, name, row.Bounds.Position + new Vector2(6, 4), status.Unlocked ? gold : ui.Theme.Muted);
-            r.FillRect(new RectF(row.Bounds.X + 6, row.Bounds.Bottom - 5, (row.Bounds.Width - 12) * status.Fraction, 2), gold);
+            // A secret keeps its progress to itself, as it keeps its name.
+            if (!row.Secret) r.FillRect(new RectF(row.Bounds.X + 6, row.Bounds.Bottom - 5, (row.Bounds.Width - 12) * status.Fraction, 2), gold);
         };
     }
     #endregion

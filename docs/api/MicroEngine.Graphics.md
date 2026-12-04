@@ -455,6 +455,10 @@ The order in which a batch's draws reach the device ([Sort](MicroEngine.Graphics
 
 Mirrors a sprite's texels within its quad ([Draw](MicroEngine.Graphics.IRenderer2D.md#MicroEngine_Graphics_IRenderer2D_Draw_MicroEngine_Graphics_Devices_Texture_MicroEngine_RectF_System_Numerics_Matrix3x2__MicroEngine_ColorF_System_Single_MicroEngine_Graphics_SpriteFlip_)).
 
+ [SpriteSnap](MicroEngine.Graphics.SpriteSnap.md)
+
+What a [SpriteEffects](MicroEngine.Graphics.SpriteEffects.md) rounds to whole pixels when it draws ([Snap](MicroEngine.Graphics.SpriteEffects.md#MicroEngine_Graphics_SpriteEffects_Snap)).
+
  [TextureFilter](MicroEngine.Graphics.TextureFilter.md)
 
 How a texture is sampled when it is drawn bigger or smaller than its pixels, or between them.

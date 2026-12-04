@@ -291,9 +291,13 @@ Created the first time it is read, from [Load](MicroEngine.Core.Game.md#MicroEng
 [Layer](MicroEngine.UI.Layer.md) places several things) and the engine does the rest:
 
 <ul><li>It is drawn after every scene and their transition: in the UI view over the scenes' interfaces, or, with
-[Canvas](MicroEngine.UI.UiSpace.md), in the canvas after [DrawAboveScenes](MicroEngine.Core.Game.md#MicroEngine_Core_Game_DrawAboveScenes_MicroEngine_Graphics_IRenderer_), inside
-[PostProcess](MicroEngine.Core.Game.md#MicroEngine_Core_Game_PostProcess).</li><li>It is updated once per update, after the scenes and the game's fixed systems, with the step's length: what
-happened in an update shows in that update's frame. It goes on while scenes change, pause or are replaced.</li><li>Its widgets take the pointer before any scene's (a press on one never reaches a scene), and the pointer
+[Canvas](MicroEngine.UI.UiSpace.md), in the canvas after [DrawAboveScenes](MicroEngine.Core.Game.md#MicroEngine_Core_Game_DrawAboveScenes_MicroEngine_Graphics_IRenderer_). On the canvas it goes
+through the game's [PostProcess](MicroEngine.Core.Game.md#MicroEngine_Core_Game_PostProcess) and not through a scene's own chain (which ends with the scene);
+in either space it goes through [ScreenPostProcess](MicroEngine.Core.Game.md#MicroEngine_Core_Game_ScreenPostProcess).</li><li>It is updated once per update with the step's length, after the scenes and the systems the game added
+to [FixedUpdate](MicroEngine.Kernel.FramePhase.md) and before the ones it added to [PostFixed](MicroEngine.Kernel.FramePhase.md):
+what a scene or a fixed system did shows in that update's frame, and what a <code>PostFixed</code> system does (an
+unlock raised there) is first advanced in the next update. It goes on while scenes change, pause or are
+replaced.</li><li>Its widgets take the pointer before any scene's (a press on one never reaches a scene), and the pointer
 over them is on the UI ([PointerOnUi](MicroEngine.Core.GameViews.md#MicroEngine_Core_GameViews_PointerOnUi)).</li><li>It takes no focus by itself ([AutoFocus](MicroEngine.UI.UiRoot.md#MicroEngine_UI_UiRoot_AutoFocus) is off), so the keyboard and the gamepad
 stay with the scenes. Because it is updated after them, an action it acted on was already read by the scenes:
 a screen that takes the keyboard is a scene.</li><li>Its widgets' state is part of the state hash (section <code>engine.overlay</code>).</li></ul>

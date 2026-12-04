@@ -9,12 +9,9 @@ namespace MicroEngine.UI;
 /// </summary>
 public sealed class TextLines : IReadOnlyList<string>
 {
-    private string[] _lines;
+    private readonly string[] _lines;
 
     internal TextLines(string[] lines) => _lines = lines;
-
-    /// <summary>The strings the list shows; the owner swaps them when the text is laid out again.</summary>
-    internal string[] Items { get => _lines; set => _lines = value; }
 
     /// <summary>How many lines there are.</summary>
     public int Count => _lines.Length;
@@ -26,8 +23,11 @@ public sealed class TextLines : IReadOnlyList<string>
     /// <summary>Walks the lines in order; what <c>foreach</c> uses, without making anything.</summary>
     public Enumerator GetEnumerator() => new(_lines);
 
-    /// <summary>Walks the lines of a <see cref="TextLines"/>, as they were when the walk began.</summary>
-    public struct Enumerator
+    /// <summary>
+    /// Walks the lines of a <see cref="TextLines"/>. A value: <c>foreach</c> makes nothing. It is also an
+    /// <see cref="IEnumerator{T}"/> of strings, for code that keeps one in a variable of that type (which boxes it).
+    /// </summary>
+    public struct Enumerator : IEnumerator<string>
     {
         private readonly string[] _lines;
         private int _index;
@@ -39,6 +39,14 @@ public sealed class TextLines : IReadOnlyList<string>
 
         /// <summary>Goes on to the next line; false after the last.</summary>
         public bool MoveNext() => ++_index < _lines.Length;
+
+        /// <summary>Goes back to before the first line.</summary>
+        public void Reset() => _index = -1;
+
+        /// <summary>Does nothing: a walk holds nothing to release.</summary>
+        public readonly void Dispose() { }
+
+        readonly object IEnumerator.Current => Current;
     }
 
     IEnumerator<string> IEnumerable<string>.GetEnumerator() => ((IEnumerable<string>)_lines).GetEnumerator();

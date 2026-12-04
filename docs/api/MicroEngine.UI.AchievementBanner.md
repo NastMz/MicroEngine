@@ -70,7 +70,8 @@ protected override void Load()
 
 ### <a id="MicroEngine_UI_AchievementBanner__ctor_MicroEngine_Core_AchievementTracker_"></a> AchievementBanner\(AchievementTracker\)
 
-A banner for every unlock of <code class="paramref">tracker</code> from now on.
+A banner for every unlock of <code class="paramref">tracker</code> from now on, until [Detach](MicroEngine.UI.AchievementBanner.md#MicroEngine_UI_AchievementBanner_Detach). The tracker
+does not keep the banner alive: one made by a scene goes with the scene.
 
 ```csharp
 public AchievementBanner(AchievementTracker tracker)
@@ -172,6 +173,16 @@ public AchievementBannerSkin? Skin { get; set; }
  [AchievementBannerSkin](MicroEngine.UI.AchievementBannerSkin.md)?
 
 ## Methods
+
+### <a id="MicroEngine_UI_AchievementBanner_Detach"></a> Detach\(\)
+
+Stops hearing the tracker's unlocks: what shows and what waits go on to their end and nothing is added. A
+scene that made the banner calls it when it leaves (<code>Exit</code>), so an unlock after that queues nothing; a
+banner nobody holds any more stops by itself. Calling it again does nothing.
+
+```csharp
+public void Detach()
+```
 
 ### <a id="MicroEngine_UI_AchievementBanner_DrawContent_MicroEngine_Graphics_IRenderer_MicroEngine_UI_UiContext_"></a> DrawContent\(IRenderer, UiContext\)
 

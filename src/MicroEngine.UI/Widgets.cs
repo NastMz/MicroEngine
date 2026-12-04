@@ -80,17 +80,22 @@ public sealed class Label : Widget
     /// sit further apart (or closer) than the font's own. Null (the default) is the font's line height plus one layout
     /// unit: 11 pixels with the built-in font. It holds for lines separated by <c>\n</c>, for wrapped text and for text
     /// being revealed alike, and the label's height follows it. On the canvas (<see cref="UiSpace.Canvas"/>) it is
-    /// rounded to whole pixels. A value that is negative or not a number counts as null.
+    /// rounded to whole pixels, a half going up (12.5 is 13). A value that is not a number, or that is zero or less (on
+    /// the canvas, after rounding: every line would be drawn on one row), counts as null.
     /// </summary>
     public float? LinePitch { get; set; }
 
     /// <summary>The pitch in use, or null for the font's own (line height plus a unit).</summary>
     private float? PitchOf(in UiContext context) =>
-        LinePitch is { } pitch && pitch >= 0 && float.IsFinite(pitch) ? (context.PixelSnap ? MathF.Round(pitch) : pitch) : null;
+        LinePitch is { } pitch && float.IsFinite(pitch) && (context.PixelSnap ? MathF.Floor(pitch + 0.5f) : pitch) is > 0 and var used ? used : null;
 
-    /// <summary>The lines the text is drawn in, after wrapping, as of the last layout. <c>foreach</c> over them makes nothing.</summary>
+    /// <summary>
+    /// The lines the text is drawn in, after wrapping, as of the last layout. <c>foreach</c> over them makes nothing.
+    /// The list is the same one while the text is laid out the same way, and a new one after: a list a program kept
+    /// goes on holding the lines of then.
+    /// </summary>
     public TextLines Lines => _lineList;
-    private readonly TextLines _lineList = new([""]);
+    private TextLines _lineList = new([""]);
     private int[] _starts = [0];                // where each line starts in the text, past what a wrap took
 
     /// <summary>
@@ -177,7 +182,7 @@ public sealed class Label : Widget
         float width = Wrap && Width is { } w ? w : float.PositiveInfinity;
         if (_laidOut == (_text, context.Font, width)) return;
         _lines = float.IsPositiveInfinity(width) ? _text.Split('\n') : [.. context.Font.Wrap(_text, width)];
-        _lineList.Items = _lines;
+        _lineList = new TextLines(_lines);
         if (_starts.Length != _lines.Length) _starts = new int[_lines.Length];
         int at = 0;
         for (int i = 0; i < _lines.Length; i++)

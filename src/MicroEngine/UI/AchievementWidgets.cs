@@ -50,12 +50,44 @@ public sealed class AchievementBanner : Widget
     private string[] _description = [];
     private Vector2 _size;
 
-    /// <summary>A banner for every unlock of <paramref name="tracker"/> from now on.</summary>
+    /// <summary>
+    /// A banner for every unlock of <paramref name="tracker"/> from now on, until <see cref="Detach"/>. The tracker
+    /// does not keep the banner alive: one made by a scene goes with the scene.
+    /// </summary>
     /// <exception cref="ArgumentNullException"><paramref name="tracker"/> is null.</exception>
     public AchievementBanner(AchievementTracker tracker)
     {
         ArgumentNullException.ThrowIfNull(tracker);
-        tracker.Unlocked += Queue.Show;
+        _feed = new Feed(tracker, Queue);
+    }
+    private readonly Feed? _feed;
+
+    /// <summary>
+    /// Stops hearing the tracker's unlocks: what shows and what waits go on to their end and nothing is added. A
+    /// scene that made the banner calls it when it leaves (<c>Exit</c>), so an unlock after that queues nothing; a
+    /// banner nobody holds any more stops by itself. Calling it again does nothing.
+    /// </summary>
+    public void Detach() => _feed?.Stop();
+
+    /// <summary>The tracker's listener: it holds the queue weakly, so the tracker (which lives as long as the game) keeps no banner.</summary>
+    private sealed class Feed
+    {
+        private readonly AchievementTracker _tracker;
+        private readonly WeakReference<NoticeQueue<Achievement>> _queue;
+
+        public Feed(AchievementTracker tracker, NoticeQueue<Achievement> queue)
+        {
+            (_tracker, _queue) = (tracker, new WeakReference<NoticeQueue<Achievement>>(queue));
+            tracker.Unlocked += OnUnlocked;
+        }
+
+        public void Stop() => _tracker.Unlocked -= OnUnlocked;
+
+        private void OnUnlocked(Achievement achievement)
+        {
+            if (_queue.TryGetTarget(out var queue)) queue.Show(achievement);
+            else Stop();
+        }
     }
 
     /// <summary>A banner the game feeds itself (<c>banner.Queue.Show(achievement)</c>).</summary>

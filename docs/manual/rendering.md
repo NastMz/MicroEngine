@@ -398,9 +398,18 @@ graphics hardware. The same game then shows the sprite one pixel apart on two ma
 
 - Give pixel art anchors in whole pixels: `"origin": [12, 22]` in a sheet, or a pivot that gives one. A pivot of
   `[0.5, 1]` is whole on a frame of even width only. `microengine content check` warns about every anchor on a
-  fraction ([Assets](assets.md#checking-content)).
+  fraction and names the whole anchor to write ([Assets](assets.md#checking-content)).
 - Round the position the sprite is drawn at, or let the camera do it (`CameraPixelSnap`).
-- [One-shot effects](#one-shot-effects) with `SnapToPixels` round both, so a sheet with a middle pivot is safe there.
+- [One-shot effects](#one-shot-effects) with `SnapToPixels` round the corner itself, so a sheet with a middle pivot
+  is safe there.
+
+Only one-shot effects round for you. A sprite the game draws itself (`renderer.Draw`, a `SortedRenderer` block, a
+tile layer) is drawn where it is told, with the anchor the sheet gives it: there is no snapping option on those
+draws, so a character with an anchor on a fraction is rounded by the game, and it and a snapped effect played at
+its feet can sit a pixel apart unless both use the same rule (`floor(position - anchor + 0.5)`). And effects round
+in the coordinates they are drawn in, which are the canvas's pixels only under a camera that is itself on whole
+pixels at a zoom of 1: under a camera with `PixelSnap` off, or zoomed by 1.5, a snapped effect is whole in the world
+and not on the canvas.
 
 A game with smooth, high-resolution art needs none of this: its sprites are filtered and may lie anywhere.
 
@@ -474,11 +483,14 @@ and `depth`.
 - `scale` draws the effect larger or smaller around its anchor, which stays where it was played: a spark at half
   size is `Effects.Play(spark, at, scale: 0.5f)`.
 - `Effects.SnapToPixels = true` draws them on whole pixels, as pixel art on a low-resolution canvas wants: the
-  position is rounded, and so is the distance from the frame's corner to its anchor (a half rounds up), so the frame's
-  top-left texel lands on a whole pixel whatever the anchor. A 25-pixel frame anchored at its middle (12.5) is drawn
-  13 pixels to the left of the position, mirrored or not; a scaled effect rounds the scaled distance. A sprite left
-  between two pixels is drawn differently by one machine's graphics hardware and another's
-  ([Whole pixels](#whole-pixels-for-pixel-art)).
+  frame's top-left corner, as it is drawn (mirrored and scaled), is rounded once to the nearest whole pixel, a half
+  going up (`floor(position - anchor + 0.5)`), so every texel covers whole pixels whatever the anchor. A 25-pixel
+  frame anchored at its middle (12.5) and played at 100 is drawn from 88. A sprite left between two pixels is drawn
+  differently by one machine's graphics hardware and another's ([Whole pixels](#whole-pixels-for-pixel-art)).
+- `Effects.Snap` names the rule: `SpriteSnap.None` (the default), `SpriteSnap.Corner` (what `SnapToPixels = true`
+  asks for) or `SpriteSnap.Position`, which rounds the position alone (a half to the even pixel) and subtracts the
+  anchor as the sheet has it. With the position rule a frame anchored on a whole pixel is on whole pixels and one
+  anchored on a fraction lies between two; it is there for a game whose reference pictures were made that way.
 - A delay or a step that is not a time (negative, infinite, not a number) is none: every effect ends.
 - Playing, stepping and drawing effects allocates nothing once the pool is as large as the most effects alive at once.
 - A scene's effects are part of its state in a scripted run, because a rule may wait for them.

@@ -102,14 +102,17 @@ what closes the list and what is behind it, and, when it wants, the whole drawin
   that wants them references the umbrella assembly.
 - The overlay is updated after the scenes: an action it acted on was already read by them. It is for things that
   show and take the pointer, not for screens that take the keyboard.
-- Snapping the anchor moves fractional-anchored effects by up to half a pixel on some machines (measured below).
+- Corner snapping moves fractional-anchored effects by up to half a pixel for a game that had `SnapToPixels` on;
+  the earlier rule stays available by name (`SpriteSnap.Position`), and the demo that depended on it asks for it.
+- `Lines` as a `TextLines` breaks six shapes of earlier code (listed in the migration notes) so that the obvious
+  `foreach` is free.
 - `content check` gains a warning that smooth-art games do not need; it is one line per file and does not fail.
 
 ## H. Decision
 
 **Extend.** `Game.Overlay`; `NoticeQueue<T>`, `AchievementBanner`, `AchievementList`, `Achievement.Hidden`;
-`Label.LinePitch`, `TextLines`, `VisibleLine`; `UiRoot.PointerInput`; corner snapping and a scale in
-`SpriteEffects`; a warning and two name groups in the content tool.
+`Label.LinePitch`, `TextLines`, `VisibleLine`; `UiRoot.PointerInput`; `SpriteSnap` (corner snapping by default, the
+position rule by name) and a scale in `SpriteEffects`; a warning and two name groups in the content tool.
 
 Declined: rounding anchors in the sheet (it would move every sprite and its points); a per-widget pointer switch
 (`Enabled` and `BlocksPointer` exist); a rotation and a blend state per effect (no case measured); localized
@@ -135,19 +138,18 @@ catalog texts that follow a language change (the catalog is plain strings; not a
   is a widget, so the scene around it decides what closes it (the demos' screen consumed the closing press; a scene
   does that with `Input.Consume`). The demos' list has no pointer; the widget takes a press and the wheel unless
   the root's `PointerInput` is off.
-- **Snapping, measured.** Trail Duel's `master-battle` script (`TRAIL_DEBUG=trainer`, 81 captures) was run on
-  `origin/main` built from `git archive` and on the branch, on `sdl`, `raylib` and `sdl-software`. With a half
-  rounding up: `sdl-software` 0 captures change; `sdl` and `raylib` 6 change (`b_732` to `b_752`, 270 to 1,989
-  window pixels each, all inside the flame over the enemy). With a half rounding down instead: `sdl` and `raylib` 2
-  change slightly (72 and 27 pixels), `sdl-software` 6. So before the change the software renderer drew the flame
-  where half-up puts it, the hardware renderers drew most of it where half-down puts it and some texels on the other
-  side, and no single rounding reproduces the hardware picture. Half-up is the rule: it leaves the software picture
-  untouched and makes the hardware agree with it. One pair was looked at (`b_740`): the flame moves by one canvas
-  pixel, nothing else changes.
-- The engine test that compared `SpriteEffects` with Trail Duel's own player draw for draw now asserts the same
-  frames, mirrored and tinted alike, at the whole pixel nearest to where the game draws them: 141 draws unchanged,
-  more than 100 moved by less than a pixel.
+- **Snapping, measured.** A first version rounded the position and the anchor separately. On Trail Duel it moved
+  six captures of `master-battle` on `sdl` and `raylib` (`b_732` to `b_752`, the flame) and none on `sdl-software`,
+  and an independent check found `catch/c_end2.png` moved on all three renderers (the aura, anchored at (12.5, 19.2)):
+  nine strips of the game's `fx.sheet` are anchored on a fraction, so any battle script can move, and no rounding
+  reproduces what the hardware renderers drew of a frame between two pixels. The demos' pictures are not this
+  round's to change, so the earlier rule was given a name (`SpriteSnap.Position`), Trail Duel asks for it, and the
+  corner rule became one rounding of the corner. Then every script of the four games was captured on the three
+  renderers on `origin/main` and on the branch (table in the record): no capture differs.
+- The engine test that compares `SpriteEffects` with Trail Duel's own player draw for draw asserts equality again,
+  under the position rule; the corner rule is tested on its own (whole corners for fractional anchors, mirrored and
+  scaled; even steps for something moving half a pixel a step, on both sides of zero).
 - The four demos' test projects pass unchanged after every slice.
 
-Not validated: the captures of CI's platforms (the stored references were not touched); a desktop window with a
-real mouse over the overlay; the banner with a shaped (right-to-left) font.
+Not validated: the captures of CI's platforms (the stored references were not touched, and none should change); a
+desktop window with a real mouse over the overlay; the banner with a shaped (right-to-left) font.

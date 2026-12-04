@@ -63,6 +63,38 @@ public T? Current { get; }
 
  T?
 
+### <a id="MicroEngine_UI_NoticeQueue_1_Dropped"></a> Dropped
+
+How many notices were dropped because [MaxPending](MicroEngine.UI.md) were waiting, since the queue was made or cleared.
+
+```csharp
+public int Dropped { get; }
+```
+
+#### Property Value
+
+ [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+### <a id="MicroEngine_UI_NoticeQueue_1_MaxPending"></a> MaxPending
+
+The most notices that wait behind the one that shows; null (the default) is no limit. A notice shown while that
+many wait is dropped and counted in [Dropped](MicroEngine.UI.md): a hundred unlocks in one update would otherwise
+queue minutes of banners.
+
+```csharp
+public int? MaxPending { get; set; }
+```
+
+#### Property Value
+
+ [int](https://learn.microsoft.com/dotnet/api/system.int32)?
+
+#### Exceptions
+
+ [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
+
+The value is negative.
+
 ### <a id="MicroEngine_UI_NoticeQueue_1_Pending"></a> Pending
 
 How many notices wait behind the one that shows.
@@ -162,7 +194,8 @@ public void HashState(StateHasher hash)
 
 ### <a id="MicroEngine_UI_NoticeQueue_1_Show__0_"></a> Show\(T\)
 
-Queues <code class="paramref">notice</code>; it shows at once when no other does.
+Queues <code class="paramref">notice</code>; it shows at once when no other does. While [MaxPending](MicroEngine.UI.md) notices
+wait it is dropped instead.
 
 ```csharp
 public void Show(T notice)

@@ -46,7 +46,21 @@ Decision: [ADR 0080](../../docs/decisions/0080-achievements-on-screen-widgets-ab
   but 25 of 40 differ on `sdl-software` (additive glow shapes, up to 21/255) [...] if you pass near that code and see
   the cause, note it in your report."
 - S11 `games/**` is read only; the four demos' test projects keep passing and their captures stay as on main except
-  for what S6 declares.
+  for what S6 declares. Rewritten by L11: no capture of any demo changes; two files under `games/` are edited (the
+  line where Trail Duel turns snapping on, and Neon Rift's generated names file).
+- S12 (L11, B1) "Keep corner snapping as the engine's rule (it is the right default for a new game), and give the old
+  behaviour a name a game can ask for [...] one mechanism for every snapped draw." "Proof required: every Trail Duel
+  script, each with the start variables it needs [...], on `sdl`, `raylib` and `sdl-software`, base 282a6f32 against
+  the branch: 0 captures differ. Same for the other three games".
+- S13 (L11, M1) "`TextLines` is not source compatible as ADR 0080 and the migration note say [...] Reduce the break
+  where it is cheap [...] and whatever stays broken is listed exactly in the migration notes and the ADR, the
+  live-object semantics included."
+- S14 (L11, minors) m3 one rounding of the corner, `floor(x + 0.5)`, the position rule bit for bit as before; m4 the
+  check suggests the anchor that draws what corner snapping draws; m5 state that only `SpriteEffects` snaps, in
+  world units; m6 the overlay's place in the update and against the three post-processing chains, exact; m7 a banner
+  a scene made is not kept by the tracker, the example fixed; m8 a pitch of zero is refused, a half rounds up; m9
+  names equal to members of `object` and names outside ASCII; m10 the tour's capture shows the buttons, the secret
+  row and the own look; m12 a cap on the queue if small.
 
 ## Tasks
 
@@ -57,7 +71,8 @@ Decision: [ADR 0080](../../docs/decisions/0080-achievements-on-screen-widgets-ab
 | T3 `NoticeQueue<T>`, `AchievementBanner`, `AchievementList`, `Achievement.Hidden`, tests beside a copy of the shared files, `AchievementsExample`, manual | S1 S3 | inline | done | `b9e9090b`; first run 3 failed (the tests' own counts, L3), then green |
 | T4 `SpriteEffects`: corner snapping and a scale | S6 S8 | inline | done | `bbc561a1`; RED 3 tests with the new lines taken out, GREEN after |
 | T5 `content check` warning, `content names` points and boxes | S6 S9 | inline | done | `ac1b70e6`; RED 2 tests, GREEN 43 passed, 1 skipped |
-| T6 Manual (`ui.md`), release notes, migrations, limits, API pages, evaluation, ADR 0080, this record | all | inline | done | this commit |
+| T6 Manual (`ui.md`), release notes, migrations, limits, API pages, evaluation, ADR 0080, this record | all | inline | done | `9d19f6e0` |
+| T7 Correction batch: `SpriteSnap`, `TextLines` enumerator and snapshot lists, pitch, weak banner feed and `Detach`, `MaxPending`, identifiers, the check's suggestion, the example's layout and tour, docs; `origin/main` merged, Neon Rift's names regenerated | S12 S13 S14 | inline | done | this commit; failing-first evidence in L12 |
 
 ## Log
 
@@ -101,3 +116,50 @@ Decision: [ADR 0080](../../docs/decisions/0080-achievements-on-screen-widgets-ab
   checks beyond snippets and API generation. The branch is not rebased on `origin/main` (six commits ahead, Meadow
   Run only).
 - L10 Final totals are in the closing report of the unit.
+- L11 (2026-12-04) Correction batch from the integrator after an independent verification, quoted in S12 to S14:
+  "B1 (blocker). The snapping change moves more demo pictures than declared: besides the six `master-battle` frames,
+  `catch/c_end2.png` changes [...] on all THREE backends [...] Decision (mine, as integrator): the demos' pictures
+  must not change in an engine unit." "M1 (major). `TextLines` is not source compatible [...]" and the minors m3 to
+  m12. It supersedes L4's conclusion (half up on the anchor) and L7 (the names file is regenerated here).
+- L12 What changed, with the failing run seen first:
+  - B1/m3: `SpriteSnap { None, Corner, Position }` and `SpriteEffects.Snap`; `SnapToPixels` is `Snap != None` and
+    setting it true asks for `Corner`. Corner is `floor(position - anchor + 0.5)`; Position is the code of the base
+    commit. The name is `SpriteSnap` and not `PixelSnap` because `Camera2D.PixelSnap` and `UiContext.PixelSnap` are
+    properties of that name. Tests rewritten first: 36 compile errors (no `SpriteSnap`), then 11 of 11 green; the
+    comparison with Trail Duel's own player asserts equality again under `Position`.
+    `games/TrailDuel/Scenes/BattleScene.cs`: `Effects.Snap = SpriteSnap.Position`, with the reason.
+  - M1: kept `TextLines` as the type of `Lines` (the obvious `foreach` must be the free one; a second member would
+    leave the obvious one allocating for good). Reduced: its enumerator is an `IEnumerator<string>` (the probe's cases
+    A and B compile); a label's `Lines` is a new list per layout, so a kept one holds the earlier lines as the array
+    did. The verifier's `Compat.cs` goes from 8 errors to 6 (C, D, E, F, J, L), listed in the migration notes with
+    their one-line fixes; `is string[]` and `is IList<string>` are stated as always false. Red: 3 compile errors, then,
+    with the old behaviour put back for a run, `Lines_held_from_before_a_text_change_are_the_lines_of_then` failed.
+  - m8: red 2 tests (`A_pitch_that_would_put_every_line_on_one_row_is_no_pitch`, the half-up case), then green.
+  - m7/m12: `AchievementBanner` listens through a weak reference and has `Detach()`; `NoticeQueue<T>.MaxPending`
+    and `Dropped`. Red: 20 compile errors for the new members; the leak itself was the verifier's observation (5 of
+    5 alive), and the test with weak references passes after. The example's test failed first on
+    `Queue.Pending` after the scene left.
+  - m4/m9: red 2 CLI tests (the suggestion for an anchor at 23.8; names `Equals`, `ToString`... and letters outside
+    ASCII), then green.
+  - m6: documentation only. The overlay is updated in the engine's `PostFixed` system that ends the update's input,
+    which is registered before the game's `PostFixed` systems; moving it after them would put it after the input of
+    the update is cleared. The demos' banners are stepped by a `PostFixed` system of their own, so an unlock raised
+    by a later `PostFixed` system waits an update there too; unlocks from scenes and `FixedUpdate` systems behave the
+    same in both. `Game.RenderViews` confirms the verifier's reading of the chains.
+  - m5: stated in the manual and the limits page. Nothing else snaps sprites: `SortedRenderer` and `IRenderer.Draw`
+    have no option.
+  - m10: the banner rests over the heading bar, the list shows its four rows, and the tour takes two captures
+    (`23-achievements.png`, `23-achievements-own.png`; later steps moved 80 updates). Both were looked at; the other
+    50 captures of the tour are byte-identical to the verifier's run.
+- L13 Captures, every script of the four games with the start its test or the scenario map gives, base `origin/main`
+  (`a65046f4`, built from `git archive`; it differs from `282a6f32` only in Meadow Run, Neon Rift and their tests)
+  against the branch:
+
+  | Game | Scripts | `sdl` | `raylib` | `sdl-software` |
+  | --- | --- | --- | --- | --- |
+  | CourtyardKey | 12 | 43 compared, 0 differ | 43 compared, 0 differ | 43 compared, 0 differ |
+  | MeadowRun | 9 | 44 compared, 0 differ | 44 compared, 0 differ | 44 compared, 0 differ |
+  | NeonRift | 7 | 67 compared, 0 differ | 67 compared, 0 differ | 67 compared, 0 differ |
+  | TrailDuel | 8 | 118 compared, 0 differ | 118 compared, 0 differ | 118 compared, 0 differ |
+
+  816 captures compared byte for byte; 0 differ.

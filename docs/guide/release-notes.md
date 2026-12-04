@@ -131,7 +131,7 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   scene, and part of the state hash. An unlock banner or a "saved" mark put there stays up while scenes change
   ([Widgets above every scene](../manual/ui.md#widgets-above-every-scene)).
 - **Notices one at a time.** `NoticeQueue<T>` keeps which notice shows, for how long, how far in or out it is and
-  the ones waiting; it has no look.
+  the ones waiting; it has no look. `MaxPending` limits how many wait.
 - **A root without the pointer.** `UiRoot.PointerInput = false` leaves the mouse, touch and the wheel to the game: a
   menu made of widgets that is driven by the keyboard and the gamepad alone
   ([Menus](../manual/ui.md#menus)).
@@ -145,14 +145,17 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 
 ### One-shot effects and sheets: whole pixels, a scale, names for points and boxes
 
-- **A snapped effect is on whole pixels whatever its anchor.** `SpriteEffects.SnapToPixels` rounds the position and
-  the distance from the frame's corner to its anchor, mirrored and scaled draws included. A frame anchored on half a
-  pixel (a pivot of 0.5 on an odd width) used to be drawn between two pixels, which one machine's graphics hardware
-  and another's resolve differently ([One-shot effects](../manual/rendering.md#one-shot-effects)).
+- **A snapped effect is on whole pixels whatever its anchor.** `SpriteEffects.SnapToPixels` rounds the frame's
+  corner, as it is drawn (mirrored and scaled), once to the nearest whole pixel. A frame anchored on half a pixel (a
+  pivot of 0.5 on an odd width) used to be drawn between two pixels, which one machine's graphics hardware and
+  another's resolve differently. `SpriteEffects.Snap` names the rule (`SpriteSnap.Corner`, or
+  `SpriteSnap.Position` for the earlier one) ([One-shot effects](../manual/rendering.md#one-shot-effects)).
 - **An effect takes a scale.** `Effects.Play(clip, at, scale: 0.5f)` draws it at half size around its anchor.
 - **`microengine content check` warns about anchors between two pixels**, once per sheet or atlas, with the count
   of frames, the first of them and an `origin` to write instead
   ([Whole pixels for pixel art](../manual/rendering.md#whole-pixels-for-pixel-art)).
+- **Generated names keep letters of any alphabet** (`cañón` is `Cañón`, not `Can`), and a name every class already
+  has (`Equals`, `ToString`) takes a number instead of hiding it.
 - **`microengine content names` lists the points and boxes of a sheet** as `Points` and `Boxes` classes, each name
   once ([Names checked by the compiler](../manual/assets.md#names-checked-by-the-compiler)).
 

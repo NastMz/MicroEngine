@@ -1000,7 +1000,7 @@ one at a time. A button swaps both to a look of the example's own. Source: [`Ach
 // The banner belongs to the game, not to a scene: in a game this is a line of Load, with Game.Achievements.
 Banner = new AchievementBanner(Tracker);
 Banner.Queue.Started += _ => Audio.TryPlay("select", 0.5f);
-Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 14));
+Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 1));
 ```
 
 Manual: [Showing achievements](../manual/achievements.md#showing-achievements).

@@ -172,7 +172,8 @@ A move of the focus, as [FocusChanged](MicroEngine.UI.UiRoot.md#MicroEngine_UI_U
 
  [TextLines.Enumerator](MicroEngine.UI.TextLines.Enumerator.md)
 
-Walks the lines of a [TextLines](MicroEngine.UI.TextLines.md), as they were when the walk began.
+Walks the lines of a [TextLines](MicroEngine.UI.TextLines.md). A value: <code>foreach</code> makes nothing. It is also an
+`IEnumerator`1` of strings, for code that keeps one in a variable of that type (which boxes it).
 
  [UiClip](MicroEngine.UI.UiClip.md)
 

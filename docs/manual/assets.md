@@ -319,7 +319,9 @@ var hit = frame.Box(GameContent.Enemies.EnemiesSheet.Boxes.Hit);
 The file (`GameContent.g.cs` next to the project) has a class per folder and a constant per file; a sheet, an
 Aseprite file or an atlas is a class with its `Path`, `Sprites`, `Strips` (the names `atlas.Frames` takes: for a
 sheet, the strips it declares), `Clips`, and the `Points` and `Boxes` its frames carry (the names `sprite.Point` and
-`sprite.Box` take, each once however many frames have it).
+`sprite.Box` take, each once however many frames have it). A name becomes an identifier by joining its words in
+PascalCase; letters and digits of any alphabet are kept (`cañón` is `Cañón`), a leading digit gets an underscore, and a
+name that is taken (a repeated one, or one every class has, such as `Equals` or `ToString`) gets a number: `Equals_2`.
 Run the command again after changing content and commit the file; `microengine content names --check` fails in CI
 when it is out of date. The step is optional: strings keep working. See [the tool](../guide/cli.md#content).
 
@@ -341,7 +343,8 @@ content: 85 files, 1 errors, 1 warnings
 A sheet or an atlas whose frames have an anchor on a fraction of a pixel gets one warning with their count and the
 first of them: a pivot of `[0.5, 0.75]` on a 25x30 frame is an anchor at (12.5, 22.5), and a frame drawn there at a
 whole position lies half a pixel off ([Whole pixels for pixel art](rendering.md#whole-pixels-for-pixel-art)). The
-warning names an `origin` in whole pixels to write instead. A game with smooth, filtered art can ignore it.
+warning names an `origin` in whole pixels to write instead: the one that draws the frame where effects snapped by
+their corner draw it (12 and 22 here; an anchor at 23.8 becomes 24). A game with smooth, filtered art can ignore it.
 
 ## Images
 

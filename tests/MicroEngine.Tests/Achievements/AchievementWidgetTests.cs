@@ -99,6 +99,75 @@ public sealed class AchievementWidgetTests
         Assert.AreEqual(empty, Hash(queue));
     }
 
+    [TestMethod]
+    public void A_queue_with_a_limit_drops_what_does_not_fit_and_says_how_many()
+    {
+        var queue = new NoticeQueue<int> { MaxPending = 3 };
+        for (int i = 0; i < 100; i++) queue.Show(i);
+        Assert.AreEqual(0, queue.Current, "the first shows");
+        Assert.AreEqual(3, queue.Pending, "three wait: the earliest ones");
+        Assert.AreEqual(96, queue.Dropped);
+        var shown = new List<int>();
+        for (int i = 0; i < 4000 && queue.Showing; i++)
+        {
+            if (shown.Count == 0 || shown[^1] != queue.Current) shown.Add(queue.Current);
+            queue.Update(Step);
+        }
+        CollectionAssert.AreEqual(new[] { 0, 1, 2, 3 }, shown);
+        queue.Show(7);
+        Assert.AreEqual(7, queue.Current, "room again");
+        queue.Clear();
+        Assert.AreEqual(0, queue.Dropped, "cleared: counted from zero");
+
+        var none = new NoticeQueue<int> { MaxPending = 0 };
+        none.Show(1);
+        none.Show(2);
+        Assert.AreEqual((1, 0, 1), (none.Current, none.Pending, none.Dropped), "nothing waits behind the one that shows");
+        var all = new NoticeQueue<int>();
+        for (int i = 0; i < 100; i++) all.Show(i);
+        Assert.AreEqual((99, 0), (all.Pending, all.Dropped), "no limit by default");
+        Assert.ThrowsExactly<ArgumentOutOfRangeException>(() => all.MaxPending = -1);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static (WeakReference Banner, WeakReference Queue) BannerOfAScene(AchievementTracker tracker, string unlock)
+    {
+        // What a scene does in Enter: a banner of its own, in its own widgets.
+        var banner = new AchievementBanner(tracker);
+        tracker.Unlock(unlock);
+        Assert.AreEqual(unlock, banner.Current!.Id);
+        return (new WeakReference(banner), new WeakReference(banner.Queue));
+    }
+
+    [TestMethod]
+    public void A_banner_nobody_holds_is_not_kept_by_the_tracker()
+    {
+        var tracker = new AchievementTracker(Catalog());
+        var left = new List<(WeakReference Banner, WeakReference Queue)>();
+        foreach (string id in new[] { "first", "reset", "long", "six", "eight" }) left.Add(BannerOfAScene(tracker, id));
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        Assert.AreEqual(0, left.Count(w => w.Banner.IsAlive || w.Queue.IsAlive), "banners whose scenes left are gone, and their queues");
+        tracker.Unlock("nine");            // the tracker lets go of what they left behind without failing
+        GC.KeepAlive(tracker);
+    }
+
+    [TestMethod]
+    public void A_detached_banner_hears_no_more_unlocks()
+    {
+        var tracker = new AchievementTracker(Catalog());
+        var banner = new AchievementBanner(tracker);
+        tracker.Unlock("first");
+        Assert.AreEqual("first", banner.Current!.Id);
+        banner.Detach();
+        tracker.Unlock("six");
+        Assert.AreEqual(0, banner.Queue.Pending, "detached: the tracker no longer feeds it");
+        Assert.AreEqual("first", banner.Current!.Id, "what shows goes on to its end");
+        banner.Detach();                    // twice is once
+        new AchievementBanner().Detach();   // and a banner the game feeds has nothing to detach
+    }
+
     // ---- two games, one with the demos' files and one with the SDK's widgets
 
     private sealed class Idle : Scene

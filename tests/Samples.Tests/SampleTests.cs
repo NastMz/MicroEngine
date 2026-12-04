@@ -363,7 +363,7 @@ public sealed class AchievementsExampleTests
         Assert.AreSame(scene.List, scene.Widgets.Focused);
         for (int i = 0; i < 5; i++) SettingsExampleTests.Press(game, platform, "down");
         Assert.AreEqual(3, scene.List.Selected);
-        Assert.IsTrue(scene.List.FirstVisible > 0, "four achievements, fewer rows: the list scrolled");
+        Assert.AreEqual((4, 0), (scene.List.VisibleRows, scene.List.FirstVisible), "the four achievements are in sight, the secret one among them");
     }
 
     [TestMethod]
@@ -388,6 +388,8 @@ public sealed class AchievementsExampleTests
         game.Scenes.Pop();
         SettingsExampleTests.Frame(game, platform);
         Assert.IsNull(game.Overlay.Content, "the example takes its banner down when it leaves");
+        scene.Tracker.Unlock("reset");
+        Assert.AreEqual(0, scene.Banner.Queue.Pending, "and detaches it: a scene that left hears no more unlocks");
     }
 }
 

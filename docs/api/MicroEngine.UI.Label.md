@@ -98,7 +98,8 @@ The distance from the top of one line to the top of the next, in UI units: the p
 sit further apart (or closer) than the font's own. Null (the default) is the font's line height plus one layout
 unit: 11 pixels with the built-in font. It holds for lines separated by <code>\n</code>, for wrapped text and for text
 being revealed alike, and the label's height follows it. On the canvas ([Canvas](MicroEngine.UI.UiSpace.md)) it is
-rounded to whole pixels. A value that is negative or not a number counts as null.
+rounded to whole pixels, a half going up (12.5 is 13). A value that is not a number, or that is zero or less (on
+the canvas, after rounding: every line would be drawn on one row), counts as null.
 
 ```csharp
 public float? LinePitch { get; set; }
@@ -111,6 +112,8 @@ public float? LinePitch { get; set; }
 ### <a id="MicroEngine_UI_Label_Lines"></a> Lines
 
 The lines the text is drawn in, after wrapping, as of the last layout. <code>foreach</code> over them makes nothing.
+The list is the same one while the text is laid out the same way, and a new one after: a list a program kept
+goes on holding the lines of then.
 
 ```csharp
 public TextLines Lines { get; }

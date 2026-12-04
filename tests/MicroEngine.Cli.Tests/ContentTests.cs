@@ -134,7 +134,16 @@ public sealed class ContentTests
         StringAssert.Contains(warning.Message, "'flame0'");
         StringAssert.Contains(warning.Message, "(12.5, 22.5)");
         StringAssert.Contains(warning.Message, "25x30");
-        StringAssert.Contains(warning.Message, "\"origin\"", "it says what to write instead");
+        StringAssert.Contains(warning.Message, "\"origin\": [12, 22]", "it says what to write instead: the anchor that draws what corner snapping draws");
+
+        // The anchor to write is the one that leaves the picture where corner snapping puts it: the corner of a frame
+        // played at a whole position p is floor(p - anchor + 0.5), which is p - ceil(anchor - 0.5).
+        using var thunder = Good()
+            .Bytes("fx/thunder.png", Png(Solid(40, 34, 50)))
+            .Text("fx/fx.sheet", """{ "sheets": [ { "image": "thunder.png", "name": "thunder", "cell": [20, 34], "pivot": [0.5, 0.7] } ] }""");
+        var one = ContentTool.Check(thunder.Root).Warnings.Single();
+        StringAssert.Contains(one.Message, "(10, 23.8)");
+        StringAssert.Contains(one.Message, "\"origin\": [10, 24]", "23.8 is nearer 24: a floor would move the picture a pixel");
         Assert.AreEqual(0, Cli.RunAsync(["content", "check", "--content", content.Root]).Result, "a warning does not fail the check");
     }
 
@@ -177,6 +186,36 @@ public sealed class ContentTests
         plain = plain[..plain.IndexOf("\n    }", StringComparison.Ordinal)];
         Assert.IsFalse(plain.Contains("class Points", StringComparison.Ordinal) || plain.Contains("class Boxes", StringComparison.Ordinal), "a sheet without points or boxes gets neither class:\n" + plain);
         StringAssert.Contains(Group("Boxes", "BoxNames"), "public const string Solid = \"solid\";", "a class cannot hold a member of its own name");
+    }
+
+    [TestMethod]
+    public void Names_that_are_members_of_every_class_or_not_ascii_make_code_that_compiles_clean()
+    {
+        using var content = new Folder()
+            .Bytes("hero.png", Png(Solid(8, 8, 1))).Bytes("ToString.png", Png(Solid(8, 8, 2))).Bytes("caf\u00e9.png", Png(Solid(8, 8, 3)))
+            .Text("sprites.sheet", """
+                { "sheets": [ { "image": "hero.png", "name": "hero",
+                    "points": { "Equals": [1, 1], "ToString": [1, 1], "GetHashCode": [1, 1], "GetType": [1, 1], "ReferenceEquals": [1, 1], "MemberwiseClone": [1, 1], "Finalize": [1, 1],
+                                "ca\u00f1\u00f3n": [2, 2], "\u00e9p\u00e9e haute": [3, 3], "\u5263": [4, 4], "\u0661st": [5, 5], "!?": [6, 6], "#": [7, 7] },
+                    "boxes": { "equals": [0, 0, 8, 8], "da\u00f1o": [0, 0, 4, 4] } } ] }
+                """);
+        string code = ContentTool.Names(content.Root, "MyGame", "GameContent");
+        foreach (string member in new[] { "Equals", "ToString", "GetHashCode", "GetType", "ReferenceEquals", "MemberwiseClone", "Finalize" })
+        {
+            Assert.IsFalse(code.Contains($"const string {member} =", StringComparison.Ordinal), $"a constant named {member} would hide the one every class has (CS0108):\n{code}");
+            Assert.IsFalse(code.Contains($"class {member}\n", StringComparison.Ordinal), $"so would a class named {member}:\n{code}");
+            StringAssert.Contains(code, $"public const string {member}_2 = \"{member}\";");
+        }
+        StringAssert.Contains(code, " ToString_2 = \"ToString.png\";", "a file named like one, too");
+        StringAssert.Contains(code, "public const string Equals_2 = \"equals\";", "boxes too");
+        StringAssert.Contains(code, "public const string Ca\u00f1\u00f3n = \"ca\u00f1\u00f3n\";", "letters of any alphabet are letters");
+        StringAssert.Contains(code, "public const string \u00c9p\u00e9eHaute = \"\u00e9p\u00e9e haute\";");
+        StringAssert.Contains(code, "public const string \u5263 = \"\u5263\";");
+        StringAssert.Contains(code, "public const string _\u0661st = ", "a digit of any alphabet cannot start a name");
+        StringAssert.Contains(code, "public const string Da\u00f1o = \"da\u00f1o\";");
+        StringAssert.Contains(code, "public const string _ = \"!?\";", "a name with no letter at all is still an underscore");
+        StringAssert.Contains(code, "public const string __2 = \"#\";");
+        StringAssert.Contains(code, " Caf\u00e9 = \"caf\u00e9.png\";");
     }
 
     [TestMethod]

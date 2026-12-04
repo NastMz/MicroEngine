@@ -127,6 +127,72 @@ public sealed class LabelLinesTests
 
         (game, _) = Start(() => label = new Label("ONE\nTWO\nTHREE") { LinePitch = 12.5f }, UiSpace.UiView);
         Assert.AreEqual(2 * 12.5f + game.Font.LineHeight, label.Bounds.Height);
+
+        // A half goes up, whatever the pixel below it: 12.5 is 13 and 13.5 is 14.
+        (game, _) = Start(() => label = new Label("ONE\nTWO\nTHREE") { LinePitch = 12.5f });
+        Assert.AreEqual(2 * 13 + game.Font.LineHeight, label.Bounds.Height);
+        (game, _) = Start(() => label = new Label("ONE\nTWO\nTHREE") { LinePitch = 13.5f });
+        Assert.AreEqual(2 * 14 + game.Font.LineHeight, label.Bounds.Height);
+    }
+
+    [TestMethod]
+    public void A_pitch_that_would_put_every_line_on_one_row_is_no_pitch()
+    {
+        Label label = null!;
+        var (game, _) = Start(() => label = new Label("ONE\nTWO\nTHREE"));
+        float own = label.Bounds.Height;
+        foreach (float bad in new[] { 0f, -3f, float.NaN, float.PositiveInfinity, 0.4f })
+        {
+            (game, _) = Start(() => label = new Label("ONE\nTWO\nTHREE") { LinePitch = bad });
+            Assert.AreEqual(own, label.Bounds.Height, $"a pitch of {bad} on the canvas: the font's own");
+        }
+        (game, _) = Start(() => label = new Label("ONE\nTWO\nTHREE") { LinePitch = 0 }, UiSpace.UiView);
+        Assert.AreEqual(3 * game.Font.LineHeight + 2 * UiTheme.Unit(game.Font), label.Bounds.Height, "and in the UI view");
+    }
+
+    // ---- lines as earlier programs read them
+
+    [TestMethod]
+    public void Lines_held_from_before_a_text_change_are_the_lines_of_then()
+    {
+        Label label = null!;
+        var (game, platform) = Start(() => label = new Label("ONE\nTWO"));
+        IReadOnlyList<string> held = label.Lines;
+        var typed = label.Lines;
+        label.Text = "THREE\nFOUR\nFIVE";
+        Frame(game, platform);
+        CollectionAssert.AreEqual(new[] { "THREE", "FOUR", "FIVE" }, label.Lines.ToArray());
+        CollectionAssert.AreEqual(new[] { "ONE", "TWO" }, held.ToArray(), "a list a program kept does not change under it");
+        Assert.AreEqual(2, typed.Count);
+        var now = label.Lines;
+        Frame(game, platform);
+        Assert.AreSame(now, label.Lines, "while the text is the same, the same list");
+
+        var reveal = new TextReveal();
+        reveal.Start("A\nB");
+        var before = reveal.Lines;
+        reveal.Start("C");
+        CollectionAssert.AreEqual(new[] { "A", "B" }, before.ToArray());
+        CollectionAssert.AreEqual(new[] { "C" }, reveal.Lines.ToArray());
+    }
+
+    [TestMethod]
+    public void The_enumerator_of_lines_is_an_enumerator_of_strings()
+    {
+        var reveal = new TextReveal();
+        reveal.Start("A\nB");
+        IEnumerator<string> boxed = reveal.Lines.GetEnumerator();
+        Assert.IsTrue(boxed.MoveNext());
+        Assert.AreEqual("A", boxed.Current);
+        using var e = reveal.VisibleLines.GetEnumerator();
+        int n = 0;
+        while (e.MoveNext()) n++;
+        Assert.AreEqual(2, n);
+        System.Collections.IEnumerator plain = reveal.Lines.GetEnumerator();
+        Assert.IsTrue(plain.MoveNext() && plain.MoveNext() && !plain.MoveNext());
+        plain.Reset();
+        Assert.IsTrue(plain.MoveNext());
+        Assert.AreEqual("A", plain.Current);
     }
 
     // ---- lines walked for free

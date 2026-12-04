@@ -30,14 +30,21 @@ The demos took a second pass over the pieces of ADR 0076 and 0077 and reported w
 
 - **The game has a widget root of its own, above every scene.** `Game.Overlay` is a `UiRoot` created the first time
   it is read. It is drawn after every scene and their transition (in the UI view, or with `UiSpace.Canvas` in the
-  canvas after `DrawAboveScenes`, inside the canvas's post-processing), updated once per update after the scenes
-  with the step's length, offered pointer events before any scene's root, counted by `GameViews.PointerOnUi`, and
+  canvas after `DrawAboveScenes`: inside `Game.PostProcess`, outside a scene's own chain, and in either space inside
+  `ScreenPostProcess`), updated once per update with the step's length, after the scenes and the game's `FixedUpdate`
+  systems and before the `PostFixed` systems the game added (it shares the engine's system that ends the update's
+  input, which is registered before the game's; an unlock raised from a `PostFixed` system starts counting one
+  update later, as it does in the demos' file when their banner system runs first), offered pointer events before any
+  scene's root, counted by `GameViews.PointerOnUi`, and
   hashed as the section `engine.overlay` once the game uses it. It takes no focus by itself. It is a general layer,
   not an achievements mechanism: whatever belongs to the game rather than to a scene goes there.
 - **Achievements have an interface in the SDK: behaviour, plus a default drawing a skin replaces.**
   `NoticeQueue<T>` is the banner queue without a look (which notice shows, its time, how far in it is, the ones
   waiting, a state hash). `AchievementBanner` is a widget that feeds one from a tracker's `Unlocked`, measures the
   demos' banner and draws it in the theme's colours, or hands its state to an `AchievementBannerSkin`.
+  The banner listens to the tracker through a weak reference and has `Detach()`: the tracker lives as long as the
+  game and must not keep a banner a scene made. `NoticeQueue<T>.MaxPending` bounds how many wait (a hundred unlocks
+  in one update are 340 seconds of banners otherwise); notices beyond it are dropped and counted.
   `AchievementList` is a widget with a `MenuCursor`, a scrolling window, the pointer and the wheel, drawing the
   demos' rows or handing each row's state to an `AchievementRowSkin`. This is the rule of ADR 0077 for buttons
   applied to two more components: the behaviour is the engine's, the look is the theme's or the game's. The widgets
@@ -47,18 +54,33 @@ The demos took a second pass over the pieces of ADR 0076 and 0077 and reported w
   shows a placeholder for its name and nothing of its description or progress until it is unlocked, and tells a row
   skin so (`AchievementRowState.Secret`).
 - **A label has a line pitch, and lines are walked and revealed without garbage.** `Label.LinePitch` is the distance
-  between line tops, whole pixels on the canvas. `Lines` and `VisibleLines` are `TextLines`, an
-  `IReadOnlyList<string>` with a value enumerator. `VisibleLine(i)` is what shows of a line as a span; a label draws
-  from it, so the string per revealed character is gone.
+  between line tops, whole pixels on the canvas (a half up); zero or less is no pitch. `Lines` and `VisibleLines` are
+  `TextLines`, an `IReadOnlyList<string>` whose enumerator is a value that is also an `IEnumerator<string>`.
+  `VisibleLine(i)` is what shows of a line as a span; a label draws from it, so the string per revealed character is
+  gone. The property keeps its name and changes its type, rather than staying an interface beside a second,
+  allocation-free member: a new developer writes `foreach (var line in label.Lines)`, and that loop must be the free
+  one; with two members the obvious one would stay the wrong one for ever. The price is paid once, by code that let
+  the compiler infer a common type with another list (below).
 - **A root can leave the pointer alone.** `UiRoot.PointerInput` (true by default) turns the mouse, touch and the
   wheel off for a whole root; `Contains` is then false, so `PointerOnUi` is too.
-- **Snapping means the frame's corner is on a whole pixel.** With `SnapToPixels`, `SpriteEffects` rounds the
-  position (as before) and the distance from the frame's corner to its anchor, after mirroring and scaling, a half
-  rounding up. Frames with a whole anchor are drawn exactly where they were; a frame with a fractional anchor moves
-  by at most half a pixel. The sheet is not changed: an anchor on a fraction is right for smooth art and for the
-  points and boxes measured from it. `microengine content check` warns about such anchors, once per file.
+- **Snapping means the frame's corner is on a whole pixel, and the earlier rule keeps a name.**
+  `SpriteEffects.Snap` is a `SpriteSnap`: `None`, `Corner` or `Position`. `Corner` rounds the corner of the frame as
+  it is drawn (mirrored, scaled) once, a half up: `floor(position - anchor + 0.5)`. `Position` is the rule before this
+  decision, bit for bit: the position rounded to the even pixel on a half, the anchor subtracted as it is.
+  `SnapToPixels = true` asks for `Corner` (the right default for a new game) and stays as the short form. The sheet is
+  not changed: an anchor on a fraction is right for smooth art and for the points and boxes measured from it.
+  `microengine content check` warns about such anchors, once per file, and names the whole anchor that draws what
+  `Corner` draws (`ceil(anchor - 0.5)`).
+- **No demo picture changes.** Trail Duel, the one game that snaps its effects, asks for `SpriteSnap.Position` (nine
+  strips of its `fx.sheet` are anchored on a fraction, and its pictures are recorded per platform). A later pass of
+  that game moves it to `Corner` and records its references again.
+- **Only `SpriteEffects` snaps.** `SortedRenderer`, `IRenderer.Draw` and tile layers have no snapping option
+  (cameras have `PixelSnap`, fonts `FontOptions.SnapToPixels`, canvas widgets their own rounding); the manual and the
+  limits page say so, and that effects round in the coordinates they are drawn in.
 - **An effect has a scale**, one number for both axes, around its anchor.
-- **`microengine content names` writes the names of a sheet's points and boxes.**
+- **`microengine content names` writes the names of a sheet's points and boxes.** Generated identifiers keep letters
+  and digits of any alphabet, and a name every class has (`Equals`, `ToString`...) takes a number instead of hiding
+  it.
 
 ## Alternatives
 
@@ -72,9 +94,14 @@ The demos took a second pass over the pieces of ADR 0076 and 0077 and reported w
   in the theme's colours, and one property replaces it.
 - **Round the anchor when the sheet is read.** It would change where every sprite of that frame is drawn, snapped or
   not, and its points and boxes. Declined; the warning tells the author instead.
-- **Round the corner (`position - anchor`) in one step.** With the rounding .NET uses (half to even) it moves frames
-  with a whole anchor whose position is on a half, and makes a moving effect step two pixels and then none. Rounding
-  the two terms separately keeps every whole-anchored frame where it was.
+- **Round the position and the anchor separately, each half up** (the first version of this decision). It kept every
+  whole-anchored frame where the earlier rule drew it, but it still moved pictures (a second Trail Duel script, on
+  every renderer), mixed two roundings (the position to even, the anchor up), and something moving half a pixel a
+  step advanced unevenly. Once the earlier rule has a name of its own there is nothing left to stay compatible with:
+  one rounding of the corner is the simplest rule to state and to reproduce in a game's own draws.
+- **Keep `Lines` an `IReadOnlyList<string>` and add a second member for the free walk.** Every earlier program
+  compiles, and every new one that writes the obvious `foreach` allocates. Declined; the SDK is in Alpha, and the
+  breaks are listed.
 - **Pointer input per widget.** `Enabled` and `BlocksPointer` already say what one widget takes; what stopped two
   games was the whole menu. One switch on the root.
 
@@ -82,13 +109,21 @@ The demos took a second pass over the pieces of ADR 0076 and 0077 and reported w
 
 - A game gets unlock banners with one line of `Load` and a list screen with a scene of a few lines, and restyles
   both. `games/Shared` can be deleted by the demos' next pass.
-- Pictures change only for snapped effects whose frames have a fractional anchor. On the machine that measured it,
-  the hardware renderers moved in six captures of Trail Duel's `master-battle` script and the software renderer in
-  none; stored references for those frames are recorded again where they differ.
+- No picture of the four demos changes: every script of each, on `sdl`, `raylib` and `sdl-software`, gives the same
+  captures as before this decision. A game outside the repository that set `SnapToPixels` sees the corner rule: the
+  same picture for whole anchors (but for positions exactly on a half, which go up instead of to the even pixel), and
+  a move of up to half a pixel for anchors on a fraction; `Effects.Snap = SpriteSnap.Position` keeps its earlier
+  pictures.
 - `content check` reports a warning for Trail Duel's `fx/fx.sheet` and Neon Rift's `sprites.sheet`; warnings do not
   fail the check.
 - `content names --check` reports a game whose sheets carry points or boxes as out of date until it is run again.
-- `Lines` and `VisibleLines` changed type (source compatible through `IReadOnlyList<string>`).
+- `Lines` and `VisibleLines` changed type. Indexing, counting, `foreach`, LINQ, assigning or passing as the
+  interface, and `GetEnumerator()` kept in an `IEnumerator<string>` or a `using` compile as before. Six shapes do
+  not: a conditional, `??`, an implicitly typed array or a switch expression that mixes them with another list and
+  no declared type; `var lines = label.Lines; lines = otherList;`; and `(string[])reveal.Lines`. `is string[]` and
+  `is IList<string>` are now always false. A label's `Lines` is a new list after each layout (a kept one holds the
+  earlier lines, as the array did); `VisibleLines` is updated in place, as before.
+- Generated names change for files with letters outside ASCII and for names equal to a member of `object`.
 
 ## Not decided here
 

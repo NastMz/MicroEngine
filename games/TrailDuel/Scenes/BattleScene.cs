@@ -108,7 +108,9 @@ internal sealed partial class BattleScene : Scene
         Audio.PlayMusic(_setup.Music, 0f);
         _enemy = new Display { Creature = _battle.Enemy, Hp = _battle.Enemy.Hp, Visible = _setup.Trainer is null };
         _player = new Display { Creature = _battle.Player, Hp = _battle.Player.Hp, Xp = _battle.Player.XpFraction };
-        Effects.SnapToPixels = true;
+        // The position rule, not the corner one: the game's recorded pictures were made with it (nine strips of
+        // fx.sheet are anchored on a fraction). A later pass moves this to SpriteSnap.Corner and records them again.
+        Effects.Snap = SpriteSnap.Position;
         CreateObjects();
         Coroutines.Start(Flow());
     }

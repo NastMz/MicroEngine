@@ -29,6 +29,26 @@ public sealed class NoticeQueue<T> : IStateHashed
     /// <summary>Seconds a notice takes to come in, and to go out (0.25 by default); zero or less shows it at once.</summary>
     public float SlideTime { get; set; } = 0.25f;
 
+    /// <summary>
+    /// The most notices that wait behind the one that shows; null (the default) is no limit. A notice shown while that
+    /// many wait is dropped and counted in <see cref="Dropped"/>: a hundred unlocks in one update would otherwise
+    /// queue minutes of banners.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int? MaxPending
+    {
+        get => _maxPending;
+        set
+        {
+            if (value < 0) throw new ArgumentOutOfRangeException(nameof(value), value, "A queue's limit is zero or more.");
+            _maxPending = value;
+        }
+    }
+    private int? _maxPending;
+
+    /// <summary>How many notices were dropped because <see cref="MaxPending"/> were waiting, since the queue was made or cleared.</summary>
+    public int Dropped { get; private set; }
+
     /// <summary>Whether a notice is showing.</summary>
     public bool Showing { get; private set; }
 
@@ -52,9 +72,17 @@ public sealed class NoticeQueue<T> : IStateHashed
     /// <summary>Raised when a notice starts showing, at once or when its turn comes (for a sound).</summary>
     public event Action<T>? Started;
 
-    /// <summary>Queues <paramref name="notice"/>; it shows at once when no other does.</summary>
+    /// <summary>
+    /// Queues <paramref name="notice"/>; it shows at once when no other does. While <see cref="MaxPending"/> notices
+    /// wait it is dropped instead.
+    /// </summary>
     public void Show(T notice)
     {
+        if (Showing && _maxPending is { } max && _queue.Count >= max)
+        {
+            Dropped++;
+            return;
+        }
         _queue.Enqueue(notice);
         if (!Showing) Next();
     }
@@ -77,6 +105,7 @@ public sealed class NoticeQueue<T> : IStateHashed
         Showing = false;
         Current = default;
         Time = 0;
+        Dropped = 0;
     }
 
     private void Next()

@@ -123,7 +123,8 @@ public static class ContentTool
         var o = first.Origin;
         return $"{count} {(count == 1 ? "frame has its" : "frames have their")} anchor between two pixels (the first is '{first.Name}', {first.Image.Width}x{first.Image.Height}, anchored at ({At(o.X)}, {At(o.Y)})). "
             + "Drawn at a whole position such a frame lies a fraction of a pixel off, and pixel art then shows a pixel apart on different graphics hardware. "
-            + $"Give the anchor in whole pixels (\"origin\": [{At(MathF.Floor(o.X))}, {At(MathF.Floor(o.Y))}]) or a pivot that gives one; smooth, filtered art can ignore this.";
+            // The anchor that leaves the picture where corner snapping puts it: floor(p - a + 0.5) is p - ceil(a - 0.5).
+            + $"Give the anchor in whole pixels (\"origin\": [{At(MathF.Ceiling(o.X - 0.5f))}, {At(MathF.Ceiling(o.Y - 0.5f))}] draws it where effects snapped by their corner draw it) or a pivot that gives one; smooth, filtered art can ignore this.";
     }
 
     private static SpriteSheet? Describe(string contentDir, string path, HashSet<string> files, out string? image)
@@ -432,7 +433,7 @@ public static class ContentTool
         {
             string indent = new(' ', depth * 4), self = identifier ?? Identifier(Name);
             code.Append(indent).Append(declaration).Append(' ').Append(self).Append('\n').Append(indent).Append("{\n");
-            var taken = new HashSet<string>(StringComparer.Ordinal) { self };
+            var taken = new HashSet<string>(ObjectMembers, StringComparer.Ordinal) { self };
             // Folders first, so a file named like a folder is the one that takes a suffix.
             var folders = Folders.Values.Select(f => (Node: f, Id: Unique(Identifier(f.Name), taken))).ToList();
             // Two files of one name in a folder are told apart by their extensions; a description keeps the bare name.
@@ -499,7 +500,7 @@ public static class ContentTool
             string indent = new(' ', depth * 4);
             code.Append('\n').Append(indent).Append("/// <summary>").Append(summary).Append("</summary>\n");
             code.Append(indent).Append("public static class ").Append(name).Append('\n').Append(indent).Append("{\n");
-            var taken = new HashSet<string>(StringComparer.Ordinal) { name, owner };
+            var taken = new HashSet<string>(ObjectMembers, StringComparer.Ordinal) { name, owner };
             foreach (var value in values)
                 code.Append(indent).Append("    public const string ").Append(Unique(Identifier(value), taken)).Append(" = ").Append(Literal(value)).Append(";\n");
             code.Append(indent).Append("}\n");
@@ -513,19 +514,33 @@ public static class ContentTool
         }
     }
 
-    /// <summary>A C# identifier for a file, folder or sprite name: words joined in PascalCase, an underscore before a leading digit.</summary>
+    /// <summary>
+    /// The members every class has: a constant or a nested class of one of these names would hide it (warning CS0108,
+    /// an error in a project that treats warnings as errors), so such a name takes a suffix as a repeated one does.
+    /// </summary>
+    private static readonly string[] ObjectMembers = ["Equals", "GetHashCode", "GetType", "ToString", "ReferenceEquals", "MemberwiseClone", "Finalize"];
+
+    /// <summary>
+    /// A C# identifier for a file, folder, sprite, point or box name: words joined in PascalCase, an underscore before
+    /// a leading digit. Letters and digits of any alphabet are kept (C# takes them in identifiers); everything else
+    /// separates words.
+    /// </summary>
     public static string Identifier(string name)
     {
+        // What C# lets an identifier hold beyond its first character, less the marks and connectors that would not
+        // survive as a word of their own: letters, letter numbers and decimal digits.
+        static bool Kept(char c) => char.GetUnicodeCategory(c) is UnicodeCategory.UppercaseLetter or UnicodeCategory.LowercaseLetter or UnicodeCategory.TitlecaseLetter
+            or UnicodeCategory.ModifierLetter or UnicodeCategory.OtherLetter or UnicodeCategory.LetterNumber or UnicodeCategory.DecimalDigitNumber;
         var id = new StringBuilder(name.Length);
         bool upper = true;
         foreach (char c in name)
         {
-            if (!char.IsAsciiLetterOrDigit(c)) { upper = true; continue; }
+            if (!Kept(c)) { upper = true; continue; }
             id.Append(upper ? char.ToUpperInvariant(c) : c);
             upper = false;
         }
         if (id.Length == 0) return "_";
-        if (char.IsAsciiDigit(id[0])) id.Insert(0, '_');
+        if (char.IsDigit(id[0])) id.Insert(0, '_');
         return id.ToString();
     }
 

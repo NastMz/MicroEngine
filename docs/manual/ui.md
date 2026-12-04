@@ -261,7 +261,9 @@ breaks between characters. `Lines` gives the lines it draws, as of the last layo
 Lines are a line height and a layout unit apart: 11 pixels with the built-in font. `LinePitch` sets another distance
 from the top of one line to the top of the next, for a text box whose lines sit further apart: `new Label { Wrap =
 true, Width = 200, LinePitch = 13 }`. It holds for lines separated by `\n`, for wrapped text and for text being
-revealed alike, and the label's height follows it; on the canvas it is rounded to whole pixels.
+revealed alike, and the label's height follows it; on the canvas it is rounded to whole pixels, a half going up
+(12.5 is 13). A pitch that is not a number, or zero or less (on the canvas, after rounding), would draw every line on
+one row and counts as none.
 
 A label with a `Reveal` shows its text a character at a time, the typewriter of a dialogue box. The label keeps the
 size and the lines of its whole text, so no word jumps to the next line as it appears; `VisibleLines` gives what
@@ -307,7 +309,8 @@ for (int i = 0; i < reveal.Lines.Count; i++)
 
 `VisibleLines` gives the same as strings, for code that keeps them: one list kept up to date in place, where a line
 that shows whole is the line itself and the line being revealed is a new string each time another character of it
-shows. `foreach` over `Lines` or `VisibleLines` makes nothing. `VisibleCharacters` on a label sets the count by hand
+shows. `foreach` over `Lines` or `VisibleLines` makes nothing. A label's `Lines` is a new list each time the text is laid
+out again, so one a program kept goes on holding the lines of then; `VisibleLines` is brought up to date in place. `VisibleCharacters` on a label sets the count by hand
 instead, in `char`s of the text as written (`TextReveal.VisibleLength` is that count); a label with a `Reveal` does
 not read it.
 
@@ -626,9 +629,13 @@ protected override void Load()
 ```
 
 - It is drawn after every scene and their transition: in the UI view over the scenes' interfaces, or, with
-  `UiSpace.Canvas`, in the canvas after `DrawAboveScenes`, inside the canvas's post-processing.
-- It is updated once per update, after the scenes, with the step's length, and goes on while scenes change, pause or
-  are replaced: what happened in an update shows in that update's frame.
+  `UiSpace.Canvas`, in the canvas after `DrawAboveScenes`.
+- On the canvas it goes through the game's post-processing (`Game.PostProcess`) and not through a scene's own chain
+  (`Scene.PostProcess`), which ends with the scene. In either space it goes through `Game.ScreenPostProcess`.
+- It is updated once per update with the step's length, and goes on while scenes change, pause or are replaced. Its
+  turn comes after the scenes and the systems the game added to `FramePhase.FixedUpdate`, and before the ones it
+  added to `FramePhase.PostFixed`: what a scene did shows in that update's frame, and a notice raised from a
+  `PostFixed` system starts counting at the next update.
 - Its widgets take the pointer before any scene's, and the pointer over them is on the UI
   (`Game.Views.PointerOnUi`); where it has no widget, presses pass through. A widget that only shows something
   (a banner) lets them through as well.
@@ -642,7 +649,9 @@ A game that never reads `Overlay` has none and pays nothing.
 `Show(notice)` queues one (it shows at once when no other does), `Update(dt)` advances the one that shows and brings
 the next after `ShowTime` seconds, and `Current`, `Showing`, `Pending`, `Time` and `Shown` say what to draw. `Shown`
 goes from 0 to 1 over `SlideTime` seconds, stays at 1 and comes back to 0, linear: ease it for a slide
-(`Ease.OutCubic(queue.Shown)`) or use it as an opacity. `Started` is raised when a notice's turn comes, for a sound.
+(`Ease.OutCubic(queue.Shown)`) or use it as an opacity. `Started` is raised when a notice's turn comes, for a sound. Every notice waits its turn, so a hundred shown in one
+update take a hundred turns; `MaxPending` sets how many may wait behind the one that shows, drops the ones shown
+beyond that and counts them in `Dropped`.
 It draws nothing and holds no look. `AchievementBanner` is a widget built on one
 ([Achievements](achievements.md#the-unlock-banner)).
 

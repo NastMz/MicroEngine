@@ -142,10 +142,14 @@ public abstract class Game : IEngineModule, IStateHashed
     /// <see cref="UI.Layer"/> places several things) and the engine does the rest:
     /// <list type="bullet">
     /// <item>It is drawn after every scene and their transition: in the UI view over the scenes' interfaces, or, with
-    /// <see cref="UI.UiSpace.Canvas"/>, in the canvas after <see cref="DrawAboveScenes"/>, inside
-    /// <see cref="PostProcess"/>.</item>
-    /// <item>It is updated once per update, after the scenes and the game's fixed systems, with the step's length: what
-    /// happened in an update shows in that update's frame. It goes on while scenes change, pause or are replaced.</item>
+    /// <see cref="UI.UiSpace.Canvas"/>, in the canvas after <see cref="DrawAboveScenes"/>. On the canvas it goes
+    /// through the game's <see cref="PostProcess"/> and not through a scene's own chain (which ends with the scene);
+    /// in either space it goes through <see cref="ScreenPostProcess"/>.</item>
+    /// <item>It is updated once per update with the step's length, after the scenes and the systems the game added
+    /// to <see cref="FramePhase.FixedUpdate"/> and before the ones it added to <see cref="FramePhase.PostFixed"/>:
+    /// what a scene or a fixed system did shows in that update's frame, and what a <c>PostFixed</c> system does (an
+    /// unlock raised there) is first advanced in the next update. It goes on while scenes change, pause or are
+    /// replaced.</item>
     /// <item>Its widgets take the pointer before any scene's (a press on one never reaches a scene), and the pointer
     /// over them is on the UI (<see cref="GameViews.PointerOnUi"/>).</item>
     /// <item>It takes no focus by itself (<see cref="UI.UiRoot.AutoFocus"/> is off), so the keyboard and the gamepad
@@ -598,7 +602,8 @@ public abstract class Game : IEngineModule, IStateHashed
             schedule.Add(FramePhase.PostFixed, "engine.audio", step => game.Audio.Update((float)step.FixedDelta));
             schedule.Add(FramePhase.PostFixed, "engine.input.end", step =>
             {
-                // The game's own widgets close the update: after the scenes and the game's systems, before its input ends.
+                // The game's own widgets: after the scenes and the game's FixedUpdate systems, before the update's
+                // input ends (and so before the PostFixed systems the game added, which come after the engine's).
                 game._overlay?.Update((float)step.FixedDelta);
                 game.InputSystem.EndUpdate();
                 // A touch tap shorter than a frame is down in one update only, as a key tap is.

@@ -148,10 +148,18 @@ in from the edge of the view it is nearest to and out the same way.
 | `Heading` | The first line ("ACHIEVEMENT UNLOCKED" by default) |
 | `MaxWidth` | The widest a banner gets (240 units); it is never wider than the view less a margin |
 | `Skin` | Draws the banner in the game's own look |
+| `Detach()` | Stops hearing the tracker: what shows and what waits go on, nothing is added |
 
 The banner shows the achievement's `Icon`, the heading, the name and up to two lines of the description. While
 nothing shows it takes no room and draws nothing. The queue is part of the state hash and advances on the game's
 update, so a scripted run shows every banner on the same frames.
+
+Every unlock gets its turn: a game that can unlock many at once (a save imported, a debug key) sets
+`banner.Queue.MaxPending` to the number that may wait, and the rest are dropped (`Queue.Dropped` counts them).
+
+A banner is made once, for the game. One made by a scene instead (in `Enter`, for a screen of its own) calls
+`Detach()` when the scene leaves, so later unlocks queue nothing in it; the tracker never keeps a banner alive, so one
+nobody holds any more is released without it.
 
 `new AchievementBanner()` without a tracker is a banner the game feeds itself (`banner.Queue.Show(achievement)`).
 `NoticeQueue<T>` is the same queue for any other notice shown one at a time (a "saved" mark, a pickup line): it keeps
@@ -193,18 +201,19 @@ The Achievements example puts both in a scene, with buttons that make progress:
 // The banner belongs to the game, not to a scene: in a game this is a line of Load, with Game.Achievements.
 Banner = new AchievementBanner(Tracker);
 Banner.Queue.Started += _ => Audio.TryPlay("select", 0.5f);
-Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 14));
+Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 1));
 ```
 
 <!-- code: samples/Examples/Examples/AchievementsExample.cs#list -->
 ```csharp
-List = new AchievementList(Tracker) { Width = 250, Height = 120 };
+List = new AchievementList(Tracker) { Width = 250, Height = 150 };
 List.Cursor.Moved += () => Audio.TryPlay("select", 0.25f);
 var buttons = new Stack { Orientation = Orientation.Horizontal, Spacing = 6 }
     .Add(new Button("COLLECT A GEM", () => { Tracker.Unlock("first"); Tracker.AddProgress("five"); }))
     .Add(new Button("START OVER", () => { Tracker.Unlock("reset"); Tracker.AddProgress("secret"); }))
     .Add(new Button("OWN LOOK", OwnLook));
-Widgets.Content = new Stack { Spacing = 6 }.Add(buttons).Add(List);
+// Under the banner's place, so an unlock covers neither the buttons nor the list.
+Widgets.Content = new Layer().Add(new Stack { Spacing = 6 }.Add(buttons).Add(List), Anchor.Bottom, new Vector2(0, -4));
 ```
 
 ### A look of the game's own
@@ -236,7 +245,8 @@ private void OwnLook()
         var status = row.Status;
         string name = row.Secret ? "? ? ?" : status.Definition.Name;
         ui.Font.Draw(r, name, row.Bounds.Position + new Vector2(6, 4), status.Unlocked ? gold : ui.Theme.Muted);
-        r.FillRect(new RectF(row.Bounds.X + 6, row.Bounds.Bottom - 5, (row.Bounds.Width - 12) * status.Fraction, 2), gold);
+        // A secret keeps its progress to itself, as it keeps its name.
+        if (!row.Secret) r.FillRect(new RectF(row.Bounds.X + 6, row.Bounds.Bottom - 5, (row.Bounds.Width - 12) * status.Fraction, 2), gold);
     };
 }
 ```

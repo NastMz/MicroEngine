@@ -89,13 +89,26 @@ public int Count { get; }
 
  [int](https://learn.microsoft.com/dotnet/api/system.int32)
 
+### <a id="MicroEngine_Graphics_SpriteEffects_Snap"></a> Snap
+
+What is rounded to whole pixels when the effects are drawn: nothing (the default), the frame's corner or the
+position alone. The rounding is done in the coordinates the effects are drawn in: under a camera that is itself
+on whole pixels at a zoom of 1 those are the canvas's pixels.
+
+```csharp
+public SpriteSnap Snap { get; set; }
+```
+
+#### Property Value
+
+ [SpriteSnap](MicroEngine.Graphics.SpriteSnap.md)
+
 ### <a id="MicroEngine_Graphics_SpriteEffects_SnapToPixels"></a> SnapToPixels
 
-Whether effects are drawn on whole pixels, as pixel art on a low-resolution canvas wants: the position is
-rounded and so is the distance from the frame's corner to its anchor (a half rounds up), so the frame's top-left
-texel lands on a whole pixel whatever the anchor. A frame of 25 pixels anchored at its middle (12.5) is drawn 13
-pixels to the left of the position, mirrored or not; a scaled effect rounds the scaled distance. False by
-default: an effect is drawn where it was played.
+Whether effects are drawn on whole pixels, as pixel art on a low-resolution canvas wants. Setting it true asks
+for [Corner](MicroEngine.Graphics.SpriteSnap.md) (the frame's top-left texel lands on a whole pixel whatever the anchor: a
+frame of 25 pixels anchored at its middle, 12.5, played at 100 is drawn from 88) unless [Snap](MicroEngine.Graphics.SpriteEffects.md#MicroEngine_Graphics_SpriteEffects_Snap)
+already names a rule; false is [None](MicroEngine.Graphics.SpriteSnap.md).
 
 ```csharp
 public bool SnapToPixels { get; set; }
