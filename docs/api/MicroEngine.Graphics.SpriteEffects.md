@@ -91,8 +91,11 @@ public int Count { get; }
 
 ### <a id="MicroEngine_Graphics_SpriteEffects_SnapToPixels"></a> SnapToPixels
 
-Whether effects are drawn on whole pixels (their position rounded), as pixel art on a low-resolution canvas wants.
-False by default: an effect is drawn where it was played.
+Whether effects are drawn on whole pixels, as pixel art on a low-resolution canvas wants: the position is
+rounded and so is the distance from the frame's corner to its anchor (a half rounds up), so the frame's top-left
+texel lands on a whole pixel whatever the anchor. A frame of 25 pixels anchored at its middle (12.5) is drawn 13
+pixels to the left of the position, mirrored or not; a scaled effect rounds the scaled distance. False by
+default: an effect is drawn where it was played.
 
 ```csharp
 public bool SnapToPixels { get; set; }
@@ -174,12 +177,12 @@ public bool Move(SpriteEffect effect, Vector2 at)
 
 False when the effect has ended.
 
-### <a id="MicroEngine_Graphics_SpriteEffects_Play_MicroEngine_Graphics_AnimationClip_System_Numerics_Vector2_System_Single_System_Boolean_System_Nullable_MicroEngine_Color__System_Nullable_System_Single__System_Int32_System_Single_"></a> Play\(AnimationClip, Vector2, float, bool, Color?, float?, int, float\)
+### <a id="MicroEngine_Graphics_SpriteEffects_Play_MicroEngine_Graphics_AnimationClip_System_Numerics_Vector2_System_Single_System_Boolean_System_Nullable_MicroEngine_Color__System_Nullable_System_Single__System_Int32_System_Single_System_Single_"></a> Play\(AnimationClip, Vector2, float, bool, Color?, float?, int, float, float\)
 
 Plays <code class="paramref">clip</code> once with its anchor at <code class="paramref">at</code>, then removes it.
 
 ```csharp
-public SpriteEffect Play(AnimationClip clip, Vector2 at, float delay = 0, bool flipX = false, Color? tint = null, float? framesPerSecond = null, int layer = 0, float depth = 0)
+public SpriteEffect Play(AnimationClip clip, Vector2 at, float delay = 0, bool flipX = false, Color? tint = null, float? framesPerSecond = null, int layer = 0, float depth = 0, float scale = 1)
 ```
 
 #### Parameters
@@ -216,6 +219,10 @@ Its layer in a [SortedRenderer](MicroEngine.Graphics.SortedRenderer.md) block.
 
 Its depth within the layer in a [SortedRenderer](MicroEngine.Graphics.SortedRenderer.md) block.
 
+`scale` [float](https://learn.microsoft.com/dotnet/api/system.single)
+
+Its size, as a multiple of the frames' own (1 by default): the frames grow or shrink around their anchor, which stays at <code class="paramref">at</code>.
+
 #### Returns
 
  [SpriteEffect](MicroEngine.Graphics.SpriteEffect.md)
@@ -226,7 +233,7 @@ The effect, to ask about, move or stop; most callers ignore it.
 
  [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
 
-<code class="paramref">framesPerSecond</code> is not a positive number.
+<code class="paramref">framesPerSecond</code> or <code class="paramref">scale</code> is not a positive number.
 
 ### <a id="MicroEngine_Graphics_SpriteEffects_Stop_MicroEngine_Graphics_SpriteEffect_"></a> Stop\(SpriteEffect\)
 

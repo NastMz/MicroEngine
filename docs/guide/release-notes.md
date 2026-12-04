@@ -118,6 +118,44 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - New example: a pixel menu and a dialogue box on the canvas
   ([Pixel menu and dialogue](../examples/focused.md#pixel-menu-and-dialogue)).
 
+### Interface: achievements on screen, widgets above every scene and text boxes without garbage
+
+- **An unlock banner and a list of achievements.** `AchievementBanner` shows every unlock of a tracker for a few
+  seconds, one at a time, and `AchievementList` is the screen that lists them: rows in catalog order with icon, name,
+  description and state, a bar under the progressive ones, a cursor that stops at the ends and rows that scroll to
+  it, the mouse and the wheel. Both draw in the theme's look or the game's own (`AchievementBanner.Skin`,
+  `AchievementList.RowSkin`), and both allocate nothing per frame. `Achievement.Hidden` makes a secret: the list
+  shows "???" until it is unlocked ([Showing achievements](../manual/achievements.md#showing-achievements)).
+- **Widgets above every scene.** `Game.Overlay` is a widget root that belongs to the game: drawn after every scene
+  and their transition, in the UI view or on the canvas, updated once per update, offered the pointer before any
+  scene, and part of the state hash. An unlock banner or a "saved" mark put there stays up while scenes change
+  ([Widgets above every scene](../manual/ui.md#widgets-above-every-scene)).
+- **Notices one at a time.** `NoticeQueue<T>` keeps which notice shows, for how long, how far in or out it is and
+  the ones waiting; it has no look.
+- **A root without the pointer.** `UiRoot.PointerInput = false` leaves the mouse, touch and the wheel to the game: a
+  menu made of widgets that is driven by the keyboard and the gamepad alone
+  ([Menus](../manual/ui.md#menus)).
+- **A label's line pitch.** `Label.LinePitch` sets the distance between lines, for wrapped and revealed text alike;
+  whole pixels on the canvas ([Text that wraps and reveals](../manual/ui.md#text-that-wraps-and-reveals)).
+- **Text boxes without garbage.** `foreach` over `Lines` and `VisibleLines` of a label or a `TextReveal` allocates
+  nothing (they are `TextLines`), `VisibleLine(i)` gives what shows of a line as a span, and a label draws its lines
+  that way: a revealing label allocates nothing per frame and nothing per revealed character.
+- The Achievements example uses the banner and the list, with a look of its own
+  ([Achievements](../examples/focused.md#achievements)).
+
+### One-shot effects and sheets: whole pixels, a scale, names for points and boxes
+
+- **A snapped effect is on whole pixels whatever its anchor.** `SpriteEffects.SnapToPixels` rounds the position and
+  the distance from the frame's corner to its anchor, mirrored and scaled draws included. A frame anchored on half a
+  pixel (a pivot of 0.5 on an odd width) used to be drawn between two pixels, which one machine's graphics hardware
+  and another's resolve differently ([One-shot effects](../manual/rendering.md#one-shot-effects)).
+- **An effect takes a scale.** `Effects.Play(clip, at, scale: 0.5f)` draws it at half size around its anchor.
+- **`microengine content check` warns about anchors between two pixels**, once per sheet or atlas, with the count
+  of frames, the first of them and an `origin` to write instead
+  ([Whole pixels for pixel art](../manual/rendering.md#whole-pixels-for-pixel-art)).
+- **`microengine content names` lists the points and boxes of a sheet** as `Points` and `Boxes` classes, each name
+  once ([Names checked by the compiler](../manual/assets.md#names-checked-by-the-compiler)).
+
 ### Saves: a scripted run keeps its own
 
 - **A run nobody plays never touches the player's saves.** A run with an input script (`--script`), in

@@ -67,9 +67,22 @@ public int Goal { get; init; }
 
  [int](https://learn.microsoft.com/dotnet/api/system.int32)
 
+### <a id="MicroEngine_Core_Achievement_Hidden"></a> Hidden
+
+Whether the achievement is a secret (false by default): a list shows a placeholder instead of its name and
+description until it is unlocked. It is tracked, saved and announced like any other.
+
+```csharp
+public bool Hidden { get; init; }
+```
+
+#### Property Value
+
+ [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
 ### <a id="MicroEngine_Core_Achievement_Icon"></a> Icon
 
-Optional picture for the game's banner and list.
+Optional picture for the banner and the list.
 
 ```csharp
 public Sprite? Icon { get; init; }

@@ -18,6 +18,9 @@ the [examples](../examples/focused.md) build each of them.
 | `UiSpace` | Where a root's widgets live: the UI view, or the game's canvas ([Widgets on the canvas](#widgets-on-the-canvas)) |
 | `TextReveal` | Text shown a character at a time, for a label or for a box the game draws ([Text that wraps and reveals](#text-that-wraps-and-reveals)) |
 | `MenuCursor` | The cursor of a list a scene draws itself ([A list the scene draws](#a-list-the-scene-draws)) |
+| `Game.Overlay` | The game's own widget root, above every scene ([Widgets above every scene](#widgets-above-every-scene)) |
+| `NoticeQueue<T>` | Notices shown one at a time: which one shows, for how long, how far in it is ([Widgets above every scene](#widgets-above-every-scene)) |
+| `AchievementBanner`, `AchievementList` | The unlock banner and the list of a game's achievements ([Achievements](achievements.md#showing-achievements)) |
 | `PromptText` | One line of text whose `{action}` placeholders are drawn as the player's buttons ([Prompt glyphs](#prompt-glyphs)) |
 
 Source: [`src/MicroEngine.UI`](../../src/MicroEngine.UI/), [`src/MicroEngine/UI`](../../src/MicroEngine/UI/)
@@ -201,6 +204,12 @@ private static void MenuLine(IRenderer r, in UiContext context, in ControlState 
 }
 ```
 
+A menu that was never meant to be clicked (a title menu of a game played with the keyboard and the gamepad, or one
+whose game reads taps on the canvas itself) sets `Widgets.PointerInput = false`: the root is then driven by the
+actions alone, presses and the wheel over its widgets go on to gameplay as if they were not there, nothing is hovered
+and the pointer over them is not on the UI. Text fields keep the keyboard. Turning it off lets go of a press in
+course.
+
 ### A list the scene draws
 
 A scene that draws its rows itself (a bag, a shop, a save list, a two-by-two battle menu) keeps its cursor in a
@@ -249,6 +258,11 @@ A `Label` keeps the lines its text has (`\n` starts a new one). With `Wrap` set 
 the text between words so no line is wider, and grows in height to hold them; a word wider than the label on its own
 breaks between characters. `Lines` gives the lines it draws, as of the last layout.
 
+Lines are a line height and a layout unit apart: 11 pixels with the built-in font. `LinePitch` sets another distance
+from the top of one line to the top of the next, for a text box whose lines sit further apart: `new Label { Wrap =
+true, Width = 200, LinePitch = 13 }`. It holds for lines separated by `\n`, for wrapped text and for text being
+revealed alike, and the label's height follows it; on the canvas it is rounded to whole pixels.
+
 A label with a `Reveal` shows its text a character at a time, the typewriter of a dialogue box. The label keeps the
 size and the lines of its whole text, so no word jumps to the next line as it appears; `VisibleLines` gives what
 shows. A `TextReveal` holds the rate (`CharactersPerSecond`, 45 by default), raises `CharacterRevealed` for every
@@ -281,10 +295,21 @@ public override void Update(float dt)
 
 A box the game draws itself uses the same `TextReveal` without a label: `Start(text)`, `Update(dt)` every update,
 then `Visible` (the part that shows, without a copy) or `VisibleLines` (what shows of each line of the text) to
-draw. `Update` and `Visible` allocate nothing. `VisibleLines`, of a reveal or of a label, is one list kept up to
-date in place: a line that shows whole is the line itself, and the line being revealed is a new string each time
-another character of it shows, the one allocation of a reveal (fonts draw strings). `VisibleCharacters` on a label sets the count by hand instead, in
-`char`s of the text as written (`TextReveal.VisibleLength` is that count); a label with a `Reveal` does not read it.
+draw. `Update` and `Visible` allocate nothing. `VisibleLine(i)`, of a reveal or of a label, is what shows of line
+`i` as a span of its characters, which a font draws as it is: a box that walks its lines with it makes no string
+however many characters show, and a label draws its own lines that way, so a revealing label allocates nothing per
+frame and nothing per revealed character.
+
+```csharp
+for (int i = 0; i < reveal.Lines.Count; i++)
+    Font.Draw(r, reveal.VisibleLine(i), new Vector2(box.X + 6, box.Y + 5 + i * 13), Ink);
+```
+
+`VisibleLines` gives the same as strings, for code that keeps them: one list kept up to date in place, where a line
+that shows whole is the line itself and the line being revealed is a new string each time another character of it
+shows. `foreach` over `Lines` or `VisibleLines` makes nothing. `VisibleCharacters` on a label sets the count by hand
+instead, in `char`s of the text as written (`TextReveal.VisibleLength` is that count); a label with a `Reveal` does
+not read it.
 
 A page that does not fit the box is split into boxes of three lines with the font's own `Wrap`, the same wrapping a
 label does, so no text is lost:
@@ -584,6 +609,43 @@ public sealed class ItemSlot(string name, int count) : Widget
 }
 ```
 
+### Widgets above every scene
+
+Some of the interface belongs to the game, not to one scene: an unlock banner, a "saved" mark, a notice, a mute
+button. `Game.Overlay` is a widget root no scene owns. Set its `Content` in `Load` (a `Layer` places several things)
+and the engine does the rest:
+
+```csharp
+protected override void Load()
+{
+    Overlay.Space = UiSpace.Canvas;                       // a pixel-art game: canvas pixels
+    Overlay.Content = new Layer()
+        .Add(new AchievementBanner(Achievements), Anchor.Top, new Vector2(0, 4))
+        .Add(_saved = new Label("SAVED") { Opacity = 0 }, Anchor.BottomRight, new Vector2(-4, -4));
+}
+```
+
+- It is drawn after every scene and their transition: in the UI view over the scenes' interfaces, or, with
+  `UiSpace.Canvas`, in the canvas after `DrawAboveScenes`, inside the canvas's post-processing.
+- It is updated once per update, after the scenes, with the step's length, and goes on while scenes change, pause or
+  are replaced: what happened in an update shows in that update's frame.
+- Its widgets take the pointer before any scene's, and the pointer over them is on the UI
+  (`Game.Views.PointerOnUi`); where it has no widget, presses pass through. A widget that only shows something
+  (a banner) lets them through as well.
+- It takes no focus by itself (`AutoFocus` is off), so the keyboard and the gamepad stay with the scenes. A screen
+  that takes the keyboard is a scene.
+- The state of its widgets is part of the state hash of a scripted run.
+
+A game that never reads `Overlay` has none and pays nothing.
+
+`NoticeQueue<T>` keeps notices shown one at a time, for a widget of the overlay or for drawing of the game's own:
+`Show(notice)` queues one (it shows at once when no other does), `Update(dt)` advances the one that shows and brings
+the next after `ShowTime` seconds, and `Current`, `Showing`, `Pending`, `Time` and `Shown` say what to draw. `Shown`
+goes from 0 to 1 over `SlideTime` seconds, stays at 1 and comes back to 0, linear: ease it for a slide
+(`Ease.OutCubic(queue.Shown)`) or use it as an opacity. `Started` is raised when a notice's turn comes, for a sound.
+It draws nothing and holds no look. `AchievementBanner` is a widget built on one
+([Achievements](achievements.md#the-unlock-banner)).
+
 ### Placing widgets anywhere
 
 A `Layer` covers the UI view and places each child on its own, at the size the child measures: against an edge or a
@@ -862,7 +924,10 @@ private static Widget Row(string text, Widget control)
 
 - Text uses the root's font in one colour per label: there is no rich text. A text field edits one line, and its
   caret moves by characters, never by words.
-- A scene has one widget root, in one space: the UI view or the canvas.
+- A scene has one widget root, in one space: the UI view or the canvas. The game has one more, above every scene
+  (`Game.Overlay`), in a space of its own choice.
+- `PointerInput` is for a whole root: a root cannot take the pointer on some widgets and leave it on others, beyond
+  what `Enabled` and a widget's own `BlocksPointer` say.
 - A text reveal shows whole characters at one rate, with optional pauses; it has no effect per character (a wave, a
   colour), and letters of a script that joins them (Arabic) take their joined shape as their neighbours appear.
 - A `MenuCursor` and the widgets' focus read presses, not held keys: a held direction moves once, and there is no

@@ -6,6 +6,26 @@ it. Newest first.
 
 ## Next release
 
+### Effects drawn with `SnapToPixels` and an anchor on a fraction move by less than a pixel
+
+`SpriteEffects.SnapToPixels` rounds the distance from the frame's corner to its anchor as well as the position (a
+half rounds up). An effect whose frames have a whole anchor is drawn exactly where it was. One whose anchor lies on a
+fraction (a pivot of `[0.5, 0.75]` on a 25x30 frame is (12.5, 22.5)) was drawn between two pixels and is now on the
+nearest whole one: its picture moves by half a pixel or less, and stored reference captures of those frames are
+recorded again. To keep the earlier picture on a given machine there is nothing to set: it was not the same on every
+machine. Give the frames an anchor in whole pixels (`"origin": [12, 22]`) to choose the side yourself.
+
+### `Lines` and `VisibleLines` of a label and of a `TextReveal` are `TextLines`
+
+`Label.Lines`, `Label.VisibleLines`, `TextReveal.Lines` and `TextReveal.VisibleLines` return `TextLines` instead of
+`IReadOnlyList<string>`. `TextLines` is an `IReadOnlyList<string>`, so code that indexes, counts, walks or passes them
+on compiles as it is; a game built against the earlier SDK is built again.
+
+### `microengine content names` writes `Points` and `Boxes`
+
+A sheet whose frames carry points or boxes gets two more classes in the generated file. Run `microengine content
+names` again and commit the file; `--check` reports it out of date until then.
+
 ### Text: an interpolated string given to a font is no longer a `string`
 
 Every method of a font that draws or measures text has an overload that takes the interpolated string itself, so
