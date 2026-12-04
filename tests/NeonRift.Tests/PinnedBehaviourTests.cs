@@ -15,10 +15,19 @@ using NeonRift.Scenes;
 namespace NeonRift.Tests;
 
 /// <summary>
-/// What happens in a run, update by update, written down without the state it is kept in: where every actor is, what
-/// the player's pose is, which sounds start, which frame every effect shows, what the drawn timers read. The digests
-/// were recorded before the stage's timers, phases and menus moved onto the engine's pieces, and every run must keep
-/// giving them: the state hash may change with how state is kept, what a player sees and hears on each update may not.
+/// What happens in a run, update by update, written down without the state it is kept in: the phase, the score, where
+/// the player is and what her pose is, which enemies, shots, pickups and effects exist (in order, with their health and
+/// frame), which sounds start, what the drawn timers read. The digests are those of the game before the stage's timers,
+/// phases and menus moved onto the engine's pieces, and every run must keep giving them: the state hash may change with
+/// how state is kept, what happens on each update may not.
+/// <para>
+/// Only what is the same on every platform is written. The sine, cosine and exponential of the C runtime differ in the
+/// last bit between Windows and Linux, so nothing that passes through them is here: the positions of enemies and
+/// bosses (hover and strafe curves), the positions and velocities of shots (aimed or rotated directions), where a
+/// pickup or an effect is, a sound's pan. The player, the camera and every timer are sums, products and square roots,
+/// which are exact, and are written bit for bit. Where those things are on each update is compared per platform by the
+/// state traces (<see cref="StateTraceTests"/>) and the captures.
+/// </para>
 /// Set NEON_PINS_DIR to a folder to get each run's lines (one per update), to find the update a change starts on.
 /// </summary>
 [TestClass]
@@ -27,20 +36,20 @@ public sealed class PinnedBehaviourTests
     /// <summary>Each run: its name, the script (or none: stepped until the play scene leaves), the launch options and its digest.</summary>
     public static IEnumerable<object[]> Runs =>
     [
-        ["auto1", "", 1, true, true, "Pulse", "1584D4152E2D8DD5"],
-        ["auto2", "", 2, true, true, "Pulse", "CA059921B35B6863"],
-        ["auto3", "", 3, true, true, "Pulse", "3428DE0D05EAD196"],
-        ["mortal1", "", 1, false, true, "Pulse", "B1D6256F052EC6D8"],
-        ["mortal2", "", 2, false, true, "Pulse", "E026007A1A2E3885"],
-        ["mortal3", "", 3, false, true, "Pulse", "1E72A917C7B5AF14"],
-        ["stage1", "stage1", 1, false, false, "Pulse", "E4A665EB2A615952"],
-        ["poses", "poses", 1, true, false, "Pulse", "D8483A9CD477442E"],
-        ["tour", "tour", 1, true, false, "Pulse", "B67ED64D2472D2FC"],
-        ["tour-mortal", "tour", 1, false, false, "Pulse", "B1381037F8C3AF97"],
-        ["tour-spread", "tour", 1, true, false, "Spread", "0A607EB56794FA3E"],
-        ["tour-lance", "tour", 1, true, false, "Lance", "456A4EF0C549145C"],
-        ["tour-rapid", "tour", 1, true, false, "Rapid", "68A7A73A791CA815"],
-        ["touch", "touch", 1, false, false, "Pulse", "56E75D9EDF1E5D59"],
+        ["auto1", "", 1, true, true, "Pulse", "15C4F194DB1A6E97"],
+        ["auto2", "", 2, true, true, "Pulse", "AF6DA51094E426DB"],
+        ["auto3", "", 3, true, true, "Pulse", "FB241345F38D108C"],
+        ["mortal1", "", 1, false, true, "Pulse", "0416342E057B69DA"],
+        ["mortal2", "", 2, false, true, "Pulse", "AB7A83C96B63AAB1"],
+        ["mortal3", "", 3, false, true, "Pulse", "2E6A701FA2513641"],
+        ["stage1", "stage1", 1, false, false, "Pulse", "86F7AFDEEE998D64"],
+        ["poses", "poses", 1, true, false, "Pulse", "416275626F0F93BB"],
+        ["tour", "tour", 1, true, false, "Pulse", "BE7044AC3BF0E20D"],
+        ["tour-mortal", "tour", 1, false, false, "Pulse", "05A6018F1E943F2E"],
+        ["tour-spread", "tour", 1, true, false, "Spread", "4C870D0DA41697C1"],
+        ["tour-lance", "tour", 1, true, false, "Lance", "B80A429E9661F324"],
+        ["tour-rapid", "tour", 1, true, false, "Rapid", "63CED156CB35051A"],
+        ["touch", "touch", 1, false, false, "Pulse", "ACA40DF0E23E63DB"],
     ];
 
     [TestMethod]
@@ -119,7 +128,8 @@ public sealed class PinnedBehaviourTests
                 var sound = stage.SoundSink;
                 stage.SoundSink = (n, volume, pitch, pan) =>
                 {
-                    _heard.Append(CultureInfo.InvariantCulture, $" snd:{n},{B(volume)},{B(pitch)},{B(pan)}");
+                    // Not the pan: it follows where an enemy is.
+                    _heard.Append(CultureInfo.InvariantCulture, $" snd:{n},{B(volume)},{B(pitch)}");
                     sound?.Invoke(n, volume, pitch, pan);
                 };
                 var music = stage.MusicSink;
@@ -136,30 +146,30 @@ public sealed class PinnedBehaviourTests
             t.Append(CultureInfo.InvariantCulture, $" blink={(int)(stage.PhaseTime * 4) % 2} clear={stage.PhaseTime > 3.2f} over={stage.PhaseTime > 1.2f}");
             t.Append(CultureInfo.InvariantCulture, $" | P {p.State} {V(p.Position)} {V(p.Velocity)} f={p.Facing} g={p.Grounded} c={p.Crouching} s={p.Somersault} aim={V(p.Aim)} hp={p.Health} inv={B(p.Invulnerable)} bar={B(p.Barrier)} w={p.Weapon.Kind} run={p.RunFrame} mz={V(p.Muzzle())}");
             if (p.State == PlayerState.Dying) t.Append(CultureInfo.InvariantCulture, $" dying={B(p.StateTime)}");
-            if (stage.Boss is { } boss) t.Append(CultureInfo.InvariantCulture, $" | B {boss.Alive} {V(boss.Position)} in={boss.Entering} hp={boss.Health}");
+            // From here on, which actors exist and in which order, never where: see the summary.
+            if (stage.Boss is { } boss) t.Append(CultureInfo.InvariantCulture, $" | B {boss.Alive} in={boss.Entering} hp={boss.Health}");
             t.Append(" | E");
             foreach (var e in stage.Enemies)
             {
-                t.Append(CultureInfo.InvariantCulture, $" {e.GetType().Name}:{V(e.Position)}:{e.Health}:{(e.Armored ? 1 : 0)}");
+                t.Append(CultureInfo.InvariantCulture, $" {e.GetType().Name}:{e.Health}:{(e.Armored ? 1 : 0)}");
                 if (e is EggPod egg) t.Append(egg.Open ? 'o' : 'c');
             }
-            t.Append(" | S");
-            foreach (var shot in stage.PlayerShots) t.Append(CultureInfo.InvariantCulture, $" {V(shot.Position)}:{V(shot.Velocity)}");
+            t.Append(CultureInfo.InvariantCulture, $" | S {Actor.Count(stage.PlayerShots)}");
             t.Append(" | X");
-            foreach (var shot in stage.EnemyShots) t.Append(CultureInfo.InvariantCulture, $" {V(shot.Position)}:{V(shot.Velocity)}:{(shot.Heavy ? 1 : 0)}");
+            foreach (var shot in stage.EnemyShots) t.Append(shot.Heavy ? " 1" : " 0");
             t.Append(" | C");
-            foreach (var c in stage.Pickups) t.Append(CultureInfo.InvariantCulture, $" {c.Letter}:{V(c.Position)}");
+            foreach (var c in stage.Pickups) t.Append(CultureInfo.InvariantCulture, $" {c.Letter}");
             t.Append(" | F");
-            foreach (var (clip, at, scale, frame) in ShownEffects(stage)) t.Append(CultureInfo.InvariantCulture, $" {clip}:{V(at)}:{B(scale)}:{frame}");
+            foreach (var (clip, scale, frame) in ShownEffects(stage)) t.Append(CultureInfo.InvariantCulture, $" {clip}:{B(scale)}:{frame}");
             t.Append(" |").Append(_heard).Append('\n');
             _heard.Clear();
         }
 
-        /// <summary>The effects the stage shows after an update: the clip, where, how large and which frame.</summary>
-        private IEnumerable<(string Clip, Vector2 At, float Scale, int Frame)> ShownEffects(Stage stage)
+        /// <summary>The effects the stage shows after an update: the clip, how large and which frame.</summary>
+        private IEnumerable<(string Clip, float Scale, int Frame)> ShownEffects(Stage stage)
         {
             foreach (var fx in stage.Effects)
-                yield return (fx.Clip, Vector2.Round(fx.Position), fx.Scale, game.Art.Clip(fx.Clip).FrameIndexAt(fx.Age));
+                yield return (fx.Clip, fx.Scale, game.Art.Clip(fx.Clip).FrameIndexAt(fx.Age));
         }
     }
 

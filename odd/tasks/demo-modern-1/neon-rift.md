@@ -211,6 +211,20 @@ lines shorter; what would have shortened it more fails the identity constraint f
 - After each commit: 339 of 339 identical; at the end 120 of 120 on the other platforms.
 - `PinnedBehaviourTests`: 14 runs of the real game, one line per update (actors, pose, sounds, effect frames), digests
   recorded before any change; unchanged by every commit.
+- What the pin covers now. Those first digests held on Windows only: on Linux 8 of the 14 failed, by the last bit of
+  a `MathF.Sin` or `MathF.Exp` result (the Y of a `Skiff` or a `Carrier`, a boss's position, the velocity of the
+  Leviathan's fanned shots); no line differed in anything else, and no event fell on another update. The pin now
+  writes only what is exact on every platform: the update, scene and phase, score, lives, deaths and weapon, the
+  drawn timers, the player bit for bit (state, position, velocity, aim, muzzle, health, timers, run frame; sums,
+  products and square roots only), the camera, the boss's health and entry, every enemy in order with its kind,
+  health, armour and egg state, the number of player shots, the enemy shots in order (heavy or not), the pickups'
+  letters, every effect's clip, scale and frame, every sound's name, volume and pitch. It no longer covers where
+  enemies, bosses, shots, pickups and effects are, nor a sound's pan: the captures and the state traces compare those
+  per platform. Two enemy shots of one kind spawned on one update in the other order (the `Timers` case below) are
+  told apart only by what else differs on that update, a sound or a later hit; the captures tell them. The 14 digests were taken again from the first commit's game code and
+  are the same on the last one, on Windows and in a Linux container (`mcr.microsoft.com/dotnet/sdk:10.0`). An event
+  decided by one of those last bits (a hit a fraction of a pixel away) could still move by an update on a platform
+  not tried; none does in these runs on the two.
 - A save written by `main` (`--saves`, high score 3750) gives the same title capture in both builds.
 - `dotnet test tests/NeonRift.Tests -c Release`: 88 passed, 0 failed. `dotnet build MicroEngine.slnx -c Release`: 0 warnings.
 
