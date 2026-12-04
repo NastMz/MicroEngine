@@ -100,6 +100,10 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   `Current` is the new state on the next line, so rules that end a phase in the middle of an update and read it back
   are written as with a field (`Die(); if (stage.Current != Phase.Playing) return;`). Nothing else of the state that
   was left runs in that step ([Changing the state from the rules](state-machines.md#changing-the-state-from-the-rules)).
+- **Changes that never settle are stopped**: entries, exits or handlers of `Changed` that keep asking for the next
+  change throw after `MaxChangesPerCall` (1000) changes in one call, naming the states they go round, instead of
+  never returning. A condition or a guard that changes the state itself ends the look at the state that was left
+  ([Limits](state-machines.md#limits)).
 - **`StateMachine.SummedTime`** (and `SummedTimeIn(state)`) is the time in the state as a single-precision sum, bit
   for bit the number a timer kept by hand holds: `When(() => boss.SummedTime > 1.6f, next)` leaves on the update
   `if (t > 1.6f)` did, at any update rate, and what was moved or drawn with `t` keeps its values. `After` stays the
@@ -110,7 +114,7 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   writes (`Exact`, `SummedTo`, `SummedPast`, `CountedDown`), and the manual has one table of how every piece counts
   ([How seconds are counted](../manual/scenes.md#how-seconds-are-counted)).
 - **A timer pauses**: `Timers.SetPaused(handle, paused)` and `IsPaused`; it keeps what it counted. **A repeating
-  timer takes its first call**: `Every(0.9f, Beat, first: 0)` beats at once and then every 0.9 s
+  timer takes its first call**: `Every(0.9f, Beat, first: 0)` beats on the next update and then 0.9 s after every beat
   ([A timer that counts only at times](../manual/scenes.md#a-timer-that-counts-only-at-times)).
 - **A tween pauses and tells its time**: `Tween.Paused`, `Elapsed`, `Remaining`. A drawing that works from seconds
   reads `Elapsed` instead of keeping a loop ([The time a tween has played](../manual/scenes.md#the-time-a-tween-has-played)).

@@ -37,6 +37,11 @@ hand-kept timer that starts from zero; a clock that keeps running between timers
 on a [Timers](MicroEngine.Timers.md), and a time in a state is <code>StateMachine.SummedTime</code>.
 </p>
 <p>
+Every count returns or throws for any pair of numbers: a time or a step that is not one (negative, infinite, not
+a number, a step of zero) and a count that an <code>int</code> does not hold or that single precision never reaches
+are `ArgumentOutOfRangeException`, so a step read from a corrupt file cannot stall a game here.
+</p>
+<p>
 Which piece counts how: timers and a machine's <code>After</code> follow [Exact](MicroEngine.StepCount.md#MicroEngine_StepCount_Exact_System_Single_System_Single_); a tween's length follows
 [SummedTo](MicroEngine.StepCount.md#MicroEngine_StepCount_SummedTo_System_Single_System_Single_); <code>Wait.Seconds</code> follows [CountedDown](MicroEngine.StepCount.md#MicroEngine_StepCount_CountedDown_System_Single_System_Single_).
 </p>

@@ -71,7 +71,11 @@ its own included. A [TimerHandle](MicroEngine.TimerHandle.md) belongs to the [Ti
 <p>
 A timer can be paused ([SetPaused](MicroEngine.Timers.md#MicroEngine_Timers_SetPaused_MicroEngine_TimerHandle_System_Boolean_)): it keeps what it counted and goes on from there, for a call that
 counts only while a condition holds. A whole set that counts only at times is a [Timers](MicroEngine.Timers.md) of its own,
-stepped only then.
+stepped only then. By the exact rule and in updates the count kept is exact. On a set that counts
+[Summed](MicroEngine.TimeCounting.md) a timer is a time on a single-precision clock that went on while it was
+paused, so it is worked out again where the clock then stands: [Remaining](MicroEngine.Timers.md#MicroEngine_Timers_Remaining_MicroEngine_TimerHandle_) may differ in its last
+digit after the pause, and the call may come one update earlier or later than the count kept; a timer that
+must keep its update through pauses counts in updates.
 </p>
 <p>
 [Summed](MicroEngine.TimeCounting.md), given when the [Timers](MicroEngine.Timers.md) is created, counts seconds as a scheduler
@@ -100,6 +104,12 @@ public Timers(TimeCounting counting)
 #### Parameters
 
 `counting` [TimeCounting](MicroEngine.TimeCounting.md)
+
+#### Exceptions
+
+ [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
+
+<code class="paramref">counting</code> is not one of the values of [TimeCounting](MicroEngine.TimeCounting.md).
 
 ## Fields
 
@@ -275,9 +285,11 @@ True to count the second clock of [Update](MicroEngine.Timers.md#MicroEngine_Tim
 
 `first` [float](https://learn.microsoft.com/dotnet/api/system.single)?
 
-Seconds before the first call, when it is not one interval: what was left of a repeating timer that a save
-puts back, or 0 for a call on the next update. The calls after it are whole intervals after
-<code class="paramref">first</code>, counted from when the timer was added.
+Seconds before the first call, when it is not one interval. 0 is a beat that starts at once: it is called on
+the next update, and then one interval after every call (at 60 updates a second, <code>Every(0.5f, beat, first: 0)</code>
+beats on updates 1, 31, 61). A time above zero is what was left of a repeating timer that a save puts back: the
+calls after it are whole intervals after <code class="paramref">first</code>, counted from when the timer was added, which
+keeps the restored timer on the updates the saved one would have had.
 
 #### Returns
 
@@ -318,8 +330,8 @@ True to count the updates of the second clock of [Update](MicroEngine.Timers.md#
 `first` [int](https://learn.microsoft.com/dotnet/api/system.int32)?
 
 Updates before the first call, when it is not one interval; the calls after it are <code class="paramref">steps</code>
-updates apart. 1 is a beat on the next update and then every <code class="paramref">steps</code> (0 is also called on the
-next update, and again <code class="paramref">steps</code> updates after the timer was added).
+updates apart. 0 and 1 are the same wait, as in [AfterSteps](MicroEngine.Timers.md#MicroEngine_Timers_AfterSteps_System_Int32_System_Action_System_Boolean_): a beat on the next update and then
+every <code class="paramref">steps</code> updates after it.
 
 #### Returns
 
@@ -398,6 +410,8 @@ public float Remaining(TimerHandle handle)
 Pauses a timer or lets it go on: a paused timer counts nothing and is not called, keeps what it had counted
 ([Remaining](MicroEngine.Timers.md#MicroEngine_Timers_Remaining_MicroEngine_TimerHandle_) stands still) and goes on from there. For a call that counts only while a condition
 holds, set it every update: <code>timers.SetPaused(beat, !lowHealth)</code>. A timer may pause itself from its action.
+A timer in seconds of a set that counts [Summed](MicroEngine.TimeCounting.md) may go on one update away from where
+it was: see the remarks of [Timers](MicroEngine.Timers.md).
 
 ```csharp
 public bool SetPaused(TimerHandle handle, bool paused)

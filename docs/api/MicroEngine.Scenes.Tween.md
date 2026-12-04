@@ -37,7 +37,8 @@ What the tween has played, in the unit of its length: seconds for one added with
 updates for one added with [AddSteps](MicroEngine.Scenes.Tweener.md#MicroEngine_Scenes_Tweener_AddSteps_System_Int32_System_Action_System_Single__System_Func_System_Single_System_Single__System_Action_System_Int32_System_Boolean_); 0 while it waits for its delay, its length once it
 reached its end. In seconds it is the steps added one at a time in single precision, the number a loop
 <code>for (t = 0; t &lt; seconds; t += step)</code> holds on the same update: what a drawing that works from seconds
-(a bob, a blink, a sine) reads instead of keeping such a loop.
+(a bob, a blink, a sine) reads instead of keeping such a loop. Of this and [Remaining](MicroEngine.Scenes.Tween.md#MicroEngine_Scenes_Tween_Remaining) it is the
+exact one: bit for bit that loop's number.
 
 ```csharp
 public float Elapsed { get; }
@@ -89,7 +90,9 @@ public float Progress { get; }
 
 ### <a id="MicroEngine_Scenes_Tween_Remaining"></a> Remaining
 
-What is left of the tween's length, in the same unit as [Elapsed](MicroEngine.Scenes.Tween.md#MicroEngine_Scenes_Tween_Elapsed); its whole length while it waits for its delay, 0 once it reached its end.
+What is left of the tween's length, in the same unit as [Elapsed](MicroEngine.Scenes.Tween.md#MicroEngine_Scenes_Tween_Elapsed); its whole length while it waits
+for its delay, 0 once it reached its end. It is the length minus [Elapsed](MicroEngine.Scenes.Tween.md#MicroEngine_Scenes_Tween_Elapsed), rounded to single
+precision: in seconds the two may add up to the length's last digit more or less.
 
 ```csharp
 public float Remaining { get; }

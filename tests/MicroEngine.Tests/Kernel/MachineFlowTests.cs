@@ -156,6 +156,154 @@ public sealed class MachineFlowTests
     }
 
     [TestMethod]
+    public void A_change_asked_for_by_the_initial_states_entry_is_made_when_the_machine_starts()
+    {
+        // The state the entries settle on is the one the machine starts in: it is entered before any time passed, so
+        // it steps on the first update and counts its time from there, like an initial state.
+        foreach (bool startedByHand in new[] { true, false })
+        {
+            var log = new List<string>();
+            var m = new StateMachine<S, E>(S.Idle);
+            int update = 0;
+            m.State(S.Idle).OnEnter(() => { m.Go(S.Run); log.Add($"asked: {m.Current}"); }).OnUpdate(_ => log.Add($"{update}: update Idle"));
+            m.State(S.Run).OnUpdate(_ => { if (m.Steps == 1) log.Add($"{update}: first update of Run"); }).After(0.5f, S.Jump);
+            m.Changed += (from, to) => log.Add($"{update}: {from}>{to}");
+            if (startedByHand)
+            {
+                m.Start();
+                Assert.AreEqual(S.Run, m.Current, "Start returns once the entries settled");
+                Assert.AreEqual(S.Idle, m.Previous);
+                Assert.AreEqual(1, m.Changes);
+            }
+            for (update = 1; update <= 40; update++) m.Update(Step);
+            string started = startedByHand ? "0: Idle>Run" : "1: Idle>Run";
+            CollectionAssert.AreEqual(new[] { "asked: Idle", started, "1: first update of Run", "30: Run>Jump" }, log, $"started by hand: {startedByHand}");
+        }
+    }
+
+    [TestMethod]
+    public void An_event_nothing_takes_fired_from_an_update_is_reported_before_the_call_returns()
+    {
+        var m = new StateMachine<S, E>(S.Idle);
+        var log = new List<string>();
+        m.State(S.Idle).OnUpdate(_ =>
+        {
+            log.Add("before");
+            bool taken = m.Fire(E.Poke);
+            log.Add($"taken: {taken}");
+        });
+        m.Unhandled += (state, trigger) => log.Add($"unhandled {trigger} in {state}");
+        m.Update(Step);
+        CollectionAssert.AreEqual(new[] { "before", "unhandled Poke in Idle", "taken: False" }, log);
+
+        m.ThrowOnUnhandled = true;
+        log.Clear();
+        Assert.ThrowsExactly<InvalidOperationException>(() => m.Update(Step), "the failure comes out of Fire, inside the update");
+        CollectionAssert.AreEqual(new[] { "before", "unhandled Poke in Idle" }, log);
+        m.ThrowOnUnhandled = false;
+        m.Update(Step);
+        Assert.AreEqual(3, m.Steps, "the machine goes on");
+    }
+
+    [TestMethod]
+    public void A_condition_that_changes_the_state_ends_the_look_at_the_state_that_was_left()
+    {
+        var log = new List<string>();
+        var m = new StateMachine<S, E>(S.Idle);
+        m.State(S.Idle)
+            .When(() => { log.Add("first"); m.Go(S.Run); return false; }, S.Dead)
+            .When(() => { log.Add("second"); return true; }, S.Jump);
+        m.Any.When(() => { log.Add("any"); return m.Current == S.Idle; }, S.Hurt);
+        m.Start();
+        m.Update(Step);
+        Assert.AreEqual(S.Run, m.Current, "the state the condition asked for stands");
+        CollectionAssert.AreEqual(new[] { "first" }, log, "no other way out of the state that was left is looked at");
+        Assert.AreEqual(1, m.Changes);
+
+        // A condition that changes the state and answers yes: its own change is the one made.
+        log.Clear();
+        var n = new StateMachine<S, E>(S.Idle);
+        n.State(S.Idle).When(() => { n.Go(S.Run); return true; }, S.Dead);
+        n.Update(Step);
+        Assert.AreEqual(S.Run, n.Current);
+        Assert.AreEqual(1, n.Changes);
+    }
+
+    [TestMethod]
+    public void A_guard_that_changes_the_state_ends_the_look_at_the_state_that_was_left()
+    {
+        var log = new List<string>();
+        var m = new StateMachine<S, E>(S.Idle);
+        m.State(S.Idle)
+            .On(E.Hit, S.Dead, () => { log.Add("first"); m.Go(S.Run); return false; })
+            .On(E.Hit, S.Jump, () => { log.Add("second"); return true; });
+        m.State(S.Run).On(E.Hit, S.Hurt);
+        m.Any.Do(E.Hit, () => log.Add("any"));
+        m.Unhandled += (_, _) => log.Add("unhandled");
+        m.Start();
+        Assert.IsTrue(m.Fire(E.Hit), "the event made a change: it was taken");
+        Assert.AreEqual(S.Run, m.Current, "the state the guard asked for stands; the event is not given to it again");
+        CollectionAssert.AreEqual(new[] { "first" }, log);
+        Assert.AreEqual(1, m.Changes);
+    }
+
+    [TestMethod]
+    [Timeout(60_000)]
+    public void Changes_that_never_settle_are_stopped_with_the_states_they_go_round()
+    {
+        // Entries that ask for each other: Idle > Run > Jump > Idle...
+        var m = new StateMachine<S, E>(S.Idle);
+        bool round = false;
+        m.State(S.Idle).OnEnter(() => { if (round) m.Go(S.Run); });
+        m.State(S.Run).OnEnter(() => { if (round) m.Go(S.Jump); });
+        m.State(S.Jump).OnEnter(() => { if (round) m.Go(S.Idle); });
+        m.Start();
+        round = true;
+        var failure = Assert.ThrowsExactly<InvalidOperationException>(() => m.Go(S.Run));
+        StringAssert.Contains(failure.Message, "Run > Jump > Idle > Run", failure.Message);
+        StringAssert.Contains(failure.Message, StateMachine<S, E>.MaxChangesPerCall.ToString(System.Globalization.CultureInfo.InvariantCulture), failure.Message);
+        Assert.AreEqual(StateMachine<S, E>.MaxChangesPerCall, m.Changes, "it stops at the limit");
+        round = false;
+        m.Go(S.Hurt);
+        m.Update(Step);
+        Assert.AreEqual(S.Hurt, m.Current, "nothing of the round is left waiting: the machine goes on");
+
+        // The same round from a state's update: the failure comes out of Update.
+        var u = new StateMachine<S, E>(S.Idle);
+        round = false;
+        u.State(S.Idle).OnEnter(() => { if (round) u.Go(S.Run); }).OnUpdate(_ => u.Go(S.Run));
+        u.State(S.Run).OnEnter(() => u.Go(S.Idle));
+        u.Start();
+        round = true;
+        Assert.ThrowsExactly<InvalidOperationException>(() => u.Update(Step));
+
+        // A handler of Changed that asks for the next change: stopped before the stack runs out.
+        var c = new StateMachine<S, E>(S.Idle);
+        c.Changed += (_, to) => c.Go(to == S.Run ? S.Idle : S.Run);
+        failure = Assert.ThrowsExactly<InvalidOperationException>(() => c.Go(S.Run));
+        StringAssert.Contains(failure.Message, "Idle > Run > Idle", failure.Message);
+
+        // An event whose way out fires it again.
+        var e = new StateMachine<S, E>(S.Idle);
+        round = false;
+        e.State(S.Idle).On(E.Hit, S.Run).OnEnter(() => { if (round) e.Fire(E.Hit); });
+        e.State(S.Run).On(E.Hit, S.Idle).OnEnter(() => e.Fire(E.Hit));
+        e.Start();
+        round = true;
+        Assert.ThrowsExactly<InvalidOperationException>(() => e.Fire(E.Hit));
+
+        // Many changes that do settle, and changes spread over calls, are not a round.
+        var fine = new StateMachine<S, E>(S.Idle);
+        int left = StateMachine<S, E>.MaxChangesPerCall - 1;
+        fine.State(S.Run).OnEnter(() => { if (left-- > 0) fine.Go(S.Jump); });
+        fine.State(S.Jump).OnEnter(() => { if (left-- > 0) fine.Go(S.Run); });
+        fine.Go(S.Run);
+        Assert.AreEqual(StateMachine<S, E>.MaxChangesPerCall, fine.Changes);
+        for (int i = 0; i < 3 * StateMachine<S, E>.MaxChangesPerCall; i++) fine.Go(i % 2 == 0 ? S.Idle : S.Run);
+        Assert.AreEqual(4 * StateMachine<S, E>.MaxChangesPerCall, fine.Changes);
+    }
+
+    [TestMethod]
     public void The_hash_and_a_snapshot_taken_inside_the_update_are_those_of_the_state_entered()
     {
         StateMachine<S, E> Build(Action<StateMachine<S, E>>? inside)

@@ -49,6 +49,7 @@ by a second one, who read and ran the first one's work before continuing). Statu
 | T4 | Tweens: `Elapsed`, `Remaining`, `Paused`, `delaySteps`; the first update of a scene stated | S6, S7, S8, S10 | [x] `50049bdd`, `TweenFlowTests` |
 | T5 | The example "A duel" and its tests; the tour | all | [x] `86eb4e93`, `PhasesExampleTests`, `ExamplesTourTests` |
 | T6 | Evaluation, decision, release notes, migrations, limits, API pages | all | [x] the commit that adds this record |
+| T7 | Corrections after the independent verification (L11): counts that end, a bound on changes, a guard that changes the state, the first call at once, an undefined counting refused; the caveats stated | S1, S2, S3, S7 | [x] the commit that adds this row, `FlowTimeTests`, `MachineFlowTests`, `PhasesExampleTests` |
 
 ## Log
 
@@ -138,3 +139,24 @@ by a second one, who read and ran the first one's work before continuing). Statu
   the demos' third pass adopts these pieces (machines for Meadow Run's phases, Courtyard Key's `PlayMode` and Warden;
   summed timers for Neon Rift's schedule after swapping its same-update pairs; the paused heartbeat; `Elapsed` for
   Trail Duel's bubble).
+- L11 (2026-12-04) Corrections after an independent verification, one batch, `origin/main` (`a65046f4`) merged
+  first; the four demos' suites pass on the merged tree (Neon Rift 88, no pinned update moved).
+  - `StepCount.Exact` never returned when `seconds / step` passed what a `long` holds (`Exact(1e19f, 1)`,
+    `Exact(1, float.Epsilon)`): the quotient is now refused before anything is counted. The test ran every count over
+    18 x 14 pairs of floats; before the fix the test host was stopped as blocked. `Timers` and a machine's `After` and
+    `SetTime` have no such loop; a test steps them with the same numbers.
+  - What the initial state's entry asks for is made as the machine starts (decided: kept, a caller never sees a
+    state its entry already left). Pinned by a test; guide and migration table corrected.
+  - A condition or a guard that calls `Go` ends the look at the state that was left (two tests failed first: the
+    second way out was still evaluated and changed the state again).
+  - `MaxChangesPerCall` (1000): a cycle of entries or a `Changed` handler that asks for the next change throws with
+    the states of the round. Before: the test host was stopped as blocked.
+  - `Every(first: 0)` beats on updates 1, 31, 61 (was 1, 30, 60): the countdown Courtyard Key keeps starts run out and
+    is put back to the period at each beat. `EverySteps(first: 0)` is `first: 1`. A time above zero is unchanged.
+  - `new Timers((TimeCounting)7)` is refused.
+  - Declined as a fix, stated instead: a paused timer in seconds of a summed set may move by one update (its time is
+    on a single-precision clock that went on; the remainder cannot be put back bit for bit), and `Remaining` of a
+    tween is `Duration - Elapsed` rounded. A test bounds the first at one update.
+  - Not taken up: the verifier's probe "repeating timers call on the hand scheduler's updates" fails at 60 and 50
+    updates a second for a summed `Every` against the probe's own scheduler; it was not in the batch and its cause
+    was not looked for.

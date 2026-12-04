@@ -31,6 +31,7 @@ The states, usually an enum.
 
 #### Inherited Members
 
+[StateMachine<TState, NoEvent\>.MaxChangesPerCall](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_MaxChangesPerCall), 
 [StateMachine<TState, NoEvent\>.State\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_State\_\_0\_), 
 [StateMachine<TState, NoEvent\>.IsIn\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_IsIn\_\_0\_), 
 [StateMachine<TState, NoEvent\>.TimeIn\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_TimeIn\_\_0\_), 

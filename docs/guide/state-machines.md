@@ -103,7 +103,9 @@ One `Update` does three things, in this order:
 
 That order is how an interruption gets its priority: declare the urgent way out first, or put it on a parent or on
 `Any` when several states share it. The initial state is entered at the first `Update` or `Fire` (or by `Start()`),
-so a machine can be declared after it is created.
+so a machine can be declared after it is created. What its `OnEnter` asks for with `Go` or `Fire` is made as the
+machine starts: `Start()` returns in the state the entries settled on, and that state is the one the first step
+updates, with its time counted from the start.
 
 Because the machine runs on the step it is given, it follows the scene's clock: slow motion slows its timed states and
 a hitstop holds them, with no code of yours.
@@ -135,6 +137,9 @@ Once an `OnUpdate` has changed the state, nothing else of the state that was lef
 `OnUpdate` handlers declared after it, not those of its parts, and no way out. The state entered runs its `OnUpdate`
 from the next step, with a time of zero. The lines after `Go` in the same handler are yours: guard them with
 `Current`, as above. `Fire` from an `OnUpdate`, and `Go` from the action of a `Do`, behave the same way.
+
+A condition of `When` or the guard of an event may change the state itself. That ends the look at the state that was
+left: none of its other ways out is checked, the state asked for stands, and the event counts as taken.
 
 ## Time in a state
 
@@ -245,7 +250,9 @@ The state's parents keep their own time and steps.
 
 `Fire(event)` asks the current state, then its parents, then `Any`, and the first that takes the event changes the
 state or runs its action. It returns false when nothing took it; `Unhandled` reports those, and `ThrowOnUnhandled`
-turns them into errors while you develop. `Do(event, () => { })` ignores an event on purpose.
+turns them into errors while you develop. `Do(event, () => { })` ignores an event on purpose. Fired from a state's
+`OnUpdate` it is the same call: it returns false, `Unhandled` is raised and the error of `ThrowOnUnhandled` is thrown
+inside `Fire`, so it comes out of that handler and of the `Update` that runs it.
 
 An event fired, or a state asked for with `Go`, from inside an `OnEnter` or an `OnExit` waits until the change in
 progress is complete, then applies, in the order asked: an entry never sees the machine half changed, and `Current`
@@ -352,6 +359,10 @@ summed seconds restores them from the seconds.
 - One way out per `Update`, and none in a step whose `OnUpdate` changed the state. A state entered in a step runs its
   `OnUpdate` from the next one.
 - `Update` and `Restore` are refused from the machine's own handlers.
+- One call (`Update`, `Go`, `Fire`, `Start`) makes at most `MaxChangesPerCall` (1000) changes, those its handlers ask
+  for included. Entries, exits or handlers of `Changed` that keep asking for the next change never settle: the call
+  throws `InvalidOperationException` with the last states they went through, nothing of the round is left waiting,
+  and the machine stays in the state it reached.
 - A machine is in one state at a time. Two things that vary independently (movement and weapon) are two machines.
 - States are declared in code. There is no file format and no visual editor.
 - `Restore` gives the state's parents the same time and steps as the state.

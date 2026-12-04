@@ -88,8 +88,12 @@ Before, they waited until every update handler of the step had run. What changes
 | Lines after `Go` in the same `OnUpdate` | saw the old state in `Current` | see the new one; guard what belongs to the old state with `if (machine.Current != ...) return;` |
 | A second `OnUpdate` of the same state, or the `OnUpdate` of a part of it, declared after the one that calls `Go` | ran in that step | does not run in that step |
 | An `OnEnter` of the new state | ran after the update handlers | runs inside the call |
+| `Fire` from an `OnUpdate` with an event nothing takes | returned true; `Unhandled` was raised, and with `ThrowOnUnhandled` the error thrown, after the update handlers | returns false; `Unhandled` is raised, and the error thrown, inside the call to `Fire` |
+| `Go` or `Fire` from the `OnEnter` of the initial state | was made at the end of the first update: `Start()` returned in the initial state, and the state asked for got its first update on the second | is made as the machine starts: `Start()` returns in the state asked for, which gets the first update; a time counted in it ends one update earlier |
+| A condition of `When`, or the guard of an event, that calls `Go` or `Fire` | the other ways out of the state that was left were still looked at, and one of them could change the state again | ends the look: the state it asked for stands, and the event counts as taken |
+| Entries, exits or handlers of `Changed` that ask for each other without end | never returned, or ran out of stack | throw `InvalidOperationException` after `MaxChangesPerCall` (1000) changes in one call |
 
-`Go` and `Fire` from an `OnEnter` or an `OnExit` wait as before. A machine adds one more value per state to the state
+`Go` and `Fire` from an `OnEnter` or an `OnExit` wait until the change in progress is complete, as before. A machine adds one more value per state to the state
 hash (the summed time), so the hash of a scene with a machine changes. `MachineSnapshot<TState>` has a fourth value,
 `SummedTime`, null in a save written before, which restores it from `Time`; code that builds a snapshot by position
 compiles unchanged, and code that deconstructs one into three variables adds a fourth.

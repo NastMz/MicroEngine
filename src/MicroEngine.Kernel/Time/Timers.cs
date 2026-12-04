@@ -43,7 +43,11 @@ public readonly record struct TimerHandle(int Id)
 /// <para>
 /// A timer can be paused (<see cref="SetPaused"/>): it keeps what it counted and goes on from there, for a call that
 /// counts only while a condition holds. A whole set that counts only at times is a <see cref="Timers"/> of its own,
-/// stepped only then.
+/// stepped only then. By the exact rule and in updates the count kept is exact. On a set that counts
+/// <see cref="TimeCounting.Summed"/> a timer is a time on a single-precision clock that went on while it was
+/// paused, so it is worked out again where the clock then stands: <see cref="Remaining"/> may differ in its last
+/// digit after the pause, and the call may come one update earlier or later than the count kept; a timer that
+/// must keep its update through pauses counts in updates.
 /// </para>
 /// <para>
 /// <see cref="TimeCounting.Summed"/>, given when the <see cref="Timers"/> is created, counts seconds as a scheduler
@@ -110,7 +114,13 @@ public sealed class Timers : IStateHashed
     public Timers() { }
 
     /// <summary>Creates a set of timers that counts seconds as <paramref name="counting"/> says.</summary>
-    public Timers(TimeCounting counting) => Counting = counting;
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="counting"/> is not one of the values of <see cref="TimeCounting"/>.</exception>
+    public Timers(TimeCounting counting)
+    {
+        if (counting is not (TimeCounting.Exact or TimeCounting.Summed))
+            throw new ArgumentOutOfRangeException(nameof(counting), counting, "Seconds are counted by the exact rule or as a single-precision sum.");
+        Counting = counting;
+    }
 
     /// <summary>How the timers in seconds are counted; set when the <see cref="Timers"/> is created.</summary>
     public TimeCounting Counting { get; }
@@ -165,9 +175,11 @@ public sealed class Timers : IStateHashed
     /// <param name="times">How many calls before the timer ends; 0 (the default) repeats until it is cancelled.</param>
     /// <param name="unscaled">True to count the second clock of <see cref="Update(float, float)"/>.</param>
     /// <param name="first">
-    /// Seconds before the first call, when it is not one interval: what was left of a repeating timer that a save
-    /// puts back, or 0 for a call on the next update. The calls after it are whole intervals after
-    /// <paramref name="first"/>, counted from when the timer was added.
+    /// Seconds before the first call, when it is not one interval. 0 is a beat that starts at once: it is called on
+    /// the next update, and then one interval after every call (at 60 updates a second, <c>Every(0.5f, beat, first: 0)</c>
+    /// beats on updates 1, 31, 61). A time above zero is what was left of a repeating timer that a save puts back: the
+    /// calls after it are whole intervals after <paramref name="first"/>, counted from when the timer was added, which
+    /// keeps the restored timer on the updates the saved one would have had.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is not above zero, or <paramref name="times"/> or <paramref name="first"/> is negative.</exception>
     public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false, float? first = null)
@@ -202,8 +214,8 @@ public sealed class Timers : IStateHashed
     /// <param name="unscaled">True to count the updates of the second clock of <see cref="Update(float, float)"/>.</param>
     /// <param name="first">
     /// Updates before the first call, when it is not one interval; the calls after it are <paramref name="steps"/>
-    /// updates apart. 1 is a beat on the next update and then every <paramref name="steps"/> (0 is also called on the
-    /// next update, and again <paramref name="steps"/> updates after the timer was added).
+    /// updates apart. 0 and 1 are the same wait, as in <see cref="AfterSteps"/>: a beat on the next update and then
+    /// every <paramref name="steps"/> updates after it.
     /// </param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="steps"/> is not above zero, or <paramref name="times"/> or <paramref name="first"/> is negative.</exception>
     public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false, int? first = null)
@@ -212,7 +224,7 @@ public sealed class Timers : IStateHashed
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
         ArgumentOutOfRangeException.ThrowIfNegative(times);
         if (first is { } wait) ArgumentOutOfRangeException.ThrowIfNegative(wait, nameof(first));
-        return Add(first ?? steps, steps, times == 0 ? -1 : times, action, steps: true, unscaled);
+        return Add(Math.Max(first ?? steps, 1), steps, times == 0 ? -1 : times, action, steps: true, unscaled);
     }
 
     private TimerHandle Add(double delay, double interval, int left, Action action, bool steps, bool unscaled, float delayGiven = 0, float intervalGiven = 0)
@@ -245,6 +257,8 @@ public sealed class Timers : IStateHashed
     /// Pauses a timer or lets it go on: a paused timer counts nothing and is not called, keeps what it had counted
     /// (<see cref="Remaining"/> stands still) and goes on from there. For a call that counts only while a condition
     /// holds, set it every update: <c>timers.SetPaused(beat, !lowHealth)</c>. A timer may pause itself from its action.
+    /// A timer in seconds of a set that counts <see cref="TimeCounting.Summed"/> may go on one update away from where
+    /// it was: see the remarks of <see cref="Timers"/>.
     /// </summary>
     /// <returns>False when the timer already ended or was cancelled.</returns>
     public bool SetPaused(TimerHandle handle, bool paused)
@@ -322,6 +336,12 @@ public sealed class Timers : IStateHashed
                 calls++;
                 if (timer.Left > 0) timer.Left--;
                 if (timer.Left == 0) timer.Dead = true;
+                else if (timer.Delay == 0 && timer.Interval > 0)
+                {
+                    // A repeating timer whose first call was at once: its intervals count from this call.
+                    timer.Start = now;
+                    timer.Delay = timer.Interval;
+                }
                 else timer.Calls++;
                 timer.Action();
             }
@@ -344,6 +364,12 @@ public sealed class Timers : IStateHashed
             calls++;
             if (timer.Left > 0) timer.Left--;
             if (timer.Left == 0) timer.Dead = true;
+            else if (timer.Delay == 0 && timer.Interval > 0)
+            {
+                // A first call at once: the next one is an interval from this update, as `left = interval` at a beat is.
+                timer.DueSum = now + (float)timer.Interval;
+                timer.Delay = timer.Interval;
+            }
             else timer.DueSum += (float)timer.Interval;
             timer.Action();
         }

@@ -231,7 +231,8 @@ and clear them all; a tween added there advances from the next update.
 ### The time a tween has played
 
 `Elapsed` and `Remaining` give what a tween has played and has left, in seconds (in updates for one added with
-`AddSteps`). `Elapsed` is the steps added one at a time in single precision, the number the loop
+`AddSteps`). `Elapsed` is the exact one; `Remaining` is the length minus `Elapsed` rounded to single precision, so in
+seconds the two may add up to the length's last digit more or less. `Elapsed` is the steps added one at a time in single precision, the number the loop
 `for (t = 0; t < seconds; t += EngineStep)` holds on the same update, so a drawing that works from seconds (a bob, a
 blink, a glow fed to a sine) reads the tween instead of keeping such a loop:
 
@@ -374,17 +375,22 @@ A repeating timer whose interval is shorter than the step is called once for eve
 `Timers.MaxCallsPerUpdate` (1000) calls in one update; what was due beyond that is dropped, and its next call is one
 interval later.
 
-`Every` and `EverySteps` take the time of the first call when it is not one interval: `first: 0` for a beat that
-starts at once and then repeats (it is called on the next update), or what was left of a repeating timer that a save
-puts back. The calls after it are whole intervals after it.
+`Every` and `EverySteps` take the time of the first call when it is not one interval. `first: 0` is a beat that
+starts at once: it is called on the next update and then one interval after every call, so at 60 updates a second
+`Every(0.5f, Beat, first: 0)` beats on updates 1, 31 and 61 (in updates, `first: 0` and `first: 1` are the same wait).
+A time above zero is what was left of a repeating timer that a save puts back: the calls after it are whole intervals
+after that time, counted from when the timer was added, which keeps it on the updates the saved timer would have had.
 
 ### A timer that counts only at times
 
 `Timers.SetPaused(handle, paused)` holds one timer: it counts nothing and is not called, `Remaining` stands still, and
-it goes on from where it was. A call that counts only while a condition holds sets it every update:
+it goes on from where it was. The count kept is exact for a timer in updates and for one in seconds by the exact rule.
+On a set created with `TimeCounting.Summed` a timer in seconds is a time on a single-precision clock that went on
+while it was held, so after a pause its `Remaining` may differ in the last digit and its call may come one update
+earlier or later; a timer of such a set that must keep its update through pauses counts in updates (`EverySteps`). A call that counts only while a condition holds sets it every update:
 
 ```csharp
-// A heartbeat while the hero is nearly out of health: at once, then every 0.9 s of that time.
+// A heartbeat while the hero is nearly out of health: at once, then 0.9 s of that time after every beat.
 _beat = Timers.Every(0.9f, () => Audio.Play("heartbeat"), first: 0);
 
 public override void Update(float dt)

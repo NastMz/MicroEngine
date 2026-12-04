@@ -66,6 +66,17 @@ envelopes that count only while a condition holds stayed hand-written. Each was 
   `EntityId.None` and for a destroyed entity; an id another world issued is still refused. Both walks have `Count()`,
   `Any()`, `TryFirst` and `FirstOrDefault()` that allocate nothing.
 
+An independent check of the change added what follows. What the initial state's entry asks for is made as the
+machine starts, so `Start()` returns in the state the entries settled on and that state gets the first update: the
+machine a caller sees is never in a state its own entry already left. A condition or a guard that changes the state
+ends the look at the state that was left. One call makes at most `MaxChangesPerCall` (1000) changes and throws past
+that with the states of the round, because a change made at once turns a cycle of entries into a call that never
+returns. `first: 0` counts its intervals from the first call (1, 31, 61 at half a second and 60 updates), as a
+countdown that starts run out does; a time above zero keeps counting from when the timer was added, which is what
+keeps a saved timer on its updates. Every `StepCount` ends with a number or a refusal on any pair of floats. A
+paused timer of a summed set may move by one update: its time is on a clock that went on, and no arithmetic on that
+clock keeps it; the manual says so and points to timers in updates.
+
 ## Alternatives
 
 - **`Next`/`Pending` on the machine, with `Go` still deferred.** The game's rules would test two properties, and the

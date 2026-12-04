@@ -107,6 +107,13 @@ public class StateMachine<TState, TEvent> : IStateMachine
     internal readonly record struct EventRule(TEvent Event, Node? Target, Func<bool>? Guard, Action? Action);
     private readonly record struct Request(bool IsEvent, TEvent? Event, Node? Target);
 
+    /// <summary>
+    /// The most changes of state one call makes (<see cref="Update"/>, <see cref="Go"/>, <see cref="Fire"/>,
+    /// <see cref="Start"/>), counting those its handlers ask for: entries, exits or handlers of <see cref="Changed"/>
+    /// that keep asking for the next change never settle, and the call that reaches this number throws.
+    /// </summary>
+    public const int MaxChangesPerCall = 1000;
+
     private readonly Dictionary<TState, Node> _nodes = [];
     private readonly List<Node> _path = [];
     private readonly Queue<Request> _waiting = new();
@@ -123,6 +130,9 @@ public class StateMachine<TState, TEvent> : IStateMachine
     private bool _changing;   // exits or entries are running: a change asked for now waits
     private int _handlers;    // handlers of the machine on the stack: it cannot be updated or restored from them
     private int _changes;
+    private int _calls;       // calls of the machine on the stack: the changes of the outermost one are counted together
+    private int _chain;       // changes made since the outermost call began
+    private List<TState>? _round;   // the states of the latest changes, kept only near the limit, to name them
 
     /// <summary>Creates a machine that starts in <paramref name="initial"/>. Its entry runs at the first step, the first event or <see cref="Start"/>, so the states can be declared first.</summary>
     public StateMachine(TState initial)
@@ -231,16 +241,34 @@ public class StateMachine<TState, TEvent> : IStateMachine
         _current.EnteredStep = _steps - steps;
     }
 
-    /// <summary>Enters the initial state now (its parents' entries first). Does nothing once started.</summary>
+    /// <summary>
+    /// Enters the initial state now (its parents' entries first) and makes what those entries ask for with
+    /// <see cref="Go"/> or <see cref="Fire"/>: it returns in the state they settled on, which is the one the first
+    /// step updates. Does nothing once started.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entries ask for more than <see cref="MaxChangesPerCall"/> changes.</exception>
     public void Start()
     {
         if (_started) return;
         _started = true;
-        _changing = true;
-        _handlers++;
-        try { EnterFrom(null, _current); }
-        finally { _changing = false; _handlers--; }
-        Drain();
+        Begin();
+        try
+        {
+            _changing = true;
+            _handlers++;
+            try { EnterFrom(null, _current); }
+            finally { _changing = false; _handlers--; }
+            Drain();
+        }
+        finally { _calls--; }
+    }
+
+    /// <summary>Opens a call of the machine: the changes made until the outermost one returns count against <see cref="MaxChangesPerCall"/>.</summary>
+    private void Begin()
+    {
+        if (_calls++ > 0) return;
+        _chain = 0;
+        _round?.Clear();
     }
 
     /// <summary>Advances the machine by one step: see the remarks of <see cref="StateMachine{TState, TEvent}"/>.</summary>
@@ -248,10 +276,17 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// The step in seconds. Zero runs the updates and the conditions without moving the time or the steps, and takes no
     /// way out by time or by steps; a negative, infinite or not-a-number step is taken as zero.
     /// </param>
-    /// <exception cref="InvalidOperationException">Called from one of the machine's own handlers.</exception>
+    /// <exception cref="InvalidOperationException">Called from one of the machine's own handlers, or its handlers ask for more than <see cref="MaxChangesPerCall"/> changes.</exception>
     public void Update(float dt)
     {
         if (_handlers > 0) throw new InvalidOperationException("A state machine cannot be updated from one of its own handlers.");
+        Begin();
+        try { Step(dt); }
+        finally { _calls--; }
+    }
+
+    private void Step(float dt)
+    {
         Start();
         // A step that is no time (zero, negative, infinite, not a number) moves no clock and takes no way out by time.
         if (StepClock.IsTime(dt)) SettleRestored(dt);
@@ -299,20 +334,33 @@ public class StateMachine<TState, TEvent> : IStateMachine
         for (int i = 0; i < updates.Count && _changes == changes; i++) updates[i](dt);
     }
 
+    /// <summary>
+    /// The first way out that applies, or null. A condition that changes the state itself ends the search with
+    /// nothing: the ways out that are left belong to a state the machine is no longer in.
+    /// </summary>
     private Node? FindRule()
     {
+        int changes = _changes;
         for (var node = _current; node is not null; node = node.Parent)
-            if (FirstRule(node, node) is { } found) return found;
-        return FirstRule(_any, _current);
+        {
+            var found = FirstRule(node, node, changes);
+            if (found is not null || _changes != changes) return found;
+        }
+        return FirstRule(_any, _current, changes);
     }
 
-    private Node? FirstRule(Node owner, Node timed)
+    private Node? FirstRule(Node owner, Node timed, int changes)
     {
         foreach (var rule in owner.Rules)
         {
             if (rule.After >= 0 && (!_timed || _clock - timed.EnteredAt < rule.After - _time.Reach(rule.After))) continue;
             if (rule.Steps >= 0 && (!_timed || _steps - timed.EnteredStep < rule.Steps)) continue;
-            if (rule.When is { } when && !when()) continue;
+            if (rule.When is { } when)
+            {
+                bool holds = when();
+                if (_changes != changes) return null;
+                if (!holds) continue;
+            }
             return rule.Target;
         }
         return null;
@@ -321,36 +369,49 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// <summary>
     /// Fires <paramref name="trigger"/>: the first way out that takes it (the current state's, then its parents', then
     /// <see cref="Any"/>'s) changes the state or runs its action, before the call returns. Fired from an exit or an
-    /// entry, it waits until the change in progress is complete.
+    /// entry, it waits until the change in progress is complete. A guard that changes the state itself takes the
+    /// event: no other way out of the state that was left is looked at.
     /// </summary>
     /// <returns>False when nothing took the event; true when it was taken or is waiting.</returns>
-    /// <exception cref="InvalidOperationException">Nothing took the event and <see cref="ThrowOnUnhandled"/> is set.</exception>
+    /// <exception cref="InvalidOperationException">Nothing took the event and <see cref="ThrowOnUnhandled"/> is set, or the change leads to more than <see cref="MaxChangesPerCall"/> changes.</exception>
     public bool Fire(TEvent trigger)
     {
         ArgumentNullException.ThrowIfNull(trigger);
         if (_changing) { _waiting.Enqueue(new Request(true, trigger, null)); return true; }
-        Start();
-        bool taken = FireNow(trigger);
-        Drain();
-        return taken;
+        Begin();
+        try
+        {
+            Start();
+            bool taken = FireNow(trigger);
+            Drain();
+            return taken;
+        }
+        finally { _calls--; }
     }
 
     private bool FireNow(TEvent trigger)
     {
+        int changes = _changes;
         for (var node = _current; node is not null; node = node.Parent)
-            if (TryEvents(node, trigger)) return true;
-        if (TryEvents(_any, trigger)) return true;
+            if (TryEvents(node, trigger, changes)) return true;
+        if (TryEvents(_any, trigger, changes)) return true;
         Unhandled?.Invoke(Current, trigger);
         if (ThrowOnUnhandled) throw new InvalidOperationException($"Nothing takes the event {trigger} in the state {Current}.");
         return false;
     }
 
-    private bool TryEvents(Node node, TEvent trigger)
+    private bool TryEvents(Node node, TEvent trigger, int changes)
     {
         foreach (var rule in node.Events)
         {
             if (!_events.Equals(rule.Event, trigger)) continue;
-            if (rule.Guard is { } guard && !guard()) continue;
+            if (rule.Guard is { } guard)
+            {
+                bool holds = guard();
+                // A guard that changed the state took the event: what is left belongs to a state the machine left.
+                if (_changes != changes) return true;
+                if (!holds) continue;
+            }
             if (rule.Action is { } action) Run(action);
             if (rule.Target is { } target) ChangeNow(target);
             return true;
@@ -364,12 +425,18 @@ public class StateMachine<TState, TEvent> : IStateMachine
     /// a state's update: <see cref="Current"/> is <paramref name="state"/> on the next line. Called from an exit or an
     /// entry, it waits until the change in progress is complete.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The change leads to more than <see cref="MaxChangesPerCall"/> changes: entries, exits or handlers of <see cref="Changed"/> that keep asking for the next one.</exception>
     public void Go(TState state)
     {
         var target = NodeOf(state);
         if (_changing) { _waiting.Enqueue(new Request(false, default, target)); return; }
-        Start();
-        Change(target);
+        Begin();
+        try
+        {
+            Start();
+            Change(target);
+        }
+        finally { _calls--; }
     }
 
     /// <summary>The current state, its time and its steps, to write into a save.</summary>
@@ -428,6 +495,7 @@ public class StateMachine<TState, TEvent> : IStateMachine
     private void ChangeNow(Node target)
     {
         var from = _current;
+        Count(from, target);
         var border = from == target ? target.Parent : CommonParent(from, target);
         _changing = true;
         _handlers++;
@@ -441,6 +509,25 @@ public class StateMachine<TState, TEvent> : IStateMachine
         }
         finally { _changing = false; _handlers--; }
         Changed?.Invoke(_previous, Current);
+    }
+
+    /// <summary>
+    /// Counts one more change of the call in progress, and refuses it past <see cref="MaxChangesPerCall"/>: entries,
+    /// exits or handlers that keep asking for the next change would otherwise never return.
+    /// </summary>
+    private void Count(Node from, Node target)
+    {
+        const int Named = 8;
+        if (++_chain > MaxChangesPerCall - Named) (_round ??= []).Add(from.Id!);
+        if (_chain <= MaxChangesPerCall) return;
+        // Nothing of the round is left waiting: the machine stays in the state it reached and goes on from there.
+        _waiting.Clear();
+        string round = string.Join(" > ", _round!) + " > " + target.Id;
+        _round!.Clear();
+        _chain = 0;
+        throw new InvalidOperationException(
+            $"More than {MaxChangesPerCall} changes of state in one call: they never settle. The last ones: {round}. " +
+            "An entry, an exit or a handler of Changed asks for a change that leads back to itself.");
     }
 
     /// <summary>Enters the states from just under <paramref name="border"/> down to <paramref name="target"/>, outermost first.</summary>

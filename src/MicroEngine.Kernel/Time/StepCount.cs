@@ -30,6 +30,11 @@ public enum TimeCounting
 /// on a <see cref="Timers"/>, and a time in a state is <c>StateMachine.SummedTime</c>.
 /// </para>
 /// <para>
+/// Every count returns or throws for any pair of numbers: a time or a step that is not one (negative, infinite, not
+/// a number, a step of zero) and a count that an <c>int</c> does not hold or that single precision never reaches
+/// are <see cref="ArgumentOutOfRangeException"/>, so a step read from a corrupt file cannot stall a game here.
+/// </para>
+/// <para>
 /// Which piece counts how: timers and a machine's <c>After</c> follow <see cref="Exact"/>; a tween's length follows
 /// <see cref="SummedTo"/>; <c>Wait.Seconds</c> follows <see cref="CountedDown"/>.
 /// </para>
@@ -55,12 +60,17 @@ public static class StepCount
     {
         Check(seconds, step);
         double meant = StepClock.Meant(seconds), counted = StepClock.Counted(step);
-        long updates = Math.Max(1, (long)Math.Floor(meant / counted) - 2);
+        // A quotient past what an int holds is refused before anything is counted: turned into a whole number it
+        // would stop at the largest one, and a count from there would never get to the time.
+        double quotient = meant / counted;
+        if (!(quotient < int.MaxValue)) throw TooMany(seconds, step);
+        long updates = Math.Max(1, (long)Math.Floor(quotient) - 2);
         var clock = new StepClock();
         clock.Advance(step);
         // The same comparison a timer makes, at the time `updates` updates of this step add up to.
-        while (updates * counted < meant - clock.ReachAt(meant, updates * counted)) updates++;
-        return Fits(updates);
+        while (updates * counted < meant - clock.ReachAt(meant, updates * counted))
+            if (++updates > int.MaxValue) throw TooMany(seconds, step);
+        return (int)updates;
     }
 
     /// <summary>
@@ -133,6 +143,6 @@ public static class StepCount
         return next;
     }
 
-    private static int Fits(long updates) =>
-        updates <= int.MaxValue ? (int)updates : throw new ArgumentOutOfRangeException(nameof(updates), updates, "The count does not fit an int.");
+    private static ArgumentOutOfRangeException TooMany(float seconds, float step) =>
+        new(nameof(seconds), seconds, $"{seconds} s in steps of {step} s is more updates than an int holds.");
 }

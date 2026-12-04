@@ -95,6 +95,22 @@ public StateMachine(TState initial)
 
 `initial` TState
 
+## Fields
+
+### <a id="MicroEngine_StateMachine_2_MaxChangesPerCall"></a> MaxChangesPerCall
+
+The most changes of state one call makes (`Update`, `Go`, `Fire`,
+`Start`), counting those its handlers ask for: entries, exits or handlers of `Changed`
+that keep asking for the next change never settle, and the call that reaches this number throws.
+
+```csharp
+public const int MaxChangesPerCall = 1000
+```
+
+#### Field Value
+
+ [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
 ## Properties
 
 ### <a id="MicroEngine_StateMachine_2_Any"></a> Any
@@ -218,7 +234,8 @@ public float Time { get; }
 
 Fires <code class="paramref">trigger</code>: the first way out that takes it (the current state's, then its parents', then
 `Any`'s) changes the state or runs its action, before the call returns. Fired from an exit or an
-entry, it waits until the change in progress is complete.
+entry, it waits until the change in progress is complete. A guard that changes the state itself takes the
+event: no other way out of the state that was left is looked at.
 
 ```csharp
 public bool Fire(TEvent trigger)
@@ -238,7 +255,7 @@ False when nothing took the event; true when it was taken or is waiting.
 
  [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
 
-Nothing took the event and `ThrowOnUnhandled` is set.
+Nothing took the event and `ThrowOnUnhandled` is set, or the change leads to more than `MaxChangesPerCall` changes.
 
 ### <a id="MicroEngine_StateMachine_2_Go__0_"></a> Go\(TState\)
 
@@ -254,6 +271,12 @@ public void Go(TState state)
 #### Parameters
 
 `state` TState
+
+#### Exceptions
+
+ [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
+
+The change leads to more than `MaxChangesPerCall` changes: entries, exits or handlers of `Changed` that keep asking for the next one.
 
 ### <a id="MicroEngine_StateMachine_2_HashState_MicroEngine_Kernel_StateHasher_"></a> HashState\(StateHasher\)
 
@@ -357,11 +380,19 @@ public MachineSnapshot<TState> Snapshot()
 
 ### <a id="MicroEngine_StateMachine_2_Start"></a> Start\(\)
 
-Enters the initial state now (its parents' entries first). Does nothing once started.
+Enters the initial state now (its parents' entries first) and makes what those entries ask for with
+`Go` or `Fire`: it returns in the state they settled on, which is the one the first
+step updates. Does nothing once started.
 
 ```csharp
 public void Start()
 ```
+
+#### Exceptions
+
+ [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
+
+The entries ask for more than `MaxChangesPerCall` changes.
 
 ### <a id="MicroEngine_StateMachine_2_State__0_"></a> State\(TState\)
 
@@ -446,7 +477,7 @@ way out by time or by steps; a negative, infinite or not-a-number step is taken 
 
  [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
 
-Called from one of the machine's own handlers.
+Called from one of the machine's own handlers, or its handlers ask for more than `MaxChangesPerCall` changes.
 
 ### <a id="MicroEngine_StateMachine_2_Changed"></a> Changed
 

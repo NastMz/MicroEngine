@@ -189,11 +189,16 @@ public sealed class Tween
     /// updates for one added with <see cref="Tweener.AddSteps"/>; 0 while it waits for its delay, its length once it
     /// reached its end. In seconds it is the steps added one at a time in single precision, the number a loop
     /// <c>for (t = 0; t &lt; seconds; t += step)</c> holds on the same update: what a drawing that works from seconds
-    /// (a bob, a blink, a sine) reads instead of keeping such a loop.
+    /// (a bob, a blink, a sine) reads instead of keeping such a loop. Of this and <see cref="Remaining"/> it is the
+    /// exact one: bit for bit that loop's number.
     /// </summary>
     public float Elapsed => Time;
 
-    /// <summary>What is left of the tween's length, in the same unit as <see cref="Elapsed"/>; its whole length while it waits for its delay, 0 once it reached its end.</summary>
+    /// <summary>
+    /// What is left of the tween's length, in the same unit as <see cref="Elapsed"/>; its whole length while it waits
+    /// for its delay, 0 once it reached its end. It is the length minus <see cref="Elapsed"/>, rounded to single
+    /// precision: in seconds the two may add up to the length's last digit more or less.
+    /// </summary>
     public float Remaining => Duration - Time;
 
     /// <summary>

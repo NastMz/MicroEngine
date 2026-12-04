@@ -58,7 +58,7 @@ public sealed class PhasesExampleTests
         }
         Assert.IsTrue(atOneHeart > 0 && healed > 0);
         Assert.AreEqual(atOneHeart + 1, beats[0], "at once: on the first update at one heart");
-        Assert.AreEqual(atOneHeart + 30, beats[1], "then every half second of that time");
+        Assert.AreEqual(atOneHeart + 31, beats[1], "then half a second of that time after every beat");
         // Healed with ten updates counted after the second beat, the timer keeps those ten; back at one heart it needs twenty more.
         Assert.IsTrue(beats.Count >= 3, "the hero is hit again");
         int back = 0;
