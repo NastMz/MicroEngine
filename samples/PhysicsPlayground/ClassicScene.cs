@@ -95,6 +95,7 @@ public sealed class ClassicScene : Scene
     public override void Update(float dt)
     {
         if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
+        if (Input.Pressed("up")) { Game.Scenes.Push(new RoomScene()); return; }   // the room of doors and pots
 
         #region step
         Hero.Step(dt, new CharacterInput(Input.Axis("left", "right"), Input.Pressed("confirm"), Input.Down("confirm"),
@@ -144,7 +145,7 @@ public sealed class ClassicScene : Scene
         foreach (var (at, left) in _dust) r.FillCircle(at, 1 + left * 10, Color.Hex("f4f4f4"));
         var hero = Hero.Position;
         r.FillRect(new RectF(hero.X - Size.X / 2, hero.Y - Size.Y, Size.X, Size.Y), Hero.IsSkidding ? Color.Hex("ef7d57") : Color.Hex("41a6f6"));
-        Font.Draw(r, "MOVE: LEFT/RIGHT   JUMP: Z   RUN: X   DROP: DOWN+Z", new Vector2(14, 12), Color.White);
+        Font.Draw(r, "MOVE: LEFT/RIGHT   JUMP: Z   RUN: X   DROP: DOWN+Z   MORE: UP", new Vector2(14, 12), Color.White);
         Font.Draw(r, Revealed ? "YOU FOUND THE BLOCK" : "SOMETHING IS HIDDEN OVER THE GAP", new Vector2(14, 22), Color.Hex("94b0c2"));
     }
 }

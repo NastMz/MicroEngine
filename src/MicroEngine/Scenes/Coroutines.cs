@@ -165,6 +165,8 @@ public sealed class Tween
     internal Action? Done;
     internal float Time;
     internal float Delay;
+    internal int DelaySteps;  // updates of delay left, for a tween in seconds
+    internal bool Held;
     internal bool InSteps;
     internal bool Scaled;
     internal bool Started;
@@ -181,6 +183,36 @@ public sealed class Tween
 
     /// <summary>How far along the tween is, from 0 to 1, before easing; 0 while it waits for its delay.</summary>
     public float Progress => Duration > 0 ? Time / Duration : Reached ? 1 : 0;
+
+    /// <summary>
+    /// What the tween has played, in the unit of its length: seconds for one added with <see cref="Tweener.Add"/>,
+    /// updates for one added with <see cref="Tweener.AddSteps"/>; 0 while it waits for its delay, its length once it
+    /// reached its end. In seconds it is the steps added one at a time in single precision, the number a loop
+    /// <c>for (t = 0; t &lt; seconds; t += step)</c> holds on the same update: what a drawing that works from seconds
+    /// (a bob, a blink, a sine) reads instead of keeping such a loop. Of this and <see cref="Remaining"/> it is the
+    /// exact one: bit for bit that loop's number.
+    /// </summary>
+    public float Elapsed => Time;
+
+    /// <summary>
+    /// What is left of the tween's length, in the same unit as <see cref="Elapsed"/>; its whole length while it waits
+    /// for its delay, 0 once it reached its end. It is the length minus <see cref="Elapsed"/>, rounded to single
+    /// precision: in seconds the two may add up to the length's last digit more or less.
+    /// </summary>
+    public float Remaining => Duration - Time;
+
+    /// <summary>
+    /// Holds the tween: while it is paused it applies no value, counts neither its delay nor its length and does not
+    /// end, and it goes on from where it was. For a tween that runs only while a condition holds, set it every update
+    /// (<c>tag.Paused = bannerShowing</c>). A coroutine that waits for the tween goes on waiting;
+    /// <see cref="Complete"/> and <see cref="Cancel"/> end a paused tween as any other. A tween that ended is not
+    /// paused.
+    /// </summary>
+    public bool Paused
+    {
+        get => Held && !Ended;
+        set => Held = value;
+    }
 
     /// <summary>Stops the tween where it is: no further value is applied and <c>done</c> is not called. Safe to call more than once.</summary>
     public void Cancel() => Ended = true;
@@ -228,6 +260,11 @@ public sealed class Tween
 /// calls <c>done</c>. A tween of zero seconds or zero updates applies its final value on the next update.
 /// </para>
 /// <para>
+/// A tween tells what it has played and has left (<see cref="Tween.Elapsed"/>, <see cref="Tween.Remaining"/>) and can
+/// be held (<see cref="Tween.Paused"/>). A whole set that runs only at times is a <see cref="Tweener"/> of its own,
+/// stepped only then.
+/// </para>
+/// <para>
 /// An update whose step is zero, negative, infinite or not a number advances nothing: no value is applied and no tween
 /// ends. A callback (<c>apply</c> or <c>done</c>) may add tweens, cancel or complete any tween, its own included, and
 /// clear them all.
@@ -270,14 +307,20 @@ public sealed class Tweener : IStateHashed
     /// clock, so the tween slows down and freezes with the world (an object's squash during a hitstop). False (the
     /// default) keeps the engine's time, which interface and cutscene tweens want.
     /// </param>
-    /// <returns>The tween: yield it from a coroutine to wait for it, or keep it to cancel or complete it.</returns>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> or <paramref name="delay"/> is negative, infinite or not a number.</exception>
-    public Tween Add(float duration, Action<float> apply, Func<float, float>? ease = null, Action? done = null, float delay = 0, bool scaled = false)
+    /// <param name="delaySteps">
+    /// Updates before the tween starts: the starting value is applied on that update and the tween advances from the
+    /// one after. 1 gives a tween added in a scene's <c>Enter</c> the updates of one added by the first line of a
+    /// coroutine started there. Given with <paramref name="delay"/>, the tween starts when both have passed.
+    /// </param>
+    /// <returns>The tween: yield it from a coroutine to wait for it, or keep it to cancel, complete or pause it.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="duration"/> or <paramref name="delay"/> is negative, infinite or not a number, or <paramref name="delaySteps"/> is negative.</exception>
+    public Tween Add(float duration, Action<float> apply, Func<float, float>? ease = null, Action? done = null, float delay = 0, bool scaled = false, int delaySteps = 0)
     {
         ArgumentNullException.ThrowIfNull(apply);
         if (!(duration >= 0) || float.IsInfinity(duration)) throw new ArgumentOutOfRangeException(nameof(duration), duration, "A length is zero or more seconds.");
         if (!(delay >= 0) || float.IsInfinity(delay)) throw new ArgumentOutOfRangeException(nameof(delay), delay, "A delay is zero or more seconds.");
-        return Start(new Tween { Duration = duration, Ease = ease ?? MicroEngine.Ease.OutQuad, Apply = apply, Done = done, Delay = delay, Scaled = scaled });
+        ArgumentOutOfRangeException.ThrowIfNegative(delaySteps);
+        return Start(new Tween { Duration = duration, Ease = ease ?? MicroEngine.Ease.OutQuad, Apply = apply, Done = done, Delay = delay, DelaySteps = delaySteps, Scaled = scaled });
     }
 
     /// <summary>
@@ -303,7 +346,7 @@ public sealed class Tweener : IStateHashed
     private Tween Start(Tween tween)
     {
         _tweens.Add(tween);
-        if (!(tween.Delay > 0))
+        if (!(tween.Delay > 0) && tween.DelaySteps == 0)
         {
             tween.Started = true;
             tween.Apply(tween.Ease(0f));
@@ -335,11 +378,13 @@ public sealed class Tweener : IStateHashed
                 var t = _tweens[i];
                 if (t.Ended || !(t.Scaled ? scaledMoved : moved)) continue;
                 if (t.LostEntity()) { t.Ended = true; continue; }
+                if (t.Held) continue;
                 float step = t.InSteps ? 1 : t.Scaled ? scaledDt : dt;
                 if (!t.Started)
                 {
-                    t.Delay -= step;
-                    if (t.Delay > 0) continue;
+                    if (t.Delay > 0) t.Delay -= step;
+                    if (t.DelaySteps > 0) t.DelaySteps--;
+                    if (t.Delay > 0 || t.DelaySteps > 0) continue;
                     t.Started = true;
                     t.Apply(t.Ease(0f));
                     continue;
@@ -369,7 +414,7 @@ public sealed class Tweener : IStateHashed
         if (!_updating) _tweens.Clear();
     }
 
-    /// <summary>Adds the tweens' state to the per-step state hash: for each tween, its length, time played, delay left, and how it counts.</summary>
+    /// <summary>Adds the tweens' state to the per-step state hash: for each tween, its length, time played, delay left, whether it is paused, and how it counts.</summary>
     public void HashState(StateHasher hash)
     {
         hash.Add(Count);
@@ -379,6 +424,8 @@ public sealed class Tweener : IStateHashed
             hash.Add(t.Duration);
             hash.Add(t.Time);
             hash.Add(t.Delay);
+            hash.Add(t.DelaySteps);
+            hash.Add(t.Held);
             hash.Add(t.Started);
             hash.Add(t.InSteps);
             hash.Add(t.Scaled);

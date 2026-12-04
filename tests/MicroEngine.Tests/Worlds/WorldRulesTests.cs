@@ -553,11 +553,94 @@ public sealed class WorldRulesTests
             foreach (var _ in world.Children<Tag>(room)) count++;
         }, calls: 20, because: "walking the children that have an attachment");
 
-        var stale = world.Create();
-        world.Destroy(stale);
+    }
+
+    [TestMethod]
+    public void A_parent_that_does_not_exist_has_no_children()
+    {
+        // Courtyard Key walks "the actors of the room that is leaving", and most of the time no room is: its own
+        // enumerator gave an empty walk for no room, and for a room destroyed since.
+        var world = new SceneWorld();
+        var room = world.Create();
+        world.Attach(world.Create(room), new Tag("actor"));
+        var gone = world.Create();
+        world.Attach(world.Create(gone), new Tag("left behind"));
+        world.Destroy(gone);
+        Assert.AreEqual(0, world.Children<Tag>(gone).Count(), "destroyed this step: its children went with it");
         world.BeginStep(1, Dt);
         world.EndStep();
-        Assert.ThrowsExactly<InvalidOperationException>(() => world.Children<Tag>(stale));
+
+        foreach (var parent in new[] { EntityId.None, gone })
+        {
+            int walked = 0;
+            foreach (var _ in world.Children<Tag>(parent)) walked++;
+            foreach (var _ in world.Children(parent)) walked++;
+            Assert.AreEqual(0, walked, $"{parent}");
+            Assert.AreEqual(0, world.Children<Tag>(parent).Count());
+            Assert.AreEqual(0, world.Children(parent).Count());
+            Assert.IsFalse(world.Children<Tag>(parent).Any());
+            Assert.IsFalse(world.Children(parent).Any());
+            Assert.IsNull(world.Children<Tag>(parent).FirstOrDefault());
+            Assert.AreEqual(EntityId.None, world.Children(parent).FirstOrDefault());
+            Assert.IsFalse(world.Children<Tag>(parent).TryFirst(out var none));
+            Assert.IsNull(none);
+        }
+
+        // A slot used again is another entity: the old id still names nothing.
+        var reused = world.Create();
+        for (int i = 0; i < 100 && reused.Index != gone.Index; i++) reused = world.Create();
+        world.Attach(world.Create(reused), new Tag("new"));
+        Assert.AreEqual(gone.Index, reused.Index, "the test needs the slot to be reused");
+        Assert.AreEqual(0, world.Children<Tag>(gone).Count());
+        Assert.AreEqual(1, world.Children<Tag>(reused).Count());
+
+        // An id from nowhere is a mistake, not an empty group.
+        var other = new SceneWorld();
+        EntityId foreign = default;
+        for (int i = 0; i < 40; i++) foreign = other.Create();
+        Assert.ThrowsExactly<InvalidOperationException>(() => world.Children<Tag>(foreign));
+        Assert.ThrowsExactly<InvalidOperationException>(() => world.Children(foreign));
+    }
+
+    [TestMethod]
+    public void The_children_of_a_type_are_counted_and_the_first_is_found_without_allocating()
+    {
+        var world = new SceneWorld();
+        var room = world.Create();
+        var plain = world.Create(room);
+        var first = world.Create(room);
+        world.Attach(first, new Tag("first"));
+        for (int i = 0; i < 6; i++) world.Attach(world.Create(room), new Tag($"t{i}"));
+        var empty = world.Create();
+
+        Assert.AreEqual(7, world.Children<Tag>(room).Count());
+        Assert.AreEqual(8, world.Children(room).Count());
+        Assert.IsTrue(world.Children<Tag>(room).Any());
+        Assert.AreEqual("first", world.Children<Tag>(room).FirstOrDefault()!.Name);
+        Assert.IsTrue(world.Children<Tag>(room).TryFirst(out var found));
+        Assert.AreEqual("first", found.Name);
+        Assert.AreEqual(plain, world.Children(room).FirstOrDefault());
+        Assert.IsTrue(world.Children(room).TryFirst(out var child));
+        Assert.AreEqual(plain, child);
+        Assert.AreEqual(0, world.Children<Tag>(empty).Count());
+        Assert.IsFalse(world.Children(empty).Any());
+        Assert.IsFalse(world.Children(empty).TryFirst(out var noChild));
+        Assert.AreEqual(EntityId.None, noChild);
+
+        world.Destroy(first);
+        Assert.AreEqual("t0", world.Children<Tag>(room).FirstOrDefault()!.Name, "a destroyed child is skipped at once");
+        Assert.AreEqual(6, world.Children<Tag>(room).Count());
+
+        int total = 0;
+        AllocationAssert.None(() =>
+        {
+            total += world.Children<Tag>(room).Count() + world.Children(room).Count();
+            if (world.Children<Tag>(room).Any() && world.Children(room).Any()) total++;
+            if (world.Children<Tag>(room).FirstOrDefault() is not null) total++;
+            if (world.Children<Tag>(room).TryFirst(out _) && world.Children(room).TryFirst(out _)) total++;
+            if (world.Children<Tag>(EntityId.None).Count() == 0) total++;
+        }, calls: 20, because: "counting the children of a group and finding the first");
+        Assert.IsTrue(total > 0);
     }
 
     [TestMethod]

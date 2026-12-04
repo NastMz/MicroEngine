@@ -1137,6 +1137,108 @@ public ChildAttachments<Dancer> Dancers => Objects.Children<Dancer>(_troupe);
 Manual: [Tweens](../manual/scenes.md#tweens), [Timers](../manual/scenes.md#timers),
 [The scene world](../manual/scenes.md#the-scene-world). Guide: [State machines](../guide/state-machines.md).
 
+## A duel
+
+A warden walks up to the hero, charges and rests; step out of its reach with the arrows, and ACTION heals. The rules
+are a plain class a test steps with no scene. Source:
+[`PhasesExample.cs`](../../samples/Examples/Examples/PhasesExample.cs).
+
+The aiming phase ends in the middle of its own update: `Go` changes the state before it returns, so the lines after
+the call read the phase back and leave what is no longer theirs.
+
+<!-- code: samples/Examples/Examples/PhasesExample.cs#phases -->
+```csharp
+_phase.State(Phase.Aim).OnUpdate(dt =>
+{
+    WardenX += MathF.Sign(HeroX - WardenX) * MathF.Min(50 * dt, MathF.Abs(HeroX - WardenX));
+    if (MathF.Abs(HeroX - WardenX) < 60) Strike();      // may end the phase
+    if (_phase.Current != Phase.Aim) return;            // it did: the rest of this update is not for it
+    Aimed += dt;
+});
+```
+
+<!-- code: samples/Examples/Examples/PhasesExample.cs#go -->
+```csharp
+private void Strike()
+{
+    Strikes++;
+    _phase.Go(Phase.Charge);                                // entered when this line returns
+}
+```
+
+The charge keeps the length it had as a timer kept by hand, and the rest follows the exact rule:
+
+<!-- code: samples/Examples/Examples/PhasesExample.cs#kept -->
+```csharp
+// The charge was a timer kept by hand (t += dt; if (t > 0.9f)): SummedTime is that float, so the charge ends
+// on the update it always did (55 at 60 updates a second) and moves by the same values.
+_phase.State(Phase.Charge)
+    .OnUpdate(_ => Lunge = _phase.SummedTime / ChargeTime)
+    .When(() => _phase.SummedTime > ChargeTime, Phase.Rest);
+
+_phase.State(Phase.Rest)
+    .OnEnter(Land)
+    .After(RestTime, Phase.Aim);                        // the exact rule: 60 updates at 60 a second
+```
+
+The heartbeat is a repeating timer that starts at once and counts only while the hero is at one heart:
+
+<!-- code: samples/Examples/Examples/PhasesExample.cs#beat -->
+```csharp
+// At once, then every half second of the time the hero spends at one heart.
+_beat = _timers.Every(BeatTime, () => Beats++, first: 0);
+_timers.SetPaused(_beat, true);
+```
+
+<!-- code: samples/Examples/Examples/PhasesExample.cs#step -->
+```csharp
+public void Update(float dt)
+{
+    _timers.SetPaused(_beat, Health != 1);                  // the beat keeps what it counted while it is held
+    _timers.Update(dt);
+    _phase.Update(dt);
+}
+
+public void HashState(StateHasher hash)
+{
+    hash.Add(_phase);
+    hash.Add(_timers);
+    hash.Add(WardenX);
+    hash.Add(HeroX);
+    hash.Add(Health);
+    hash.Add(Aimed);
+    hash.Add(Beats);
+}
+```
+
+The scene fades in with a tween added in `Enter`, and its banner is a tween that applies nothing: the drawing reads
+the seconds it has been up (`Elapsed`), and its time stops while the warden charges (`Paused`).
+
+<!-- code: samples/Examples/Examples/PhasesExample.cs#scene -->
+```csharp
+public override void Enter()
+{
+    // A tween added in Enter holds its starting value now and advances on the scene's first update.
+    Tweens.Add(0.5f, t => Fade = 1 - t, Ease.Linear);
+    // Nothing to apply: the drawing reads the seconds the banner has been up.
+    _round = Tweens.Add(2f, _ => { }, delaySteps: 30);
+}
+
+public override void Update(float dt)
+{
+    if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
+    _duel.HeroX = Math.Clamp(_duel.HeroX + Input.Axis("left", "right") * 110 * dt, 20, 300);
+    if (Input.Pressed("action")) _duel.Heal();
+    _round!.Paused = _duel.Current == Duel.Phase.Charge;    // the banner's time stops during a charge
+    _duel.Update(dt);
+    for (; _beatsHeard < _duel.Beats; _beatsHeard++) Audio.TryPlay("select", 0.3f);
+}
+```
+
+Manual: [Changing the state from the rules](../guide/state-machines.md#changing-the-state-from-the-rules),
+[A timer that counts only at times](../manual/scenes.md#a-timer-that-counts-only-at-times),
+[How seconds are counted](../manual/scenes.md#how-seconds-are-counted).
+
 ## A state machine
 
 A guard that patrols, chases what comes near, winds up, strikes, and is stunned by a stomp whatever it was doing.

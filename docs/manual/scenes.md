@@ -185,8 +185,8 @@ Source: [`games/CourtyardKey/Scenes/PlayScene.Events.cs`](../../games/CourtyardK
 
 ## Tweens
 
-`Tweens.Add(duration, apply, ease?, done?, delay?)` calls `apply` with eased progress 0..1 every update for
-`duration` seconds, then calls `done`, and returns the `Tween`. The default easing is `Ease.OutQuad`; other curves
+`Tweens.Add(duration, apply, ease?, done?, delay?, scaled?, delaySteps?)` calls `apply` with eased progress 0..1 every
+update for `duration` seconds, then calls `done`, and returns the `Tween`. The default easing is `Ease.OutQuad`; other curves
 live in the `Ease` class ([`src/MicroEngine.Kernel/Math/MathX.cs`](../../src/MicroEngine.Kernel/Math/MathX.cs)).
 
 ```csharp
@@ -228,6 +228,42 @@ for a tween goes on when the tween is cancelled or completed too. `Tweens.Clear(
 the scene does as well. A tween's `apply` or `done` may add tweens, cancel or complete any tween (its own included)
 and clear them all; a tween added there advances from the next update.
 
+### The time a tween has played
+
+`Elapsed` and `Remaining` give what a tween has played and has left, in seconds (in updates for one added with
+`AddSteps`). `Elapsed` is the exact one; `Remaining` is the length minus `Elapsed` rounded to single precision, so in
+seconds the two may add up to the length's last digit more or less. `Elapsed` is the steps added one at a time in single precision, the number the loop
+`for (t = 0; t < seconds; t += EngineStep)` holds on the same update, so a drawing that works from seconds (a bob, a
+blink, a glow fed to a sine) reads the tween instead of keeping such a loop:
+
+```csharp
+private Tween? _bubble;
+
+private IEnumerator ShowBubble(Actor actor)
+{
+    _bubbleOn = actor;
+    yield return _bubble = Tweens.Add(0.7f, _ => { });      // nothing to apply: the drawing reads the time
+    _bubbleOn = null;
+}
+
+// in Draw:   float t = _bubble?.Elapsed ?? 0;     the seconds the bubble has been up
+```
+
+### Holding a tween
+
+`tween.Paused = true` holds a tween where it is: it applies no value, counts neither its delay nor its length, and a
+coroutine that waits for it goes on waiting. Set it every update for a tween that runs only while a condition holds:
+
+```csharp
+_tag = Tweens.Add(2.2f, t => _tagShown = t, Ease.Linear);   // the room's name, in and out
+// in Update:
+_tag.Paused = _banner.Showing;                              // its time stops while a banner covers it
+```
+
+A paused tween is still completed or cancelled as any other, and whether it is paused is in the state hash. Tweens
+that stop together are a `Tweener` of their own, which advances only when its `Update` is called
+([Timers outside a scene](#timers-outside-a-scene)).
+
 ### When a tween applies its values
 
 - **At once.** `Tweens.Add` applies the starting value (`ease(0)`) before it returns, so what the tween moves is in
@@ -251,7 +287,29 @@ and clear them all; a tween added there advances from the next update.
   second 0.5 s is 30 updates; 0.9 s is 55, the value on the 54th being a hair under 1).
 - **In updates, when it must be exact.** `Tweens.AddSteps(steps, apply, ease?, done?, delaySteps?)` lasts exactly
   `steps` updates and applies `ease(1 / steps)`, `ease(2 / steps)`... It counts updates, not time: its length in
-  seconds changes with the update rate.
+  seconds changes with the update rate. A tween in seconds takes a delay in updates too
+  (`Tweens.Add(0.5f, apply, delaySteps: 2)`): the starting value is applied on that update.
+
+### A tween and a coroutine started in `Enter`
+
+Each follows its own rule from the moment it is created, and the two rules differ by one update:
+
+- A **tween** holds its starting value when `Add` returns and advances on every update after it. Added in `Enter`,
+  it advances on the scene's first update.
+- A **coroutine** runs nothing when `Start` returns; its first line runs on the next update, wherever it was started
+  (its body is the game's rules, and they run in the scene's update, never in the middle of whoever called `Start`).
+  Started in `Enter`, its first line runs on the scene's first update, after the tweens advanced.
+
+So a tween that the first line of a coroutine adds holds its starting value on the scene's first update and advances
+on the second: one update behind the same tween added in `Enter`. Both are right; they are different moments. A fade
+that opens a scene is one line in `Enter`:
+
+```csharp
+public override void Enter() => Tweens.Add(0.5f, t => _fade = 1 - t, Ease.Linear);
+```
+
+and a scene that used to start that fade from a coroutine, and keeps recorded runs of it, gives the tween the
+coroutine's update with `delaySteps: 1`: the same value on every update.
 
 ### Which clock
 
@@ -310,9 +368,41 @@ seconds changes with the update rate, and an update of zero seconds (the world f
 `Timers.Remaining(handle)` gives what is left of a timer, in the unit it was added with. A handle belongs to the
 `Timers` that gave it: on another one it cancels nothing and names no timer.
 
+Timers that are due on the same update are called in the order they were added, whatever their delays and whether
+they count seconds or updates. Two calls that must happen in a given order on one update are added in that order.
+
 A repeating timer whose interval is shorter than the step is called once for every interval that passed, up to
 `Timers.MaxCallsPerUpdate` (1000) calls in one update; what was due beyond that is dropped, and its next call is one
 interval later.
+
+`Every` and `EverySteps` take the time of the first call when it is not one interval. `first: 0` is a beat that
+starts at once: it is called on the next update and then one interval after every call, so at 60 updates a second
+`Every(0.5f, Beat, first: 0)` beats on updates 1, 31 and 61 (in updates, `first: 0` and `first: 1` are the same wait).
+A time above zero is what was left of a repeating timer that a save puts back: the calls after it are whole intervals
+after that time, counted from when the timer was added, which keeps it on the updates the saved timer would have had.
+
+### A timer that counts only at times
+
+`Timers.SetPaused(handle, paused)` holds one timer: it counts nothing and is not called, `Remaining` stands still, and
+it goes on from where it was. The count kept is exact for a timer in updates and for one in seconds by the exact rule.
+On a set created with `TimeCounting.Summed` a timer in seconds is a time on a single-precision clock that went on
+while it was held, so after a pause its `Remaining` may differ in the last digit and its call may come one update
+earlier or later; a timer of such a set that must keep its update through pauses counts in updates (`EverySteps`). A call that counts only while a condition holds sets it every update:
+
+```csharp
+// A heartbeat while the hero is nearly out of health: at once, then 0.9 s of that time after every beat.
+_beat = Timers.Every(0.9f, () => Audio.Play("heartbeat"), first: 0);
+
+public override void Update(float dt)
+{
+    Timers.SetPaused(_beat, Hero.Health > 1 || Mode != PlayMode.Play);   // takes effect from the next update
+    // ...
+}
+```
+
+`Timers.IsPaused(handle)` reads it back, a timer may pause itself from its action, and whether a timer is paused is in
+the state hash. Several timers that stop together (everything that belongs to the play field while a dialogue is
+open) are a `Timers` of their own, stepped only then: see [Timers outside a scene](#timers-outside-a-scene).
 
 ### Zero, and steps that are no time
 
@@ -358,7 +448,81 @@ public sealed class Stage
 `Update(dt, unscaledDt)` steps two clocks, the second for timers added with `unscaled: true`. A
 [state machine](../guide/state-machines.md) needs no scene either: its owner calls `Update`. A save cannot hold a
 timer's action; an object that is saved with timers waiting writes `Remaining` for each and adds them again when it is
-loaded.
+loaded (`After(remaining, ...)`, or `Every(seconds, ..., first: remaining)`).
+
+A `Timers` counts only when it is stepped, so a set of its own is also a clock the game can stop: the timers of the
+play field in a `Timers` that `Update` steps only while no dialogue is open all hold together and go on together,
+with no call per timer. The same holds for tweens: a `Tweener` you create advances when you call its `Update`.
+
+```csharp
+private readonly Timers _field = new();      // ambience, spawns, the room's own clocks
+
+public override void Update(float dt)
+{
+    if (Mode == PlayMode.Play) _field.Update(dt);
+    // ...
+}
+
+public override void HashState(StateHasher hash) => hash.Add(_field);
+```
+
+## How seconds are counted
+
+Every piece that takes a time in seconds counts it one of two ways, and every one of them also takes a time in
+updates:
+
+| Piece | Counts seconds | At 60 updates a second, 0.9 s and 1 s last | In updates |
+| --- | --- | --- | --- |
+| `Timers.After`, `Timers.Every` | the exact rule: `seconds x R` updates | 54 and 60 | `AfterSteps`, `EverySteps` |
+| A state machine's `After` | the exact rule | 54 and 60 | `AfterSteps` |
+| A tween's length (`Tweens.Add`) | a single-precision sum that reaches the length: `t += step` until `t >= seconds` | 55 and 61 | `AddSteps` |
+| `Wait.Seconds` | a single-precision countdown: `t -= step` until `t <= 0` | 55 and 61 | `Wait.Steps` |
+
+The exact rule is the one to write new rules on: its updates can be worked out before running anything
+([When a timer is called](#when-a-timer-is-called)). Tweens and waits keep the arithmetic of the loops they replace
+in a cutscene, so a sequence written as loops moves onto them without moving a frame; they can last one update more
+than the rule when the steps add up to a hair under the time.
+
+`StepCount` turns seconds into updates by each of those ways, at a step that stays the same, so any piece can be
+given the count of any other and a length stays written in seconds:
+
+| `StepCount` | The loop it counts | Who counts that way |
+| --- | --- | --- |
+| `Exact(seconds, step)` | none: `seconds / step`, rounded up | timers, a machine's `After` |
+| `SummedTo(seconds, step)` | `t += step; if (t >= seconds)` from 0 | a tween's length |
+| `SummedPast(seconds, step)` | `t += step; if (t > seconds)` from 0 | a timer kept by hand with `>` |
+| `CountedDown(seconds, step)` | `t -= step; if (t <= 0)` from `seconds` | `Wait.Seconds`, a countdown kept by hand |
+
+```csharp
+yield return Wait.Steps(StepCount.Exact(1f, EngineStep));                     // 60 updates at 60 a second, not 61
+Tweens.AddSteps(StepCount.Exact(0.9f, EngineStep), t => _fade = t);           // 54, where Tweens.Add(0.9f, ...) is 55
+Timers.EverySteps(StepCount.CountedDown(0.9f, EngineStep), Beat);             // 55: the countdown this timer replaces
+```
+
+A count made this way is a number of updates at one rate: it does not follow slow motion, and it is worked out again
+when the rate changes.
+
+### A game that already has its timers
+
+A game with recorded runs, or a feel tuned on timers kept by hand, moves them onto the engine without changing the
+update anything happens on:
+
+- **A timer that starts from zero** (`t = 0` when a phase begins, `t += dt`, `if (t > seconds)`) is a state of a
+  machine with a condition on its `SummedTime`, which is that `float` bit for bit at any rate and through slow
+  motion ([A timer that was kept by hand](../guide/state-machines.md#a-timer-that-was-kept-by-hand)); or, at one
+  rate, `AfterSteps(StepCount.SummedPast(seconds, step), ...)`.
+- **A countdown** (`t = seconds`, `t -= dt`, `if (t <= 0)`) is `AfterSteps` or `EverySteps` with
+  `StepCount.CountedDown(seconds, step)`.
+- **A scheduler on a clock that keeps running** (`time += dt`, a list of `time + delay`, called when
+  `time >= at`) is `new Timers(TimeCounting.Summed)`. On such a clock a delay takes N or N + 1 updates depending on
+  where the clock stands when it is asked for (0.9 s at 60 updates a second: 54 or 55), so no table gives its
+  count; the summed `Timers` keeps the same single-precision clock (`Time`) and works out each call as the game did.
+  `After`, `Every`, pausing, `Remaining` and the state hash work as on any `Timers`; timers in updates count the
+  same either way. A scheduler that called the last added of two actions due on one update first adds those two in
+  the other order.
+
+`TimeCounting.Summed` and `SummedTime` drift as any single-precision sum does (a tenth of a second after ten minutes
+at 60 updates a second), which is why they are not the default.
 
 ## Scene systems
 
@@ -449,7 +613,10 @@ programs against `IWorld`. The rules a game can rely on:
   `Children<T>(group)` walks the attachments of type `T` of its direct live children and skips the children that have
   none; its enumerator also gives the child's id (`Entity`). Destroying the group destroys what is in it. Attachments
   are found by the type they were attached under: actors attached as `Actor` are walked with `Children<Actor>(room)`,
-  and a kind among them is picked with `is`.
+  and a kind among them is picked with `is`. `Count()`, `Any()`, `FirstOrDefault()` and `TryFirst(out first)` on either
+  walk answer without allocating (`Count()` walks the children). A group that does not exist has no members: the walk
+  of `EntityId.None` or of an entity that was destroyed is empty, so "the actors of the room that is leaving" needs no
+  check for whether a room is leaving. An id that another world issued is still refused.
 - **Drawing between steps**: `DrawPosition2D(id)` and `WorldMatrix(id)` blend each entity from where it was at the
   start of the step to where it is now, by the world's `Blend`; at blend 1, or for an entity that did not move, they
   return exactly the simulated transform. A new, `Teleport`ed or re-parented entity is drawn where it is until the

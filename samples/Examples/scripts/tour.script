@@ -271,6 +271,11 @@
 5540 press confirm
 5554 capture 45-effects.png
 5560 press pause
-5574 quit
+5574 press down
+5584 press confirm
+5700 capture 46-duel.png
+5960 capture 46-duel-rest.png
+5966 press pause
+5980 quit
 
 

@@ -9,9 +9,9 @@ namespace MeadowRun.Tests;
 /// <summary>
 /// Proves that the engine's character controller moves Pip as his own mover does: both are driven with the same input
 /// over the game's levels and over one small stage per movement rule, and every step is compared exactly (position,
-/// velocity, ground, the jump, the timers, the events and the block bumped). On the autopilot's runs, the game's scripts
-/// and the rules the controller is identical; under random input it is not (see the test). Set MEADOW_DIFFERENTIAL_REPORT to a file path to
-/// get the full report.
+/// velocity, ground, the jump, the timers, the events and the block bumped). On the autopilot's runs, the game's scripts,
+/// the rules and seeded random input the controller is identical. Set MEADOW_DIFFERENTIAL_REPORT to a file path to get
+/// the full report, and MEADOW_DIFFERENTIAL_SEEDS to run more seeds of random input than the default 6.
 /// </summary>
 [TestClass]
 public sealed class ControllerDifferentialTests
@@ -191,10 +191,9 @@ public sealed class ControllerDifferentialTests
         foreach (string kind in new[] { "landing on a platform", "riding a platform", "jump off a platform", "head bump", "skid", "rising after a launch", "jump cut", "boss fight", "wall stop" })
             Assert.IsTrue(sum.Kind(kind) > 0, $"no step of the kind \"{kind}\" was compared:{Environment.NewLine}{sum.Text()}");
         Assert.IsTrue(sum.Launches > 20, $"the stage threw Pip only {sum.Launches} times");
-        // Not identical: the tile physics world counts a surface within 0.01 px as touched and lets a box 0.001 px
-        // into one, where TileMotion stops a box exactly at a surface it would cross and nowhere else. The record
-        // (odd/tasks/demo-modern-1/meadow-run.md, "Second pass") has the numbers; Pip keeps his mover for that.
-        Assert.IsTrue(sum.Diverged * 10000L <= sum.Steps, $"more than one step in 10,000 diverged:{Environment.NewLine}{sum.Text()}");
+        // Identical: the tile world stops a box at a surface it would cross and reports as touched only what the box
+        // is flush with, as TileMotion does, and the controller acts on what stopped it.
+        sum.AssertFollowed();
     }
 
     /// <summary>

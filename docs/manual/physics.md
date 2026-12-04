@@ -78,6 +78,7 @@ it; nothing is approximated silently.
 | `ContactDetail` | `ContactImpacts` (speed and impulse of each hit), `ContactsOf` (the points a body touches at) | no | yes |
 | `FilterPredicates` | `QueryFilter.Where`: a predicate that leaves single shapes out of a move or a query | yes | yes |
 | `TileSlopes` | slope tiles in tile geometry: `TileFlags.SlopeRight`, `TileFlags.SlopeLeft` | no | yes |
+| `MoveSolids` | `QueryFilter.Solids`: rectangles that block one move and are no shape of the world | yes | no |
 
 ## The common core
 
@@ -201,6 +202,15 @@ if (move.StoppedGoing(facing)) Push(facing);   // a wall or a crate stopped this
 
 `MoveResult.Contacts` lists every surface the box touches where it ends; a contact whose `Stopped` is true is one
 that stopped the move in this step, which is what a push rule asks. `StoppedGoing(direction)` is the short form.
+
+A character acts on what stopped it. A wall takes its sideways speed, and a ceiling ends its rise (`HitCeiling`, the
+rebound), in the step whose move that surface cut; a wall or a ceiling that is near and was not reached takes
+nothing, so a character that stops a hair short of a ledge's side still has its speed in the next step. `IsOnWall`
+and `IsGrounded` are about what it touches: on the tile backend a surface is touched by a box that is flush with it
+or as far inside it as a move may end (a thousandth of a unit), and on Box2D by one within the skin. A character is
+on the ground when `IsGrounded` says so; `Ground` names a shape only when a shape is the ground, and is
+`ShapeId.None` on ground that is no shape (a solid of its moves, below), where the move's contacts say which
+(`MoveContact.Solid`).
 
 Both controllers are deterministic; `Physics.Track(controller)` adds one to the scene's state hash. The hash holds
 the character's state (velocity, ground, timers, events), not its `Motion`: a game that replaces the motion while it
@@ -333,6 +343,13 @@ Hero.Solid = (hero, shape) =>
 A rule of `Solid` sees one shape at a time, so a conditional solid is a shape of its own, not a cell of a tile grid.
 It may read the world (`BoundsOf`, `PositionOf`) but must not query or change it.
 
+The rule is asked before the move, with the character where the step found it. A step moves sideways and then up or
+down in one move, so a rule about where the character will be after its sideways movement (the column its head ends
+in) works it out from `Position` and `Velocity`, or is written after `Step` from what the step did: place the
+character under the block and `Launch` it with no vertical speed. The tries of a corner correction are part of the
+move the ceiling cut: a shape keeps the answer it had for that move, so a block that is solid only for a character
+in its column is not skirted by a try from a few pixels to the side.
+
 ### Ground the game decides
 
 Some ground has a rule of the game's own that no shape gives: a platform that catches the character half a pixel
@@ -348,7 +365,58 @@ if (hero.Velocity.Y >= 0 && raft.Catches(hero.Position))
 ground (it can jump, it has coyote time, it is carried when the shape's body moves) until a step finds nothing under
 it, so a rule that still holds calls `StandOn` again after each step. The shape's body need not collide with the
 character: put it in a layer the character's mask leaves out. A character put back in the step it left reports no
-`LeftGround`; one that was in the air reports `Landed`.
+`LeftGround`; one that was in the air reports `Landed`, and its `AirTime` is the flight up to that step, as in a
+landing made by a step.
+
+### Obstacles that are the game's own objects
+
+A door that is solid while it is closed, a pot until it breaks, a crate between two pushes: such things are objects
+of the game with a box of their own, and what makes them solid is a line of the game's rules. On the tile backend
+they need no body: the game gathers the boxes that are solid for a mover now into a list it keeps, and gives the
+list to the mover's filter. Every move stops at them as at a static box.
+
+<!-- code: samples/PhysicsPlayground/RoomScene.cs#world -->
+```csharp
+// This scene's world is the tile backend: a grid, a character, and nothing else.
+var world = new TilePhysicsWorld2D();
+Systems.Add(new ScenePhysics(world) { SyncTransforms = false });
+world.AddTiles(world.CreateBody(default, BodyDescription.Static()), _grid, _grid.Layer.Width, _grid.Layer.Height);
+// The character's position is its box's top-left corner: on the tile backend such a body is placed exactly.
+Hero = Physics.Track(TopDownController2D.Create(world, default, new Vector2(40, 74), Size, new TopDownMotion { MoveSpeed = 80 }, offset: Size / 2));
+// Its moves stop at the list too. The list is read at each move, so the filter is set once.
+Hero.Filter = Hero.Filter with { Solids = _solids };
+```
+
+<!-- code: samples/PhysicsPlayground/RoomScene.cs#step -->
+```csharp
+// What is solid for the character in this step: every thing that is still there.
+_solids.Clear();
+_which.Clear();
+for (int i = 0; i < _things.Count; i++)
+{
+    if (_things[i].Gone) continue;
+    _solids.Add(_things[i].Box);
+    _which.Add(i);
+}
+var move = Hero.Step(dt, new Vector2(Input.Axis("left", "right"), Input.Axis("up", "down")));
+
+// The thing the character is against: a contact with one of the move's solids says which.
+_against = -1;
+foreach (ref readonly var contact in move.Contacts)
+    if (contact.Solid is { } index) _against = _which[index];
+
+// A strike opens the door or breaks the pot. From the next move on it is not in the list.
+if (Input.Pressed("confirm") && _against >= 0) _things[_against].Gone = true;
+```
+
+The list is read during each move and never kept, so opening the door is leaving its box out: nothing is created,
+moved or destroyed in the world. A contact with one of these rectangles has no shape; its `Solid` is the rectangle's
+index in the list, and a character standing on one is grounded with no ground shape (`Ground` is `ShapeId.None`).
+A rectangle the body already overlaps when a move starts does not block it, like any shape; one with no area (a
+width or a height of zero or less, as a default `RectF` left in a list the game reuses) or with a value that is not
+finite is no obstacle; and queries (rays, overlaps) do not see the list. `world.Move(body, delta, filter with { Solids = solids })` is the same
+without a controller. It needs the `MoveSolids` capability: on Box2D an obstacle is a body, switched with the
+filter's `Where` or a layer.
 
 ### Beyond the parameters
 
@@ -364,13 +432,23 @@ What the parameters do not cover, the game writes over the controller instead of
 - **Looking ahead** (an AI that plans a jump, a trajectory preview): `Snapshot`, step the character with the inputs
   to try, read where it got to, `Restore`. Its own body is all the stepping moves.
 
-**The same numbers as `TileMotion`.** A character on the tile backend and `TileMotion.Move` use the same swept test.
-With the body's origin at the box's top-left corner (`offset: size / 2`) the two give the same positions bit for
-bit, except in one case: a move toward smaller coordinates that ends less than 0.001 units inside a tile, which
-`TileMotion` pushes out and the world leaves as touching. With the origin anywhere else the positions agree to
-within 0.001 units and differ in their last bits, because the box's corner is computed from the origin around each
-move. Both are deterministic; a game that compares its state against a recording made with the other mover
-re-records it.
+**The same numbers as `TileMotion`.** A body on the tile backend and `TileMotion.Move` count tiles the same way.
+With the body's origin at the box's top-left corner (`offset: size / 2`) the two give the same positions and the
+same stopped sides bit for bit, solid and one-way tiles and rectangles (`QueryFilter.Solids` for the helper's
+`solids`): the box's left and top edges are the body's position itself, so a tile stops a move that would enter it
+by any amount on those sides, a ledge holds a box by any sliver of them, and on those sides a box touches a tile
+only when it is exactly where the tile would stop it. The right and bottom edges are sums (position plus size) and
+carry a rounding allowance of 0.001 units: a move may end that far inside a tile on those sides, the box then
+touches the tile (it is `OnGround`, it has `HitWall`), and the next move that would go deeper puts it flush. A touch
+and a move agree edge by edge: a move that was not stopped and ended at or past a face ends touching it, so a box
+that falls less than the allowance in a step (metres at 100 updates a second or more, a slow gravity) is on the
+ground in every step. With the origin anywhere else every edge is a sum and carries the allowance, a touch is
+within 0.001 units of the surface either way, and positions agree with the helper's to within 0.001 units. A game
+that moves its boxes with `TileMotion` and wants bodies, sensors and queries moves to the world with the corner as
+origin and keeps its positions. Two things the helper does are not the world's: it moves in sub-steps
+of half a tile, which rounds differently for a move longer than that in one step when nothing stops it, and it
+lifts a box onto a rectangle that rose into its lower half, which on the world is a body that pushes
+(`PushesBodies`).
 
 ## Bodies and forces
 
@@ -600,6 +678,7 @@ cells are platforms. Both backends take it, each in its own way:
 | When the grid is read | at every query: changing a tile changes collisions at once | once, when the tiles are added: remove the shape and add the tiles again after changing them |
 | What the level is | its cells | the outline of its solid cells: one smooth boundary for each region of open space |
 | A body that slides along a row of tiles | rests and slides exactly | meets no seam between tiles: a flat row is one straight edge |
+| When a surface is touched (`OnGround`, `HitWall`, `IsOnWall`) | the box is flush with it (where that surface would stop it) or inside it by no more than a move may end, 0.001 units. Half a hundredth of a unit over a floor is in the air | the box is within the skin of it |
 | Slopes (`TileSlopes`) | refused when the tiles are added | `TileFlags.SlopeRight` (rising to the right) and `TileFlags.SlopeLeft` cells: half tiles cut along their diagonal; a row of them is one straight ramp |
 | One-way cells | a platform at the top of the cell | a run of them is one platform |
 | The inside of solid tiles | solid | hollow: a dynamic body placed inside solid tiles is not pushed out. Overlaps, point queries and the nearest surface still answer that it is inside |
@@ -750,6 +829,8 @@ gives `World`, `Body(body)`, `Shape(shape)` and `Joint(joint)` as `B2WorldId`, `
   take and return pixels in the engine's y-down space. Box2D is tuned for moving objects of 0.1 to 10 metres.
 - **Resting.** `Move` stops a box a little short of the surface in its way: it rests up to `Skin` away (1.5 cm), never
   inside; a capsule may sink into the floor by up to the same amount. The tile backend rests exactly (`Skin` is 0).
+  A surface within the skin is a contact of the move, touched and not `Stopped`; a character loses speed only to a
+  surface that stopped its move, on both backends.
 - **Events.** Events of the same step can come in another order than on the tile backend, and a touch can be reported
   one step earlier or later.
 - **Angles** go through Box2D's own sine and cosine: an angle reads back within about 0.002 radians of the one set.
@@ -772,7 +853,7 @@ normal for each contact that began in the latest step. See [diagnosing a game](d
 
 - Tile backend: axis-aligned boxes only, no slopes, no dynamic bodies, no joints, no contact detail.
 - Box2D backend: no solids that push kinematic bodies (the character controller carries a character standing on a
-  moved body on either backend); tile geometry is read when it is added and is hollow inside; slope tiles are the two
+  moved body on either backend); no solids given to one move (`QueryFilter.Solids`); tile geometry is read when it is added and is hollow inside; slope tiles are the two
   diagonals of a tile, and only a capsule character walks on them; a level costs memory by the edges of its outline
   ([Tile levels](#tile-levels)).
 - A query shape is a box, a circle or a standing capsule: no rotated or polygon query shapes.

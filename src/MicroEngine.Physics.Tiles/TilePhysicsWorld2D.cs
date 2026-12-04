@@ -33,9 +33,9 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
 {
     /// <summary>The capabilities this backend declares.</summary>
     public const PhysicsCapabilities Declared = PhysicsCapabilities.TileGeometry | PhysicsCapabilities.OneWayPlatforms | PhysicsCapabilities.MovingSolids
-        | PhysicsCapabilities.ShapeInspection | PhysicsCapabilities.ShapeQueries | PhysicsCapabilities.FilterPredicates;
+        | PhysicsCapabilities.ShapeInspection | PhysicsCapabilities.ShapeQueries | PhysicsCapabilities.FilterPredicates | PhysicsCapabilities.MoveSolids;
 
-    /// <summary>The distance within which a surface counts as touching a box at the end of a move (the ground probe).</summary>
+    /// <summary>The distance within which a kinematic body over a solid that pushes counts as riding it, and is carried when the solid moves.</summary>
     public const float ContactDistance = 0.01f;
 
     /// <summary>The side of the broad phase's cells, in world units (four 16-pixel tiles).</summary>
@@ -386,8 +386,15 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         return _bodySlots[(int)body.Index];
     }
 
-    private static RectF BoxOf(Vector2 position, in ShapeDescription d) =>
-        new(position.X + d.Offset.X - d.Size.X / 2, position.Y + d.Offset.Y - d.Size.Y / 2, d.Size.X, d.Size.Y);
+    /// <summary>
+    /// Whether the body's origin is its box's top-left corner: the box's left and top edges are then the position
+    /// itself, exact numbers, and the body is moved with the arithmetic of <see cref="TileMotion"/>.
+    /// </summary>
+    private static bool AtCorner(in ShapeDescription d) => d.Offset.X - d.Size.X / 2 == 0 && d.Offset.Y - d.Size.Y / 2 == 0;
+
+    private static RectF BoxOf(Vector2 position, in ShapeDescription d) => AtCorner(d)
+        ? new(position.X, position.Y, d.Size.X, d.Size.Y)
+        : new(position.X + d.Offset.X - d.Size.X / 2, position.Y + d.Offset.Y - d.Size.Y / 2, d.Size.X, d.Size.Y);
 
     // ------------------------------------------------------------------ moves
 
@@ -429,27 +436,30 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         var box = BoxOf(b.Position, description);
         var position = b.Position;
 
-        box = TileSweep.Sweep(box, delta.X, horizontal: true, grids, boxes, passOneWay, compatible: false, out bool blockedX, out int hitX);
+        // An edge that is the body's own position is an exact number; one that is a sum carries the rounding allowance.
+        bool exact = AtCorner(description);
+
+        box = TileSweep.Sweep(box, delta.X, horizontal: true, grids, boxes, passOneWay, compatible: false, out bool blockedX, out int hitX, exact);
         if (blockedX)
         {
-            position.X = box.X - description.Offset.X + description.Size.X / 2;
+            position.X = exact ? box.X : box.X - description.Offset.X + description.Size.X / 2;
             AddContact(hitX, new Vector2(-MathF.Sign(delta.X), 0), stopped: true);
         }
         else position.X += delta.X;
 
-        box = TileSweep.Sweep(box, delta.Y, horizontal: false, grids, boxes, passOneWay, compatible: false, out bool blockedY, out int hitY);
+        box = TileSweep.Sweep(box, delta.Y, horizontal: false, grids, boxes, passOneWay, compatible: false, out bool blockedY, out int hitY, exact);
         if (blockedY)
         {
-            position.Y = box.Y - description.Offset.Y + description.Size.Y / 2;
+            position.Y = exact ? box.Y : box.Y - description.Offset.Y + description.Size.Y / 2;
             AddContact(hitY, new Vector2(0, -MathF.Sign(delta.Y)), stopped: true);
         }
         else position.Y += delta.Y;
 
         // What the box touches where it ends: below (ground), above, left, right.
-        Probe(box, ContactDistance, horizontal: false, grids, boxes, passOneWay, new Vector2(0, -1));
-        Probe(box, -ContactDistance, horizontal: false, grids, boxes, passOneWay, new Vector2(0, 1));
-        Probe(box, -ContactDistance, horizontal: true, grids, boxes, passOneWay, new Vector2(1, 0));
-        Probe(box, ContactDistance, horizontal: true, grids, boxes, passOneWay, new Vector2(-1, 0));
+        Probe(box, new Vector2(0, -1), grids, boxes, passOneWay, exact);
+        Probe(box, new Vector2(0, 1), grids, boxes, passOneWay, exact);
+        Probe(box, new Vector2(1, 0), grids, boxes, passOneWay, exact);
+        Probe(box, new Vector2(-1, 0), grids, boxes, passOneWay, exact);
 
         var moved = position - b.Position;
         b.Position = position;
@@ -457,19 +467,21 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         return new MoveResult(position, moved, Up, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_contacts));
     }
 
-    private void Probe(RectF box, float d, bool horizontal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool passOneWay, Vector2 normal)
+    private void Probe(RectF box, Vector2 normal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool passOneWay, bool exact)
     {
         _touching.Clear();
-        TileSweep.Touching(box, d, horizontal, grids, boxes, passOneWay, _touching);
+        TileSweep.Touching(box, normal, grids, boxes, passOneWay, exact, _touching);
         foreach (int source in _touching) AddContact(source, normal);
     }
 
-    private void AddContact(int shapeSlot, Vector2 normal, bool stopped = false)
+    /// <summary>Adds a contact with an obstacle of the move: a shape slot, or (negative) one of the move's own solids.</summary>
+    private void AddContact(int source, Vector2 normal, bool stopped = false)
     {
-        var id = IdOf(shapeSlot);
+        int? solid = source < 0 ? ~source : null;
+        var id = solid is null ? IdOf(source) : ShapeId.None;
         foreach (var c in _contacts)
-            if (c.Shape == id && c.Normal == normal) return;
-        _contacts.Add(new MoveContact(id, _bodySlots[_shapeSlots[shapeSlot].Body].Owner, normal) { Stopped = stopped });
+            if (c.Shape == id && c.Solid == solid && c.Normal == normal) return;
+        _contacts.Add(new MoveContact(id, solid is null ? _bodySlots[_shapeSlots[source].Body].Owner : default, normal) { Stopped = stopped, Solid = solid });
     }
 
     /// <summary>The non-sensor shapes of other bodies <paramref name="filter"/> accepts that may reach <paramref name="area"/>, as obstacles.</summary>
@@ -486,6 +498,15 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
             if (s.Grid is not null) _grids.Add(new GridObstacle(s.Grid, owner.Position, i));
             else _boxes.Add(new BoxObstacle(BoxOf(owner.Position, s.Description), s.Description.OneWay, i));
         }
+        // The move's own solids, after the world's shapes: their source is the complement of their index. A rectangle
+        // with no area, or one that is not finite, is no obstacle (a default one left in a list the game reuses).
+        if (filter.Solids is { } solids)
+            for (int i = 0; i < solids.Count; i++)
+            {
+                var solid = solids[i];
+                if (!(solid.Width > 0 && solid.Height > 0) || !float.IsFinite(solid.X) || !float.IsFinite(solid.Y) || !float.IsFinite(solid.Width) || !float.IsFinite(solid.Height)) continue;
+                _boxes.Add(new BoxObstacle(solid, OneWay: false, ~i));
+            }
     }
 
     /// <summary>A body that pushes: moves the whole way, then pushes and carries the kinematic bodies its filter accepts.</summary>
@@ -516,6 +537,7 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
                 int other = (int)_live[i].Index;
                 if (!Pushable(other, bodySlot, filter, out var rider, out var box)) continue;
                 var shape = _shapeSlots[rider];
+                // A rider moves as its own shape collides; the solids of the pusher's move are not its.
                 var riderFilter = QueryFilter.For(shape.Description);
                 Vector2 push;
                 if (TileSweep.Hits(box, swept, TileSweep.Tolerance))

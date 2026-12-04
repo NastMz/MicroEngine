@@ -177,6 +177,9 @@ The scaled length of the step: <code class="paramref">dt</code> exactly at scale
 
 The live direct children of <code class="paramref">parent</code>, in the order they were given that parent; <code>foreach</code>
 allocates nothing. A child created during the walk is visited by the next one; re-parenting during it throws.
+A parent that does not exist ([None](MicroEngine.Scenes.EntityId.md#MicroEngine_Scenes_EntityId_None), an entity that was destroyed) has no children: the
+walk is empty, so a group that may be gone needs no check before it. <code>Count()</code>, <code>Any()</code>,
+<code>TryFirst</code> and <code>FirstOrDefault()</code> on the result allocate nothing either.
 
 ```csharp
 public EntityChildren Children(EntityId parent)
@@ -190,12 +193,20 @@ public EntityChildren Children(EntityId parent)
 
  [EntityChildren](MicroEngine.Scenes.EntityChildren.md)
 
+#### Exceptions
+
+ [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
+
+<code class="paramref">parent</code> was not issued by this world.
+
 ### <a id="MicroEngine_Scenes_SceneWorld_Children__1_MicroEngine_Scenes_EntityId_"></a> Children<T\>\(EntityId\)
 
 The attachments of type <code class="typeparamref">T</code> of the live direct children of <code class="paramref">parent</code>, in the
 order the children were given that parent: the objects of one group (the actors of a room, the pieces of a
 board, the items of a chest). A child without that attachment is skipped. The walk follows the rules of
-[Children](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_Children_MicroEngine_Scenes_EntityId_), its enumerator also gives the child's id, and <code>foreach</code> allocates nothing.
+[Children](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_Children_MicroEngine_Scenes_EntityId_) (an empty walk for a parent that does not exist), its enumerator also gives the
+child's id, and <code>foreach</code>, <code>Count()</code>, <code>Any()</code>, <code>TryFirst</code> and <code>FirstOrDefault()</code>
+allocate nothing.
 
 ```csharp
 public ChildAttachments<T> Children<T>(EntityId parent) where T : class
@@ -217,7 +228,7 @@ public ChildAttachments<T> Children<T>(EntityId parent) where T : class
 
  [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
 
-<code class="paramref">parent</code> is stale.
+<code class="paramref">parent</code> was not issued by this world.
 
 ### <a id="MicroEngine_Scenes_SceneWorld_Create_MicroEngine_Scenes_EntityId_"></a> Create\(EntityId\)
 

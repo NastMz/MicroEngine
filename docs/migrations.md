@@ -56,6 +56,35 @@ Two kinds of name change in every generated class. A name with letters outside A
 `Caf` and is `Café`; a name of such letters only was `_`). A file, folder, sprite, strip or clip named like a member
 every class has (`Equals`, `GetHashCode`, `GetType`, `ToString`, `ReferenceEquals`, `MemberwiseClone`, `Finalize`)
 gets `_2`, where it used to hide that member with a compiler warning.
+### Physics: the tile backend touches what a box is flush with, and a character loses speed to what stopped it
+
+`TilePhysicsWorld2D.Move` reported as contacts the surfaces within 0.01 units of the box where the move ended. It
+now reports the surfaces the box is flush with (where that surface would stop it) or inside by no more than a move
+may end: within 0.001 units of the surface, and, for a tile and a body whose origin is its box's top-left corner,
+exactly at it on the box's left and top and up to 0.001 units inside it on its right and bottom. A body 0.005 units
+over a floor is no longer `OnGround`; one stopped by the floor, let 0.001 units into it by a move, or placed where
+the floor would stop it, is. Code that placed a body
+"near enough" to count as resting places it at the surface, or moves it there (`Move`, `Shift`).
+`TilePhysicsWorld2D.ContactDistance` stays as the distance within which a body rides a solid that pushes.
+
+For a body whose origin is its box's top-left corner (`offset: size / 2`), a tile now stops a move that would end
+less than 0.001 units inside it on the box's left or top side, and a ledge holds such a box by less than 0.001 units
+of its left edge; both were let through. A one-way tile catches such a box when its bottom starts up to 0.01 units
+under the tile's top, as `TileMotion` does (it was 0.001). The position of such a body is its box's corner with no
+arithmetic, where it was the corner plus and minus half the size: with a size that is not a whole number it can
+differ in its last bits. Positions of such bodies can differ from a recording in those cases. A body with any other
+origin ends every move where it did, bit for bit; only what it touches changed, as above.
+
+`CharacterController2D` took a character's sideways speed for any wall among the move's contacts and ended its rise
+for any ceiling among them. It now does both only for a surface that stopped the move (`MoveContact.Stopped`): on
+the tile backend the speed is lost in the step the wall cuts instead of a step early when the previous step ended
+within 0.01 units of it; on Box2D, in the step the move falls short instead of the step the wall comes within the
+skin. `HitCeiling` and the rebound move the same way. `IsOnWall`, `IsGrounded` and `LastMove` are unchanged in
+meaning. The controller's state hash has one more value (the air time before the latest step): a recorded hash of a
+scene that tracks a character is recorded again.
+
+`PhysicsCapabilities` has a new flag, `MoveSolids`; a backend of your own that does not declare it refuses a `Move`
+whose filter has `Solids`.
 
 ### Text: an interpolated string given to a font is no longer a `string`
 
@@ -128,6 +157,38 @@ A way out by a time of several minutes that was taken one update late at some up
 updates a second) is now taken on the regular update. A machine updated with a step of zero no longer takes a way
 out by time (`After(0, ...)` was taken on `Update(0)`); its conditions are still checked. The coroutine runner adds two values per coroutine to the state
 hash (updates left to wait, whether it waits for a tween).
+
+### State machines: `Go` and `Fire` from a state's update are made at once
+
+`Go` and `Fire` called from a state's `OnUpdate`, or from the action of a `Do`, change the state before they return.
+Before, they waited until every update handler of the step had run. What changes for a machine that did this:
+
+| Code | Before | Now |
+| --- | --- | --- |
+| Lines after `Go` in the same `OnUpdate` | saw the old state in `Current` | see the new one; guard what belongs to the old state with `if (machine.Current != ...) return;` |
+| A second `OnUpdate` of the same state, or the `OnUpdate` of a part of it, declared after the one that calls `Go` | ran in that step | does not run in that step |
+| An `OnEnter` of the new state | ran after the update handlers | runs inside the call |
+| `Fire` from an `OnUpdate` with an event nothing takes | returned true; `Unhandled` was raised, and with `ThrowOnUnhandled` the error thrown, after the update handlers | returns false; `Unhandled` is raised, and the error thrown, inside the call to `Fire` |
+| `Go` or `Fire` from the `OnEnter` of the initial state | was made at the end of the first update: `Start()` returned in the initial state, and the state asked for got its first update on the second | is made as the machine starts: `Start()` returns in the state asked for, which gets the first update; a time counted in it ends one update earlier |
+| A condition of `When`, or the guard of an event, that calls `Go` or `Fire` | the other ways out of the state that was left were still looked at, and one of them could change the state again | ends the look: the state it asked for stands, and the event counts as taken |
+| Entries, exits or handlers of `Changed` that ask for each other without end | never returned, or ran out of stack | throw `InvalidOperationException` after `MaxChangesPerCall` (1000) changes in one call |
+
+`Go` and `Fire` from an `OnEnter` or an `OnExit` wait until the change in progress is complete, as before. A machine adds one more value per state to the state
+hash (the summed time), so the hash of a scene with a machine changes. `MachineSnapshot<TState>` has a fourth value,
+`SummedTime`, null in a save written before, which restores it from `Time`; code that builds a snapshot by position
+compiles unchanged, and code that deconstructs one into three variables adds a fourth.
+
+### Timers and tweens: more values in the state hash
+
+Timers add whether each is paused, and tweens whether each is paused and the updates of delay left, to the state
+hash: the hash of a scene with timers or tweens waiting changes; no behaviour does. `Timers.Every` and `EverySteps`
+have one more optional parameter (`first`) and `Tweener.Add` one more (`delaySteps`), both last.
+
+### The scene world: the children of an entity that does not exist
+
+`Children(parent)` and `Children<T>(parent)` return an empty walk for `EntityId.None` and for an entity that was
+destroyed, where they threw `InvalidOperationException`. Code that relied on the exception to find a stale parent
+checks `IsAlive(parent)`. An id issued by another world still throws.
 
 ### Saved bindings: later formats are refused, and a screen saves its own actions
 

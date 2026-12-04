@@ -68,6 +68,7 @@ public sealed class ExamplesGame : Game
         ("Pixel menu and dialogue (widgets on the canvas)", g => new PixelMenuExample()),
         ("A cutscene (waiting for tweens)", g => new CutsceneExample()),
         ("Effects and HUD numbers (one-shot clips)", g => new EffectsExample()),
+        ("A duel (phases, pauses and kept time)", g => new PhasesExample()),
 
 
     ];

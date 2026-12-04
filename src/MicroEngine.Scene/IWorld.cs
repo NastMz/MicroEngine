@@ -62,15 +62,21 @@ public interface IWorld
     /// <summary>
     /// The live direct children of <paramref name="parent"/>, in the order they were given that parent; <c>foreach</c>
     /// allocates nothing. A child created during the walk is visited by the next one; re-parenting during it throws.
+    /// A parent that does not exist (<see cref="EntityId.None"/>, an entity that was destroyed) has no children: the
+    /// walk is empty, so a group that may be gone needs no check before it. <c>Count()</c>, <c>Any()</c>,
+    /// <c>TryFirst</c> and <c>FirstOrDefault()</c> on the result allocate nothing either.
     /// </summary>
+    /// <exception cref="InvalidOperationException"><paramref name="parent"/> was not issued by this world.</exception>
     EntityChildren Children(EntityId parent);
     /// <summary>
     /// The attachments of type <typeparamref name="T"/> of the live direct children of <paramref name="parent"/>, in the
     /// order the children were given that parent: the objects of one group (the actors of a room, the pieces of a
     /// board, the items of a chest). A child without that attachment is skipped. The walk follows the rules of
-    /// <see cref="Children(EntityId)"/>, its enumerator also gives the child's id, and <c>foreach</c> allocates nothing.
+    /// <see cref="Children(EntityId)"/> (an empty walk for a parent that does not exist), its enumerator also gives the
+    /// child's id, and <c>foreach</c>, <c>Count()</c>, <c>Any()</c>, <c>TryFirst</c> and <c>FirstOrDefault()</c>
+    /// allocate nothing.
     /// </summary>
-    /// <exception cref="InvalidOperationException"><paramref name="parent"/> is stale.</exception>
+    /// <exception cref="InvalidOperationException"><paramref name="parent"/> was not issued by this world.</exception>
     ChildAttachments<T> Children<T>(EntityId parent) where T : class;
 
     /// <summary>The transform relative to the parent, by reference (write through it).</summary>
