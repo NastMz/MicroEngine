@@ -98,7 +98,9 @@ public Vector2 Delta { get; }
 
 ### <a id="MicroEngine_Physics_MoveResult_Ground"></a> Ground
 
-The ground shape ([GroundNormal](MicroEngine.Physics.MoveResult.md#MicroEngine_Physics_MoveResult_GroundNormal)'s); [None](MicroEngine.Physics.ShapeId.md#MicroEngine_Physics_ShapeId_None) when not on ground.
+The ground shape ([GroundNormal](MicroEngine.Physics.MoveResult.md#MicroEngine_Physics_MoveResult_GroundNormal)'s); [None](MicroEngine.Physics.ShapeId.md#MicroEngine_Physics_ShapeId_None) when not on ground, and when the
+ground is one of the move's own solids, which is no shape ([Solid](MicroEngine.Physics.MoveContact.md#MicroEngine_Physics_MoveContact_Solid) says which).
+Whether there is ground is [OnGround](MicroEngine.Physics.MoveResult.md#MicroEngine_Physics_MoveResult_OnGround).
 
 ```csharp
 public ShapeId Ground { get; }

@@ -199,6 +199,43 @@ public sealed class PhysicsPlaygroundTests
     }
 
     [TestMethod]
+    public void The_room_stops_the_character_at_a_closed_door_and_a_whole_pot_and_nowhere_else()
+    {
+        var (game, _) = Start();
+        var scene = new RoomScene();
+        game.Scenes.Push(scene);
+        Step(game, 1);
+        var hero = scene.Hero;
+        var world = scene.Physics.World;
+        Assert.AreEqual("tiles", world.Backend);
+        Assert.AreEqual(1, world.Bodies.Length - 1, "the level and the character: the door and the pots are no bodies");
+
+        // The door (x 160..176) closes the doorway: the walk ends flush with it, exactly.
+        game.Input.SetForced("right", true);
+        Step(game, 120);
+        Assert.AreEqual(160f - 12, hero.Position.X, "flush with the closed door");
+        Assert.IsTrue(hero.LastMove.StoppedGoing(Vector2.UnitX));
+        Assert.IsFalse(scene.DoorOpen);
+
+        // A strike opens it: the same walk goes through, to the pot behind it (x 230..242).
+        game.Input.SetForced("confirm", true);
+        Step(game, 1);
+        game.Input.SetForced("confirm", false);
+        Assert.IsTrue(scene.DoorOpen);
+        Step(game, 120);
+        Assert.AreEqual(230f - 12, hero.Position.X, "through the doorway and against the pot");
+        Assert.AreEqual(3, scene.PotsLeft);
+        game.Input.SetForced("confirm", true);
+        Step(game, 1);
+        game.Input.SetForced("confirm", false);
+        Assert.AreEqual(2, scene.PotsLeft, "the pot broke");
+        Step(game, 120);
+        Assert.AreEqual(304f - 12, hero.Position.X, "and the walk ends at the room's wall");
+        game.Input.SetForced("right", false);
+        Assert.AreEqual(2, world.Bodies.Length, "nothing was created or destroyed in the world");
+    }
+
+    [TestMethod]
     public void The_same_run_gives_the_same_state_hash_and_the_world_ends_with_the_scene()
     {
         ulong Run(out PlaygroundGame game, out IPhysicsWorld2D world)
