@@ -185,8 +185,8 @@ Source: [`games/CourtyardKey/Scenes/PlayScene.Events.cs`](../../games/CourtyardK
 
 ## Tweens
 
-`Tweens.Add(duration, apply, ease?, done?, delay?)` calls `apply` with eased progress 0..1 every update for
-`duration` seconds, then calls `done`, and returns the `Tween`. The default easing is `Ease.OutQuad`; other curves
+`Tweens.Add(duration, apply, ease?, done?, delay?, scaled?, delaySteps?)` calls `apply` with eased progress 0..1 every
+update for `duration` seconds, then calls `done`, and returns the `Tween`. The default easing is `Ease.OutQuad`; other curves
 live in the `Ease` class ([`src/MicroEngine.Kernel/Math/MathX.cs`](../../src/MicroEngine.Kernel/Math/MathX.cs)).
 
 ```csharp
@@ -228,6 +228,41 @@ for a tween goes on when the tween is cancelled or completed too. `Tweens.Clear(
 the scene does as well. A tween's `apply` or `done` may add tweens, cancel or complete any tween (its own included)
 and clear them all; a tween added there advances from the next update.
 
+### The time a tween has played
+
+`Elapsed` and `Remaining` give what a tween has played and has left, in seconds (in updates for one added with
+`AddSteps`). `Elapsed` is the steps added one at a time in single precision, the number the loop
+`for (t = 0; t < seconds; t += EngineStep)` holds on the same update, so a drawing that works from seconds (a bob, a
+blink, a glow fed to a sine) reads the tween instead of keeping such a loop:
+
+```csharp
+private Tween? _bubble;
+
+private IEnumerator ShowBubble(Actor actor)
+{
+    _bubbleOn = actor;
+    yield return _bubble = Tweens.Add(0.7f, _ => { });      // nothing to apply: the drawing reads the time
+    _bubbleOn = null;
+}
+
+// in Draw:   float t = _bubble?.Elapsed ?? 0;     the seconds the bubble has been up
+```
+
+### Holding a tween
+
+`tween.Paused = true` holds a tween where it is: it applies no value, counts neither its delay nor its length, and a
+coroutine that waits for it goes on waiting. Set it every update for a tween that runs only while a condition holds:
+
+```csharp
+_tag = Tweens.Add(2.2f, t => _tagShown = t, Ease.Linear);   // the room's name, in and out
+// in Update:
+_tag.Paused = _banner.Showing;                              // its time stops while a banner covers it
+```
+
+A paused tween is still completed or cancelled as any other, and whether it is paused is in the state hash. Tweens
+that stop together are a `Tweener` of their own, which advances only when its `Update` is called
+([Timers outside a scene](#timers-outside-a-scene)).
+
 ### When a tween applies its values
 
 - **At once.** `Tweens.Add` applies the starting value (`ease(0)`) before it returns, so what the tween moves is in
@@ -251,7 +286,29 @@ and clear them all; a tween added there advances from the next update.
   second 0.5 s is 30 updates; 0.9 s is 55, the value on the 54th being a hair under 1).
 - **In updates, when it must be exact.** `Tweens.AddSteps(steps, apply, ease?, done?, delaySteps?)` lasts exactly
   `steps` updates and applies `ease(1 / steps)`, `ease(2 / steps)`... It counts updates, not time: its length in
-  seconds changes with the update rate.
+  seconds changes with the update rate. A tween in seconds takes a delay in updates too
+  (`Tweens.Add(0.5f, apply, delaySteps: 2)`): the starting value is applied on that update.
+
+### A tween and a coroutine started in `Enter`
+
+Each follows its own rule from the moment it is created, and the two rules differ by one update:
+
+- A **tween** holds its starting value when `Add` returns and advances on every update after it. Added in `Enter`,
+  it advances on the scene's first update.
+- A **coroutine** runs nothing when `Start` returns; its first line runs on the next update, wherever it was started
+  (its body is the game's rules, and they run in the scene's update, never in the middle of whoever called `Start`).
+  Started in `Enter`, its first line runs on the scene's first update, after the tweens advanced.
+
+So a tween that the first line of a coroutine adds holds its starting value on the scene's first update and advances
+on the second: one update behind the same tween added in `Enter`. Both are right; they are different moments. A fade
+that opens a scene is one line in `Enter`:
+
+```csharp
+public override void Enter() => Tweens.Add(0.5f, t => _fade = 1 - t, Ease.Linear);
+```
+
+and a scene that used to start that fade from a coroutine, and keeps recorded runs of it, gives the tween the
+coroutine's update with `delaySteps: 1`: the same value on every update.
 
 ### Which clock
 
