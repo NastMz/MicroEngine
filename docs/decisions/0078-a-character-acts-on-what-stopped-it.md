@@ -38,19 +38,33 @@ not on an edge that is a number the caller keeps.
   it is simply the correct rule (a wall that was not reached has stopped nothing), the controller has not been in a
   published SDK, and an option would leave the wrong rule as what a new game gets. Box2D keeps its skin: a surface
   within it is a contact that is touched and not `Stopped`.
-- **The tile world touches what a box is flush with.** `Move` reports as contacts the surfaces the box is where
-  they would stop it, not those within 0.01 units. `TilePhysicsWorld2D.ContactDistance` remains only as the
-  distance at which a body rides a solid that pushes. `Skin` stays 0.
+- **The tile world touches what a box is flush with, or was let into.** `Move` reports as contacts the surfaces
+  the box is where they would stop it, not those within 0.01 units. `TilePhysicsWorld2D.ContactDistance` remains
+  only as the distance at which a body rides a solid that pushes. `Skin` stays 0.
+- **A touch and a move are one rule, edge by edge.** Where a move may end inside a surface by the rounding
+  allowance (0.001 units, on an edge that is a sum), a box inside by that much touches the surface, decided with
+  the mover's own comparisons; where an edge is exact, a move that would enter is stopped and a touch is equality.
+  A move that was not stopped and ended at or past a face therefore ends touching it. Without this a box that
+  falls less than the allowance in a step (metres at 100 Hz or more) was neither stopped nor touching, and left
+  the ground every other step.
 - **The tile world counts tiles with `TileMotion`'s arithmetic.** For a body whose origin is its box's top-left
   corner, the left and top edges are the position itself and carry no allowance: a tile stops a move that would
   enter it by any amount on those sides, and a touch is the exact number a stop gives. Right and bottom edges, and
   every edge of a body with another origin, are sums and keep the 0.001 allowance. Such a body moves as
-  `TileMotion.Move` moves a box, bit for bit, tiles and rectangles; the helper's sub-steps and its lift onto a
-  risen rectangle are not the world's.
+  `TileMotion.Move` moves a box, bit for bit, solid and one-way tiles (a one-way tile catches a box whose bottom
+  starts up to 0.01 units under its top, as the helper's does) and rectangles; the helper's sub-steps and its lift
+  onto a risen rectangle are not the world's. Its position is the box's corner with no arithmetic.
+- **A body with any other origin moves as it did.** Its sweep and its box arithmetic are the previous ones, so
+  every move ends on the same bits as before this decision (200,000 random moves in each of 16 configurations
+  compared byte for byte); only what it touches changed. The exact arithmetic is for the corner origin alone,
+  because only there are two edges exact numbers.
 - **A move takes solids of its own.** `QueryFilter.Solids` is a list of rectangles that block that `Move` and are
   no shape of the world; `MoveContact.Solid` is the index of the rectangle a contact is. Capability
   `PhysicsCapabilities.MoveSolids`: the tile backend declares it, Box2D refuses a move whose filter has any with
-  `PhysicsCapabilityException`. The list is read during the move and never kept; queries do not see it. It is in
+  `PhysicsCapabilityException`. The list is read during the move and never kept; queries do not see it. A
+  rectangle with no area or a value that is not finite is no obstacle (a default `RectF` in a reused list must not
+  be an invisible wall at the origin). Ground that is one of these solids is no shape: `OnGround` and `IsGrounded`
+  are true and `Ground` is `ShapeId.None`. It is in
   the filter and not a new `Move` overload so that a controller takes it through its `Filter` and the contract's
   version does not change shape.
 - **A corner correction keeps the answers of the move it corrects.** The tries are part of the move the ceiling
@@ -81,5 +95,7 @@ not on an edge that is a number the caller keeps.
 - Breaking, recorded in `docs/migrations.md`: a body 0.005 units over a floor on the tile backend is no longer
   `OnGround`; bodies with the corner as origin can end elsewhere in the two cases above; the controller loses speed
   in the step a wall cuts; the controller's state hash has one more value; `PhysicsCapabilities` has a new flag.
-- Neon Rift's differential test (on its branch) asserts that the two movers still differ; with this change they do
-  not, and that test's last assertion is to be turned around by whoever moves Vela.
+- Neon Rift's differential test asserted that the two movers still differ; with this change they do not, and the
+  test now pins the identity (0 of 25,849). The game keeps its mover until a later pass.
+- Beyond about 16,000 units from the origin the 0.001 allowance is smaller than the spacing of the numbers, in the
+  world and in `TileMotion` alike; the limits page says so.

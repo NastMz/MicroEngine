@@ -130,8 +130,14 @@ passes on both backends.
 
 - Meadow Run's differential, 40 seeds: 841,346 steps, 0 apart; `AirTime` differs after 0 steps and in 0 landings.
   Autopilot 94,860 steps and the game's scripts 3,891 steps: 0 apart. The test now asserts identity.
-- Neon Rift's differential (its branch's test and game, this branch's engine, in a scratch copy): 25,849 steps, 0
-  apart. Its test then fails on its last assertion, which demands that the movers still differ.
+- Neon Rift's differential: 25,849 steps, 0 apart. Its test demanded that the movers still differ; it now pins the
+  identity.
+- An independent verification found that a corner-origin body left the ground every other step when a step of
+  fall is under 0.001 units (4,399 landings in 10,000 steps at 100 Hz with metres, where there should be 24), that
+  other origins no longer moved bit for bit as before, and that one-way tiles differed from the helper. All three
+  are closed: a touch uses the mover's own comparisons; other origins keep the previous sweep (0 of 3,200,000
+  random moves differ from `main` byte for byte); 0 of 2,400,000 random moves differ from `TileMotion`, one-way
+  tiles included.
 - Courtyard Key's mover differential with the game's list in `QueryFilter.Solids` and no body per actor: 13,513
   moves, 10,069 with solid actors in the list, 367 stopped by one, 0 apart in position or sides.
 - New tests seen failing on `main`'s engine before passing: the eight tile tests (`TileExactnessTests` and the

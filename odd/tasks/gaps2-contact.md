@@ -41,6 +41,7 @@ Quoted fragments are the task's text, verbatim (L1, L2).
 | T2 `QueryFilter.Solids`, `MoveContact.Solid`, the `MoveSolids` capability; Courtyard Key's differential with the game's list; the playground's room of doors and pots | S3 | inline | done | 2e55533d |
 | T3 ADR 0078, evaluation, this record | S1-S6 | inline | done | the commit that adds this file |
 | T4 `Shift` at a wall on both backends | S5 | inline | done: no change needed | none |
+| T5 Correction after verification: a touch and a move agree edge by edge; other origins move as before; one-way slack; solids validated; Neon Rift's test pins identity | S1, S3, S6 | inline | done | the commits after d3cf9f1c |
 
 Trigger evidence for the route: one writer, one worktree, units that share `CharacterController2D.cs` and
 `TilePhysicsWorld2D.cs`; no writer reason.
@@ -63,12 +64,28 @@ Trigger evidence for the route: one writer, one worktree, units that share `Char
 - L5 Decision (ADR 0078): the exact rule is the default. The controller had not shipped; the tile world had, so
   "touched means flush" is a break recorded in the migrations page.
 - L6 Results with the change: Meadow Run 0 of 841,346 (autopilot 0 of 94,860, scripts 0 of 3,891), `AirTime` apart
-  in 0 landings. Neon Rift 0 of 25,849, run in a scratch copy of its branch with this branch's `src` applied; its
-  test then fails on the assertion that the movers still differ ("the controller never left Vela: she can move with
-  it"), which belongs to that game's next pass. Courtyard Key: 13,513 moves, 10,069 with solids in the list, 367
+  in 0 landings. Neon Rift 0 of 25,849; its test, merged into `main` since, asserted that the movers still differ
+  and now pins the identity (L9). Courtyard Key: 13,513 moves, 10,069 with solids in the list, 367
   stopped by one, 0 apart.
 - L7 S5: `Shift_places_a_character_with_collision_and_keeps_its_state` (shared conformance, from the first round)
   already holds a camera clamp that asks for a place inside a wall and inside the floor; it passes on both
   backends. No change.
 - L8 Not verified: the new shared tests failing on Box2D before the change (the scratch copy of `main` had no
   native library and skipped them); the browser build of the Box2D tests; the site build (`check-dist`).
+- L9 (2026-12-04, the coordinator, after an independent verification; verbatim in part) "B1 [...] turn the
+  assertion around so it pins identity (0 apart)". "M1 [...] A corner-origin body flickers on the ground when its
+  per-step fall is under 0.001 units [...] Fix the cause, not the symptom: the two rules must agree on every edge".
+  "M2 [...] `docs/migrations.md` says bodies with any other origin move as before; they do not bit for bit".
+  Minors: one-way tiles against `TileMotion`; `QueryFilter.Solids` "is not validated"; `Ground` is `ShapeId.None`
+  on a solid of the move; the allowance above about 16,384 units; "an allocation test for raw moves that DO touch
+  a per-move solid".
+- L10 Correction (T5). `main` (a65046f4) merged. M1: a touch is decided with the mover's own comparisons, so a
+  move that was let into a surface ends touching it; seen failing first: three tile tests at 60, 100, 120 and 240
+  Hz, both origins. M2: bodies whose origin is not the box's corner keep the previous sweep and box arithmetic;
+  the verifier's file of positions equals `main`'s byte for byte in all 16 sets. One-way tiles: the exact sweep
+  uses the helper's slack; the verifier's 2,400,000 random moves against `TileMotion`: 0 apart. Solids with no
+  area or a value that is not finite are no obstacle (seen failing first). `Ground` comments and manual; the
+  controller never reads `Ground == None` as "in the air" (`Restore` keeps `IsGrounded`), pinned by a test. The
+  far-coordinate limit stays and is in the limits page. Allocation test for moves that touch a solid: 0 bytes.
+  The shared metre tests pass on both backends before and after (they use rectangles and a centre origin); the
+  tile tests are the ones that failed.
