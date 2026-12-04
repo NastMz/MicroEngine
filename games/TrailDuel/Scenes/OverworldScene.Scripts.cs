@@ -238,10 +238,8 @@ internal sealed partial class OverworldScene
         yield return Ask("Shall I restore your creatures to full health?", def.Speaker, r => yes = r);
         if (!yes) { yield return Say("Then may the trail be kind to you.", def.Speaker); yield break; }
         yield return Say("Please rest your orbs on the altar for a moment...", def.Speaker);
-        _healGlow = 0;
         Audio.Play("jingle:heal");
-        for (float t = 0; t < 1.8f; t += EngineStep) { _healGlow = t; yield return null; }
-        _healGlow = -1;
+        yield return HealGlow = Tweens.Add(1.8f, static _ => { });
         State.HealParty();
         State.RespawnMap = "shrine";
         (State.RespawnX, State.RespawnY) = (5, 5);
@@ -250,10 +248,8 @@ internal sealed partial class OverworldScene
         yield return Say("May the trail be kind to you.", def.Speaker);
     }
 
-    private float _healGlow = -1;
-
-    /// <summary>Seconds into the shrine's heal glow, or -1 when it is not showing (tests set it to draw the glow).</summary>
-    internal float HealGlow { get => _healGlow; set => _healGlow = value; }
+    /// <summary>The shrine's heal glow: it is drawn, from the seconds it has played, until the tween ends (tests start one to draw the glow).</summary>
+    internal Tween? HealGlow { get; set; }
 
     private IEnumerator ClerkTalk(NpcDef def)
     {

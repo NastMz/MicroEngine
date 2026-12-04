@@ -35,8 +35,9 @@ internal sealed partial class OverworldScene : Scene
     private int _busy;
     private float _turnTimer, _bumpTimer, _bannerTime = -10, _fade, _npcClock;
     private string _bannerText = "";
+    /// <summary>The "!" bubble over an actor: the tween the cutscene waits for, whose seconds the drawing reads.</summary>
     private Actor? _bubbleOn;
-    private float _bubbleTime;
+    private Tween? _bubble;
     private string? _previewSpecies;
     private bool _flash;
     private bool _hopped;
@@ -332,9 +333,8 @@ internal sealed partial class OverworldScene : Scene
     private IEnumerator ShowBubble(Actor actor)
     {
         _bubbleOn = actor;
-        _bubbleTime = 0;
         Audio.Play("exclaim");
-        for (float t = 0; t < 0.7f; t += EngineStep) { _bubbleTime = t; yield return null; }
+        yield return _bubble = Tweens.Add(0.7f, static _ => { });
         _bubbleOn = null;
     }
 
