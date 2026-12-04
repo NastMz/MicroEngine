@@ -8,6 +8,7 @@ using MicroEngine.Core;
 using MicroEngine.Hosting;
 using MicroEngine.Input;
 using MicroEngine.Kernel;
+using MicroEngine.UI;
 
 namespace MeadowRun;
 
@@ -99,14 +100,7 @@ public sealed class MeadowGame(LaunchOptions? launch = null) : Game
     };
 
     // Achievements are declared before the engine is composed, so it adds their module.
-    public override void Configure(EngineBuilder builder) => Banners.Attach(builder, TrackAchievements(MeadowAchievements.Catalog));
-
-    /// <summary>The unlock banners, drawn above every scene.</summary>
-    public DemoKit.AchievementBanners Banners { get; } = new() { Theme = MeadowRun.Scenes.Ui.Theme };
-
-    /// <summary>The unlock banners stay up while scenes change.</summary>
-    protected override void DrawAboveScenes(MicroEngine.Graphics.IRenderer canvas) => Banners.Draw(canvas, Font);
-
+    public override void Configure(EngineBuilder builder) => TrackAchievements(MeadowAchievements.Catalog);
 
     protected override void Load()
     {
@@ -115,7 +109,10 @@ public sealed class MeadowGame(LaunchOptions? launch = null) : Game
         Lights = new MicroEngine.Graphics.LightMap(Graphics, DecoArt.Glow(24)) { Darkness = 1 };
         foreach (var (name, clip) in SoundBank.All()) Audio.AddSound(name, clip);
         foreach (var (name, song, loop) in MusicBank.All()) Audio.AddMusic(name, song, loop);
-        Banners.Top = 17;   // below the HUD row
+        // The unlock banner belongs to the game, above every scene, on the canvas and below the HUD row.
+        Overlay.Space = UiSpace.Canvas;
+        Overlay.Theme = MeadowRun.Scenes.Ui.Theme;
+        Overlay.Content = new Layer().Add(new AchievementBanner(Achievements), Anchor.Top, new System.Numerics.Vector2(0, 17));
         Achievements.Unlocked += _ => Sfx("checkpoint", 0.8f);
         Save = Saves.Load(SaveSlot, SaveFormat).Value ?? new SaveData();
         Normalize(Save);

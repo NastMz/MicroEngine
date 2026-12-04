@@ -103,10 +103,7 @@ internal sealed class TitleScene(MeadowGame game) : Scene
                 break;
             case 3:
                 game.Sfx("menu_select", 0.8f);
-                var list = new DemoKit.AchievementList(game.Achievements, Ui.Theme) { Title = "ACHIEVEMENTS" };
-                list.Moved += () => game.Sfx("menu_move", 0.7f);
-                list.Closed += () => game.Sfx("menu_back", 0.7f);
-                Game.Scenes.Push(list);
+                Game.Scenes.Push(new AchievementsScene(game));
                 break;
             case 4:
                 game.Quit();
@@ -189,4 +186,33 @@ internal sealed class TitleScene(MeadowGame game) : Scene
             _ => "Gamepads work too",
         };
     }
+}
+
+/// <summary>The achievements list over the title: up and down move its cursor; cancel, pause or confirm closes it.</summary>
+internal sealed class AchievementsScene(MeadowGame game) : Scene
+{
+    private static readonly string[] Close = ["cancel", "pause", "confirm"];
+
+    public override bool IsOverlay => true;
+
+    public override void Enter()
+    {
+        var list = new AchievementList(game.Achievements);
+        list.Cursor.Moved += () => game.Sfx("menu_move", 0.7f);
+        Widgets.Space = UiSpace.Canvas;
+        Widgets.Theme = Ui.Theme;
+        Widgets.PointerInput = false;   // a screen of the keyboard and the pad, as the menus are
+        Widgets.Content = list;
+    }
+
+    public override void Update(float dt)
+    {
+        // The press that closes the screen is consumed, so the title does not act on it as well.
+        if (Close.FirstOrDefault(Input.Pressed) is not { } close) return;
+        Input.Consume(close);
+        game.Sfx("menu_back", 0.7f);
+        Game.Scenes.Pop();
+    }
+
+    public override void Draw(IRenderer r) => r.FillRect(new RectF(0, 0, r.Width, r.Height), Color.Black.WithAlpha(0.55f));
 }

@@ -124,7 +124,7 @@ public sealed class PlaythroughTests
         var relaunched = new MeadowGame();
         relaunched.InitializeForTest(new HeadlessPlatform(), saves: saves);
         Assert.IsTrue(relaunched.Achievements.IsUnlocked(MeadowAchievements.FirstCourse), "achievements survive a restart");
-        Assert.IsNull(relaunched.Banners.Current, "a reloaded unlock is not announced again");
+        Assert.IsNull(relaunched.Overlay.AllWidgets.OfType<MicroEngine.UI.AchievementBanner>().Single().Current, "a reloaded unlock is not announced again");
     }
 
     [TestMethod]
@@ -156,7 +156,7 @@ public sealed class PlaythroughTests
         Press(game, "down");
         Press(game, "down");
         Press(game, "confirm");
-        Assert.IsInstanceOfType<DemoKit.AchievementList>(game.Scenes.Current);
+        Assert.IsInstanceOfType<AchievementsScene>(game.Scenes.Current);
         Press(game, "cancel");
         Assert.IsInstanceOfType<TitleScene>(game.Scenes.Current);
     }
