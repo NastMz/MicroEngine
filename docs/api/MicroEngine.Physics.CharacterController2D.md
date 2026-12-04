@@ -131,7 +131,9 @@ public QueryFilter Filter { get; set; }
 
 ### <a id="MicroEngine_Physics_CharacterController2D_Ground"></a> Ground
 
-The shape it stands on; [None](MicroEngine.Physics.ShapeId.md#MicroEngine_Physics_ShapeId_None) in the air.
+The shape it stands on, when a shape is its ground; [None](MicroEngine.Physics.ShapeId.md#MicroEngine_Physics_ShapeId_None) in the air, and also on ground
+that is no shape (a solid of its moves, [Solids](MicroEngine.Physics.QueryFilter.md#MicroEngine_Physics_QueryFilter_Solids): [LastMove](MicroEngine.Physics.CharacterController2D.md#MicroEngine_Physics_CharacterController2D_LastMove)'s contacts
+say which). Whether it stands on ground is [IsGrounded](MicroEngine.Physics.CharacterController2D.md#MicroEngine_Physics_CharacterController2D_IsGrounded).
 
 ```csharp
 public ShapeId Ground { get; }

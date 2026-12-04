@@ -121,6 +121,104 @@ public abstract partial class CharacterControllerConformance
         Assert.AreEqual(flight, again.AirTime);
         again.Step(Dt, default);
     }
+
+    // ------------------------------------------------------------------ small units, any step rate
+
+    /// <summary>World units per metre for the tests of a world whose unit is a metre (1 unless the world's unit is a pixel).</summary>
+    protected virtual float Metre => 1;
+
+    private static readonly float[] StepRates = [60, 100, 120, 240];
+
+    /// <summary>A floor 3 m thick whose top is at height 0, and (optionally) a wall whose face is at x 10 m.</summary>
+    private IPhysicsWorld2D MetreRoom(bool wall = false)
+    {
+        var world = CreateWorld();
+        float m = Metre;
+        var floor = world.CreateBody(LevelOwner, BodyDescription.Static(world.Up * (-1.5f * m)));
+        world.AddShape(floor, ShapeDescription.Box(new Vector2(400, 3) * m));
+        if (!wall) return world;
+        var side = world.CreateBody(LevelOwner, BodyDescription.Static(new Vector2(11 * m, 0) + world.Up * (5 * m)));
+        world.AddShape(side, ShapeDescription.Box(new Vector2(2, 10) * m));
+        return world;
+    }
+
+    [TestMethod]
+    public void In_a_world_of_metres_a_character_stays_on_the_ground_at_any_step_rate()
+    {
+        // Gravity 9.8 m/s²: at 100 Hz and faster one step of fall is under a millimetre.
+        foreach (float hz in StepRates)
+        {
+            float dt = 1 / hz, m = Metre;
+            var world = MetreRoom();
+            var size = new Vector2(0.7f, 1.9f) * m;
+            var hero = CharacterController2D.Create(world, HeroOwner, new Vector2(5.3f * m, 0) + world.Up * (1.15f * m), size,
+                new CharacterMotion { Gravity = 9.8f * m, MoveSpeed = 3 * m, JumpSpeed = 5 * m, MaxFallSpeed = 30 * m, GroundSnap = 0 });
+            for (int i = 0; i < 400 && !hero.IsGrounded; i++) hero.Step(dt, default);
+            Assert.IsTrue(hero.IsGrounded, $"{hz} Hz: it lands");
+            int jumps = 0, landed = 0, left = 0;
+            for (int i = 0; i < 4000; i++)
+            {
+                bool jump = i % 400 == 399;
+                if (jump) jumps++;
+                hero.Step(dt, new CharacterInput(i / 300 % 2 == 0 ? 1 : -1, jump));
+                if ((hero.Events & CharacterEvents.Landed) != 0) landed++;
+                if ((hero.Events & CharacterEvents.LeftGround) != 0) left++;
+            }
+            Assert.AreEqual(jumps, left, $"{hz} Hz: it leaves the ground when it jumps and at no other time");
+            Assert.IsTrue(landed == jumps || landed == jumps - 1, $"{hz} Hz: {landed} landings for {jumps} jumps");
+        }
+    }
+
+    [TestMethod]
+    public void In_a_world_of_metres_a_box_moved_by_hand_stays_on_the_ground_at_any_step_rate()
+    {
+        // The mover a game writes on Move: v += g dt; Move; if (OnGround) v = 0.
+        foreach (float hz in StepRates)
+        foreach (float gravity in new[] { 9.8f, 3f })
+        {
+            float dt = 1 / hz, m = Metre;
+            var world = MetreRoom();
+            var body = world.CreateBody(HeroOwner, BodyDescription.Kinematic(world.Up * (1.2f * m)));
+            world.AddShape(body, ShapeDescription.Box(new Vector2(0.7f, 1.9f) * m));
+            float fall = 0;
+            int landedAt = -1, air = 0;
+            for (int i = 0; i < 3000; i++)
+            {
+                fall += gravity * m * dt;
+                var move = world.Move(body, world.Up * (-fall * dt));
+                if (move.OnGround)
+                {
+                    fall = 0;
+                    if (landedAt < 0) landedAt = i;
+                }
+                else if (landedAt >= 0) air++;
+            }
+            Assert.IsTrue(landedAt >= 0, $"{hz} Hz, gravity {gravity}: it lands");
+            Assert.AreEqual(0, air, $"{hz} Hz, gravity {gravity}: steps in the air after landing");
+        }
+    }
+
+    [TestMethod]
+    public void A_box_pushed_slowly_into_a_wall_touches_it_in_every_step_once_it_has_reached_it()
+    {
+        // Half a millimetre a step: several steps go by between two stops.
+        foreach (float step in new[] { 0.0005f, 0.0003f, 0.00017f })
+        {
+            float m = Metre;
+            var world = MetreRoom(wall: true);
+            var body = world.CreateBody(HeroOwner, BodyDescription.Kinematic(new Vector2((10 - 0.35f - 0.01f) * m, 0) + world.Up * (0.95f * m)));
+            world.AddShape(body, ShapeDescription.Box(new Vector2(0.7f, 1.9f) * m));
+            int reachedAt = -1, apart = 0;
+            for (int i = 0; i < 2000; i++)
+            {
+                var move = world.Move(body, new Vector2(step * m, 0));
+                if (move.HitWall && reachedAt < 0) reachedAt = i;
+                else if (!move.HitWall && reachedAt >= 0) apart++;
+            }
+            Assert.IsTrue(reachedAt >= 0, $"step {step}: it reaches the wall");
+            Assert.AreEqual(0, apart, $"step {step}: steps without the wall after reaching it");
+        }
+    }
 }
 
 /// <summary>
@@ -205,5 +303,91 @@ public abstract class MoveSolidsConformance : CapabilityConformance
 
         Assert.IsFalse(world.RayCast(At(world, 0, 20), At(world, 100, 20), hero.Filter, out _), "a ray does not see a move's solids");
         Assert.AreEqual(0, world.Overlap(Area(world, 41, 50, 5, 30), hero.Filter, []), "nor does an overlap");
+    }
+
+    [TestMethod]
+    public void A_rectangle_with_no_area_or_no_finite_size_is_no_obstacle()
+    {
+        var door = Area(CreateWorld(), 40, 44, 0, 40);
+        RectF[] nothing =
+        [
+            default,
+            door with { Width = 0 },
+            door with { Height = 0 },
+            door with { Width = -door.Width },
+            door with { Height = -door.Height },
+            door with { Width = float.PositiveInfinity },
+            door with { Height = float.NaN },
+            door with { X = float.NaN },
+            door with { Y = float.NegativeInfinity },
+            new RectF(0, 0, 0, 0),
+        ];
+        foreach (var rect in nothing)
+        {
+            var world = CreateWorld();
+            var (player, _) = Box(world, BodyDescription.Kinematic(default), -6, 6, 0, 14);
+            // A rectangle left in a pooled list, before a real one: the real one keeps its index.
+            var move = world.Move(player, By(world, 100, 0), new QueryFilter { Solids = [rect, Area(world, 80, 90, 0, 10)] });
+            Assert.AreEqual(74, XOf(move.Position), Tolerance(world), $"{rect} blocks nothing; the pot behind it does");
+            int contacts = 0;
+            foreach (var contact in move.Contacts)
+            {
+                Assert.AreEqual(1, contact.Solid, $"{rect} is no contact");
+                contacts++;
+            }
+            Assert.AreEqual(1, contacts);
+            world.SetPosition(player, At(world, 0, 7));
+            var down = world.Move(player, By(world, 0, -30), new QueryFilter { Solids = [rect] });
+            Assert.AreEqual(0, down.TotalContacts, $"{rect} is no ground");
+        }
+    }
+
+    [TestMethod]
+    public void A_character_on_a_solid_of_the_move_is_grounded_on_no_shape()
+    {
+        var world = CreateWorld();
+        var crate = new List<RectF> { Area(world, -40, 40, -10, 0) };
+        var hero = CharacterController2D.Create(world, default, At(world, 0, 9), new Vector2(12, 14) * Scale,
+            new CharacterMotion { Gravity = 900 * Scale, MaxFallSpeed = 400 * Scale, MoveSpeed = 90 * Scale, JumpSpeed = 300 * Scale });
+        hero.Filter = hero.Filter with { Solids = crate };
+        for (int i = 0; i < 30; i++) hero.Step(1 / 60f, default);
+        Assert.IsTrue(hero.IsGrounded && hero.LastMove.OnGround, "it stands on the crate");
+        Assert.IsTrue(hero.Ground.IsNone && hero.LastMove.Ground.IsNone, "the ground is no shape");
+        bool named = false;
+        foreach (var contact in hero.LastMove.Contacts) named |= contact.Solid == 0;
+        Assert.IsTrue(named, "the contact says which solid");
+
+        // It is ground like any other: it stays through a snapshot and a jump leaves it.
+        var kept = hero.Snapshot();
+        hero.Step(1 / 60f, new CharacterInput(1));
+        hero.Restore(kept);
+        Assert.IsTrue(hero.IsGrounded);
+        hero.Step(1 / 60f, new CharacterInput(0, JumpPressed: true, JumpHeld: true));
+        Assert.IsTrue((hero.Events & CharacterEvents.Jumped) != 0 && !hero.IsGrounded, "it jumps off it");
+        int landings = 0;
+        for (int i = 0; i < 120; i++)
+        {
+            hero.Step(1 / 60f, default);
+            if ((hero.Events & CharacterEvents.Landed) != 0) landings++;
+        }
+        Assert.AreEqual(1, landings, "and lands on it once");
+    }
+
+    [TestMethod]
+    public void A_move_that_touches_its_solids_allocates_nothing()
+    {
+        var world = CreateWorld();
+        var (player, _) = Box(world, BodyDescription.Kinematic(default), -6, 6, 0, 14);
+        var solids = new List<RectF> { Area(world, -40, 40, -10, 0), Area(world, 20, 24, 0, 40), Area(world, -24, -20, 0, 40) };
+        var filter = new QueryFilter { Solids = solids };
+        int i = 0, stopped = 0;
+        AllocationAssert.None(() =>
+        {
+            // Into the wall at one side, then the other, pressed onto the floor: every move touches a solid.
+            var move = world.Move(player, By(world, i++ / 8 % 2 == 0 ? 5 : -5, -1), filter);
+            foreach (ref readonly var contact in move.Contacts)
+                if (contact is { Solid: not null, Stopped: true }) stopped++;
+        }, because: "an actor moves among the game's solids every step");
+        Assert.IsTrue(stopped > 100, $"{stopped} stops by a solid");
     }
 }

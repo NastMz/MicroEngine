@@ -105,7 +105,9 @@ at a static box, whatever the filter's layers, and no query sees them. For obsta
 objects and not bodies: a door while it is closed, a pot until it breaks, a crate that slides. The game gathers
 the boxes of what is solid for this mover now into a list it keeps, and passes it with each move:
 <code>world.Move(body, delta, filter with { Solids = solids })</code>. A rectangle the body already overlaps when
-the move starts does not block it, like any other shape. A contact with one has no shape and says which
+the move starts does not block it, like any other shape. A rectangle with no area (a width or a height of
+zero or less, as a default [RectF](MicroEngine.RectF.md) left in a reused list) or with a value that is not finite is
+no obstacle. A contact with one has no shape and says which
 rectangle it was ([Solid](MicroEngine.Physics.MoveContact.md#MicroEngine_Physics_MoveContact_Solid)). Null or empty (the default) adds nothing. It needs
 [MoveSolids](MicroEngine.Physics.PhysicsCapabilities.md), which the tile backend declares. The list is read during the
 move and not kept.

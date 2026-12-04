@@ -386,14 +386,15 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         return _bodySlots[(int)body.Index];
     }
 
-    /// <summary>The box's top-left corner relative to the body's origin: zero for a body whose origin is that corner.</summary>
-    private static Vector2 CornerOf(in ShapeDescription d) => new(d.Offset.X - d.Size.X / 2, d.Offset.Y - d.Size.Y / 2);
+    /// <summary>
+    /// Whether the body's origin is its box's top-left corner: the box's left and top edges are then the position
+    /// itself, exact numbers, and the body is moved with the arithmetic of <see cref="TileMotion"/>.
+    /// </summary>
+    private static bool AtCorner(in ShapeDescription d) => d.Offset.X - d.Size.X / 2 == 0 && d.Offset.Y - d.Size.Y / 2 == 0;
 
-    private static RectF BoxOf(Vector2 position, in ShapeDescription d)
-    {
-        var corner = CornerOf(d);
-        return new(position.X + corner.X, position.Y + corner.Y, d.Size.X, d.Size.Y);
-    }
+    private static RectF BoxOf(Vector2 position, in ShapeDescription d) => AtCorner(d)
+        ? new(position.X, position.Y, d.Size.X, d.Size.Y)
+        : new(position.X + d.Offset.X - d.Size.X / 2, position.Y + d.Offset.Y - d.Size.Y / 2, d.Size.X, d.Size.Y);
 
     // ------------------------------------------------------------------ moves
 
@@ -436,30 +437,29 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         var position = b.Position;
 
         // An edge that is the body's own position is an exact number; one that is a sum carries the rounding allowance.
-        var corner = CornerOf(description);
-        var near = new Vector2(corner.X == 0 ? 0 : TileSweep.Tolerance, corner.Y == 0 ? 0 : TileSweep.Tolerance);
+        bool exact = AtCorner(description);
 
-        box = TileSweep.Sweep(box, delta.X, horizontal: true, grids, boxes, passOneWay, compatible: false, out bool blockedX, out int hitX, near);
+        box = TileSweep.Sweep(box, delta.X, horizontal: true, grids, boxes, passOneWay, compatible: false, out bool blockedX, out int hitX, exact);
         if (blockedX)
         {
-            position.X = box.X - corner.X;
+            position.X = exact ? box.X : box.X - description.Offset.X + description.Size.X / 2;
             AddContact(hitX, new Vector2(-MathF.Sign(delta.X), 0), stopped: true);
         }
         else position.X += delta.X;
 
-        box = TileSweep.Sweep(box, delta.Y, horizontal: false, grids, boxes, passOneWay, compatible: false, out bool blockedY, out int hitY, near);
+        box = TileSweep.Sweep(box, delta.Y, horizontal: false, grids, boxes, passOneWay, compatible: false, out bool blockedY, out int hitY, exact);
         if (blockedY)
         {
-            position.Y = box.Y - corner.Y;
+            position.Y = exact ? box.Y : box.Y - description.Offset.Y + description.Size.Y / 2;
             AddContact(hitY, new Vector2(0, -MathF.Sign(delta.Y)), stopped: true);
         }
         else position.Y += delta.Y;
 
-        // What the box is flush against where it ends: below (ground), above, left, right.
-        Probe(box, new Vector2(0, -1), grids, boxes, passOneWay, near);
-        Probe(box, new Vector2(0, 1), grids, boxes, passOneWay, near);
-        Probe(box, new Vector2(1, 0), grids, boxes, passOneWay, near);
-        Probe(box, new Vector2(-1, 0), grids, boxes, passOneWay, near);
+        // What the box touches where it ends: below (ground), above, left, right.
+        Probe(box, new Vector2(0, -1), grids, boxes, passOneWay, exact);
+        Probe(box, new Vector2(0, 1), grids, boxes, passOneWay, exact);
+        Probe(box, new Vector2(1, 0), grids, boxes, passOneWay, exact);
+        Probe(box, new Vector2(-1, 0), grids, boxes, passOneWay, exact);
 
         var moved = position - b.Position;
         b.Position = position;
@@ -467,10 +467,10 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         return new MoveResult(position, moved, Up, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_contacts));
     }
 
-    private void Probe(RectF box, Vector2 normal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool passOneWay, Vector2 near)
+    private void Probe(RectF box, Vector2 normal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool passOneWay, bool exact)
     {
         _touching.Clear();
-        TileSweep.Flush(box, normal, grids, boxes, passOneWay, near, _touching);
+        TileSweep.Touching(box, normal, grids, boxes, passOneWay, exact, _touching);
         foreach (int source in _touching) AddContact(source, normal);
     }
 
@@ -498,10 +498,15 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
             if (s.Grid is not null) _grids.Add(new GridObstacle(s.Grid, owner.Position, i));
             else _boxes.Add(new BoxObstacle(BoxOf(owner.Position, s.Description), s.Description.OneWay, i));
         }
-        // The move's own solids, after the world's shapes: their source is the complement of their index.
+        // The move's own solids, after the world's shapes: their source is the complement of their index. A rectangle
+        // with no area, or one that is not finite, is no obstacle (a default one left in a list the game reuses).
         if (filter.Solids is { } solids)
             for (int i = 0; i < solids.Count; i++)
-                _boxes.Add(new BoxObstacle(solids[i], OneWay: false, ~i));
+            {
+                var solid = solids[i];
+                if (!(solid.Width > 0 && solid.Height > 0) || !float.IsFinite(solid.X) || !float.IsFinite(solid.Y) || !float.IsFinite(solid.Width) || !float.IsFinite(solid.Height)) continue;
+                _boxes.Add(new BoxObstacle(solid, OneWay: false, ~i));
+            }
     }
 
     /// <summary>A body that pushes: moves the whole way, then pushes and carries the kinematic bodies its filter accepts.</summary>

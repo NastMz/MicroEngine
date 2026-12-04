@@ -395,7 +395,11 @@ public sealed class CharacterController2D : IStateHashed
     }
     /// <summary>Whether it stands on ground.</summary>
     public bool IsGrounded { get; private set; }
-    /// <summary>The shape it stands on; <see cref="ShapeId.None"/> in the air.</summary>
+    /// <summary>
+    /// The shape it stands on, when a shape is its ground; <see cref="ShapeId.None"/> in the air, and also on ground
+    /// that is no shape (a solid of its moves, <see cref="QueryFilter.Solids"/>: <see cref="LastMove"/>'s contacts
+    /// say which). Whether it stands on ground is <see cref="IsGrounded"/>.
+    /// </summary>
     public ShapeId Ground { get; private set; }
     /// <summary>Whether it touches a wall.</summary>
     public bool IsOnWall { get; private set; }

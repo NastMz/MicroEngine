@@ -206,8 +206,11 @@ that stopped the move in this step, which is what a push rule asks. `StoppedGoin
 A character acts on what stopped it. A wall takes its sideways speed, and a ceiling ends its rise (`HitCeiling`, the
 rebound), in the step whose move that surface cut; a wall or a ceiling that is near and was not reached takes
 nothing, so a character that stops a hair short of a ledge's side still has its speed in the next step. `IsOnWall`
-and `IsGrounded` are about what it touches: on the tile backend a surface is touched by a box that is flush with it,
-and on Box2D by one within the skin.
+and `IsGrounded` are about what it touches: on the tile backend a surface is touched by a box that is flush with it
+or as far inside it as a move may end (a thousandth of a unit), and on Box2D by one within the skin. A character is
+on the ground when `IsGrounded` says so; `Ground` names a shape only when a shape is the ground, and is
+`ShapeId.None` on ground that is no shape (a solid of its moves, below), where the move's contacts say which
+(`MoveContact.Solid`).
 
 Both controllers are deterministic; `Physics.Track(controller)` adds one to the scene's state hash. The hash holds
 the character's state (velocity, ground, timers, events), not its `Motion`: a game that replaces the motion while it
@@ -408,8 +411,10 @@ if (Input.Pressed("confirm") && _against >= 0) _things[_against].Gone = true;
 
 The list is read during each move and never kept, so opening the door is leaving its box out: nothing is created,
 moved or destroyed in the world. A contact with one of these rectangles has no shape; its `Solid` is the rectangle's
-index in the list. A rectangle the body already overlaps when a move starts does not block it, like any shape, and
-queries (rays, overlaps) do not see the list. `world.Move(body, delta, filter with { Solids = solids })` is the same
+index in the list, and a character standing on one is grounded with no ground shape (`Ground` is `ShapeId.None`).
+A rectangle the body already overlaps when a move starts does not block it, like any shape; one with no area (a
+width or a height of zero or less, as a default `RectF` left in a list the game reuses) or with a value that is not
+finite is no obstacle; and queries (rays, overlaps) do not see the list. `world.Move(body, delta, filter with { Solids = solids })` is the same
 without a controller. It needs the `MoveSolids` capability: on Box2D an obstacle is a body, switched with the
 filter's `Where` or a layer.
 
@@ -429,14 +434,18 @@ What the parameters do not cover, the game writes over the controller instead of
 
 **The same numbers as `TileMotion`.** A body on the tile backend and `TileMotion.Move` count tiles the same way.
 With the body's origin at the box's top-left corner (`offset: size / 2`) the two give the same positions and the
-same stopped sides bit for bit, tiles and rectangles (`QueryFilter.Solids` for the helper's `solids`): the box's left
-and top edges are the body's position itself, so a tile stops a move that would enter it by any amount on those
-sides, a ledge holds a box by any sliver of them, and a box touches a tile only when it is exactly where the tile
-would stop it. The right and bottom edges are sums (position plus size) and carry a rounding allowance of 0.001
-units: a move may end that far inside a tile on those sides, and the next move puts the box flush. With the origin
-anywhere else every edge is a sum and carries the allowance, and positions agree with the helper's to within 0.001
-units. A game that moves its boxes with `TileMotion` and wants bodies, sensors and queries moves to the world with
-the corner as origin and keeps its positions. Two things the helper does are not the world's: it moves in sub-steps
+same stopped sides bit for bit, solid and one-way tiles and rectangles (`QueryFilter.Solids` for the helper's
+`solids`): the box's left and top edges are the body's position itself, so a tile stops a move that would enter it
+by any amount on those sides, a ledge holds a box by any sliver of them, and on those sides a box touches a tile
+only when it is exactly where the tile would stop it. The right and bottom edges are sums (position plus size) and
+carry a rounding allowance of 0.001 units: a move may end that far inside a tile on those sides, the box then
+touches the tile (it is `OnGround`, it has `HitWall`), and the next move that would go deeper puts it flush. A touch
+and a move agree edge by edge: a move that was not stopped and ended at or past a face ends touching it, so a box
+that falls less than the allowance in a step (metres at 100 updates a second or more, a slow gravity) is on the
+ground in every step. With the origin anywhere else every edge is a sum and carries the allowance, a touch is
+within 0.001 units of the surface either way, and positions agree with the helper's to within 0.001 units. A game
+that moves its boxes with `TileMotion` and wants bodies, sensors and queries moves to the world with the corner as
+origin and keeps its positions. Two things the helper does are not the world's: it moves in sub-steps
 of half a tile, which rounds differently for a move longer than that in one step when nothing stops it, and it
 lifts a box onto a rectangle that rose into its lower half, which on the world is a body that pushes
 (`PushesBodies`).
@@ -669,7 +678,7 @@ cells are platforms. Both backends take it, each in its own way:
 | When the grid is read | at every query: changing a tile changes collisions at once | once, when the tiles are added: remove the shape and add the tiles again after changing them |
 | What the level is | its cells | the outline of its solid cells: one smooth boundary for each region of open space |
 | A body that slides along a row of tiles | rests and slides exactly | meets no seam between tiles: a flat row is one straight edge |
-| When a surface is touched (`OnGround`, `HitWall`, `IsOnWall`) | the box is flush with it: where that surface would stop it. Half a hundredth of a unit over a floor is in the air | the box is within the skin of it |
+| When a surface is touched (`OnGround`, `HitWall`, `IsOnWall`) | the box is flush with it (where that surface would stop it) or inside it by no more than a move may end, 0.001 units. Half a hundredth of a unit over a floor is in the air | the box is within the skin of it |
 | Slopes (`TileSlopes`) | refused when the tiles are added | `TileFlags.SlopeRight` (rising to the right) and `TileFlags.SlopeLeft` cells: half tiles cut along their diagonal; a row of them is one straight ramp |
 | One-way cells | a platform at the top of the cell | a run of them is one platform |
 | The inside of solid tiles | solid | hollow: a dynamic body placed inside solid tiles is not pushed out. Overlaps, point queries and the nearest surface still answer that it is inside |

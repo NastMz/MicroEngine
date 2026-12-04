@@ -86,7 +86,11 @@ public readonly struct MoveResult
     public bool OnGround { get; }
     /// <summary>The most upward ground normal; zero when <see cref="OnGround"/> is false.</summary>
     public Vector2 GroundNormal { get; }
-    /// <summary>The ground shape (<see cref="GroundNormal"/>'s); <see cref="ShapeId.None"/> when not on ground.</summary>
+    /// <summary>
+    /// The ground shape (<see cref="GroundNormal"/>'s); <see cref="ShapeId.None"/> when not on ground, and when the
+    /// ground is one of the move's own solids, which is no shape (<see cref="MoveContact.Solid"/> says which).
+    /// Whether there is ground is <see cref="OnGround"/>.
+    /// </summary>
     public ShapeId Ground { get; }
     /// <summary>Whether a contact is a ceiling (its normal points down).</summary>
     public bool HitCeiling { get; }

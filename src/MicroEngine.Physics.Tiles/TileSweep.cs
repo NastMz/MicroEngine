@@ -45,14 +45,15 @@ internal static class TileSweep
     /// </param>
     /// <param name="blocked">Whether something stopped the box.</param>
     /// <param name="source">The source id of what stopped it.</param>
-    /// <param name="near">
-    /// The exact rule's allowance on the box's left (X) and top (Y) edges: 0 where the edge is a number the caller
-    /// keeps (the edge is exact, as in <see cref="TileMotion"/>), <see cref="Tolerance"/> where it is a sum that
-    /// rounds. The right and bottom edges are always sums and always carry the allowance.
+    /// <param name="exact">
+    /// For the world's mover (<paramref name="compatible"/> false): the box's left and top edges are numbers the
+    /// caller keeps (a body whose origin is its box's top-left corner), so tiles are counted with the arithmetic of
+    /// <see cref="TileMotion"/>: no allowance on those edges, <see cref="Tolerance"/> on the right and bottom ones,
+    /// which are sums. False: every edge is a sum and carries the allowance.
     /// </param>
     /// <returns>The box after the sweep: flush against what stopped it, or moved by <paramref name="d"/>.</returns>
     public static RectF Sweep(RectF box, float d, bool horizontal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes,
-        bool ignoreOneWay, bool compatible, out bool blocked, out int source, Vector2 near = default)
+        bool ignoreOneWay, bool compatible, out bool blocked, out int source, bool exact = false)
     {
         var moved = horizontal ? box.Offset(d, 0) : box.Offset(0, d);
         RectF block;
@@ -62,7 +63,11 @@ internal static class TileSweep
             // A move of no length meets nothing.
             block = default;
             source = -1;
-            found = d != 0 && Meets(box, moved, d, horizontal, grids, boxes, ignoreOneWay, near, out block, out source);
+            if (d != 0)
+                found = exact
+                    ? Meets(box, moved, d, horizontal, grids, boxes, ignoreOneWay, out block, out source)
+                    : Swept(box, moved, d, horizontal, grids, boxes, ignoreOneWay, requireGap: false, Tolerance, out block, out source);
+            else found = false;
         }
         else if (d != 0 && Swept(box, moved, d, horizontal, grids, boxes, ignoreOneWay, requireGap: true, 0, out block, out source))
             found = true;
@@ -182,16 +187,17 @@ internal static class TileSweep
     }
 
     /// <summary>
-    /// The exact rule (the world's mover): the first surface the box meets going <paramref name="d"/> along one axis.
-    /// A surface is met when its face is in front of the box (a face the box is already past, by more than
-    /// <see cref="Tolerance"/>, belongs to something it started inside and does not stop it), the box would go past
-    /// that face, and the two overlap across the axis. For tile cells "go past" and "overlap" are counted with the
-    /// arithmetic of <see cref="TileMotion"/>: any amount at the box's left and top edges (more than
-    /// <paramref name="near"/>), 0.001 or more at its right and bottom edges, which are sums. A grid is one shape:
-    /// the face between two solid cells is not a surface.
+    /// The world's mover for a box whose left and top edges are exact numbers: the first surface the box meets going
+    /// <paramref name="d"/> along one axis. A surface is met when its face is in front of the box (a face the box is
+    /// already past, by more than <see cref="Tolerance"/>, belongs to something it started inside and does not stop
+    /// it), the box would go past that face, and the two overlap across the axis. For tile cells "go past" and
+    /// "overlap" are counted with the arithmetic of <see cref="TileMotion"/>: any amount at the box's left and top
+    /// edges, more than 0.001 at its right and bottom edges, which are sums. A one-way cell catches a box whose
+    /// bottom starts within <see cref="OneWaySlack"/> under its top, as the helper's does. A grid is one shape: the
+    /// face between two solid cells is not a surface.
     /// </summary>
     private static bool Meets(RectF box, RectF moved, float d, bool horizontal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes,
-        bool ignoreOneWay, Vector2 near, out RectF block, out int source)
+        bool ignoreOneWay, out RectF block, out int source)
     {
         bool found = false;
         float best = 0;
@@ -203,8 +209,6 @@ internal static class TileSweep
             int ts = g.Grid.TileSize;
             float left = MathF.Min(box.Left, moved.Left) - g.Origin.X, right = MathF.Max(box.Right, moved.Right) - g.Origin.X;
             float top = MathF.Min(box.Top, moved.Top) - g.Origin.Y, bottom = MathF.Max(box.Bottom, moved.Bottom) - g.Origin.Y;
-            if (near.X != 0) left += near.X;
-            if (near.Y != 0) top += near.Y;
             int x0 = (int)MathF.Floor(left / ts), x1 = (int)MathF.Floor((right - 0.001f) / ts);
             int y0 = (int)MathF.Floor(top / ts), y1 = (int)MathF.Floor((bottom - 0.001f) / ts);
             for (int y = y0; y <= y1; y++)
@@ -214,11 +218,16 @@ internal static class TileSweep
                 bool solid = (flags & TileFlags.Solid) != 0;
                 if (!solid && (flags & TileFlags.OneWay) == 0) continue;
                 var tile = new RectF(x * ts + g.Origin.X, y * ts + g.Origin.Y, ts, ts);
-                bool oneWay = !solid && g.OneWayAllowed && !ignoreOneWay && !horizontal
-                    && box.Bottom <= tile.Top + OneWaySlack && moved.Bottom > tile.Top;
-                if (!solid && !oneWay) continue;
-                if (!Ahead(box, tile, sign, horizontal)) continue;
-                if (solid && (g.Grid.FlagsAt(horizontal ? x - sign : x, horizontal ? y : y - sign) & TileFlags.Solid) != 0) continue;
+                if (!solid)
+                {
+                    // The one-way rule says by itself that the face is in front of the box.
+                    if (!g.OneWayAllowed || ignoreOneWay || horizontal || !(box.Bottom <= tile.Top + OneWaySlack && moved.Bottom > tile.Top)) continue;
+                }
+                else
+                {
+                    if (!Ahead(box, tile, sign, horizontal)) continue;
+                    if ((g.Grid.FlagsAt(horizontal ? x - sign : x, horizontal ? y : y - sign) & TileFlags.Solid) != 0) continue;
+                }
                 Nearest(tile, g.Source, sign, horizontal, ref found, ref best, ref block, ref source);
             }
         }
@@ -249,13 +258,20 @@ internal static class TileSweep
     }
 
     /// <summary>
-    /// Adds to <paramref name="sources"/> (once each, in obstacle order) every obstacle <paramref name="box"/> is flush
-    /// against on the side whose surfaces have <paramref name="normal"/> ((0, -1): what is under it; (0, 1): over it;
-    /// (1, 0): at its left; (-1, 0): at its right): the box is where that surface would stop it. Against a tile cell
-    /// that is the very number a stop gives (within <see cref="Tolerance"/> on an axis whose <paramref name="near"/>
-    /// is not 0); against a rectangle, within <see cref="Tolerance"/>.
+    /// Adds to <paramref name="sources"/> (once each, in obstacle order) every obstacle <paramref name="box"/> touches
+    /// on the side whose surfaces have <paramref name="normal"/> ((0, -1): what is under it; (0, 1): over it; (1, 0):
+    /// at its left; (-1, 0): at its right). A box touches a surface when it is where that surface would stop it, or
+    /// past the surface's face by no more than a move is let in: the two rules are one, edge by edge, so a move that
+    /// was not stopped and ended at or past a face ends touching it.
+    /// <list type="bullet">
+    /// <item>With <paramref name="exact"/>, against a tile: at the left and top edges, which are exact numbers, the
+    /// very number a stop gives; at the right and bottom edges, that number, or the edge at or past the face and not
+    /// counted inside the cell by the mover's own arithmetic (0.001).</item>
+    /// <item>Otherwise, and against a rectangle in either case: within <see cref="Tolerance"/> of where the surface
+    /// would stop it, or at or past the face by no more than <see cref="Tolerance"/>, with the mover's comparisons.</item>
+    /// </list>
     /// </summary>
-    public static void Flush(RectF box, Vector2 normal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool ignoreOneWay, Vector2 near, List<int> sources)
+    public static void Touching(RectF box, Vector2 normal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool ignoreOneWay, bool exact, List<int> sources)
     {
         bool vertical = normal.X == 0;
         bool below = normal.Y < 0, leftSide = normal.X > 0;
@@ -263,14 +279,14 @@ internal static class TileSweep
         foreach (var g in grids)
         {
             int ts = g.Grid.TileSize;
-            // The cells across the axis, as a sweep along it counts them.
+            // The cells across the axis, as a sweep along it counts them (with every edge a sum: one more each way,
+            // and the comparison below decides).
             float lo = vertical ? box.Left - g.Origin.X : box.Top - g.Origin.Y, hi = vertical ? box.Right - g.Origin.X : box.Bottom - g.Origin.Y;
-            float allowance = vertical ? near.X : near.Y, slop = vertical ? near.Y : near.X;
-            if (allowance != 0) lo += allowance;
-            int c0 = (int)MathF.Floor(lo / ts), c1 = (int)MathF.Floor((hi - 0.001f) / ts);
+            int c0 = (int)MathF.Floor(lo / ts), c1 = (int)MathF.Floor((exact ? hi - 0.001f : hi) / ts);
             // The rows (or columns) whose face can be at the box's edge.
             float edge = vertical ? (below ? box.Bottom : box.Top) - g.Origin.Y : (leftSide ? box.Left : box.Right) - g.Origin.X;
             int at = (int)MathF.Floor(edge / ts);
+            int inside = (int)MathF.Floor((edge - 0.001f) / ts);
             bool hit = false;
             for (int r = at - 1; r <= at + 1 && !hit; r++)
             for (int c = c0; c <= c1 && !hit; c++)
@@ -279,7 +295,11 @@ internal static class TileSweep
                 var flags = g.Grid.FlagsAt(x, y);
                 bool solid = (flags & TileFlags.Solid) != 0;
                 if (!solid && !(vertical && below && g.OneWayAllowed && !ignoreOneWay && (flags & TileFlags.OneWay) != 0)) continue;
-                hit = AtRest(box, new RectF(x * ts + g.Origin.X, y * ts + g.Origin.Y, ts, ts), vertical, forward, slop);
+                var tile = new RectF(x * ts + g.Origin.X, y * ts + g.Origin.Y, ts, ts);
+                if (!exact) hit = Across(box, tile, vertical) && Near(box, tile, vertical, forward);
+                else if (AtRest(box, tile, vertical, forward) == 0) hit = true;
+                // The edge is a sum: at or past the face of row r, and not inside it by the mover's count.
+                else hit = forward && inside < r && edge >= (float)r * ts;
             }
             if (hit && !sources.Contains(g.Source)) sources.Add(g.Source);
         }
@@ -287,18 +307,33 @@ internal static class TileSweep
         {
             var s = b.Rect;
             if (b.OneWay && (ignoreOneWay || !(vertical && below))) continue;
-            bool across = vertical ? box.X < s.Right - Tolerance && box.Right > s.X + Tolerance : box.Y < s.Bottom - Tolerance && box.Bottom > s.Y + Tolerance;
-            if (!across || !AtRest(box, s, vertical, forward, Tolerance)) continue;
+            if (!Across(box, s, vertical) || !Near(box, s, vertical, forward)) continue;
             if (!sources.Contains(b.Source)) sources.Add(b.Source);
         }
     }
 
-    /// <summary>Whether <paramref name="box"/> is where <paramref name="obstacle"/> would stop it, going toward larger coordinates (<paramref name="forward"/>) or smaller ones along the axis.</summary>
-    private static bool AtRest(RectF box, RectF obstacle, bool vertical, bool forward, float slop)
+    /// <summary>How far <paramref name="box"/> is from where <paramref name="obstacle"/> would stop it, going toward larger coordinates (<paramref name="forward"/>) or smaller ones along the axis: 0 when it is there.</summary>
+    private static float AtRest(RectF box, RectF obstacle, bool vertical, bool forward)
     {
         float here = vertical ? box.Y : box.X;
         float stop = vertical ? (forward ? obstacle.Top - box.Height : obstacle.Bottom) : (forward ? obstacle.Left - box.Width : obstacle.Right);
-        return slop == 0 ? here == stop : MathF.Abs(here - stop) <= slop;
+        return here - stop;
+    }
+
+    /// <summary>Whether the two overlap across the axis by more than <see cref="Tolerance"/>, as <see cref="Hits"/> counts it.</summary>
+    private static bool Across(RectF box, RectF s, bool vertical) => vertical
+        ? box.X < s.Right - Tolerance && box.Right > s.X + Tolerance
+        : box.Y < s.Bottom - Tolerance && box.Bottom > s.Y + Tolerance;
+
+    /// <summary>
+    /// Every edge a sum: the box is within <see cref="Tolerance"/> of where the surface would stop it, or its edge is
+    /// at or past the face and <see cref="Hits"/> does not count it inside (the depth a move may end at).
+    /// </summary>
+    private static bool Near(RectF box, RectF s, bool vertical, bool forward)
+    {
+        if (MathF.Abs(AtRest(box, s, vertical, forward)) <= Tolerance) return true;
+        if (vertical) return forward ? box.Bottom >= s.Y && !(box.Bottom > s.Y + Tolerance) : box.Y <= s.Bottom && !(box.Y < s.Bottom - Tolerance);
+        return forward ? box.Right >= s.X && !(box.Right > s.X + Tolerance) : box.X <= s.Right && !(box.X < s.Right - Tolerance);
     }
 
     /// <summary>Overlap deeper than <paramref name="eps"/> on both axes (with 0: <see cref="RectF.Intersects"/>, strict).</summary>
