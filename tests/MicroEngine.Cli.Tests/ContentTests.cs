@@ -110,6 +110,76 @@ public sealed class ContentTests
     }
 
     [TestMethod]
+    public void Anchors_between_two_pixels_are_warned_about_once_per_file()
+    {
+        // Trail Duel's fx.sheet: a pivot of (0.5, 0.75) on a 25x30 cell is an anchor at (12.5, 22.5), so a frame drawn
+        // at a whole position lies half a pixel off and two machines draw it a pixel apart.
+        using var content = Good()
+            .Bytes("fx/flame.png", Png(Solid(75, 30, 50)))
+            .Bytes("fx/rocks.png", Png(Solid(60, 30, 60)))
+            .Bytes("fx/claw.png", Png(Solid(64, 32, 70)))
+            .Text("fx/fx.sheet", """
+                { "sheets": [
+                    { "image": "claw.png", "name": "claw", "cell": [32, 32], "pivot": [0.5, 0.5] },
+                    { "image": "flame.png", "name": "flame", "cell": [25, 30], "pivot": [0.5, 0.75] },
+                    { "image": "rocks.png", "name": "rocks", "cell": [30, 30], "pivot": [0.5, 0.7] } ] }
+                """)
+            .Text("fx/whole.sheet", """{ "sheets": [ { "image": "flame.png", "name": "whole", "cell": [25, 30], "origin": [12, 22] }, { "image": "rocks.png", "name": "tenths", "cell": [30, 30], "pivot": [0.1, 0.9] } ] }""");
+        var report = ContentTool.Check(content.Root);
+        string all = string.Join("\n", report.Issues);
+        Assert.AreEqual(0, report.Errors.Count, all);
+        var warning = report.Warnings.Single();
+        Assert.AreEqual("fx/fx.sheet", warning.Path, all);
+        StringAssert.Contains(warning.Message, "3 frames", "the three frames of the flame; the claw (16, 16) and the rocks (15, 21) are whole");
+        StringAssert.Contains(warning.Message, "'flame0'");
+        StringAssert.Contains(warning.Message, "(12.5, 22.5)");
+        StringAssert.Contains(warning.Message, "25x30");
+        StringAssert.Contains(warning.Message, "\"origin\"", "it says what to write instead");
+        Assert.AreEqual(0, Cli.RunAsync(["content", "check", "--content", content.Root]).Result, "a warning does not fail the check");
+    }
+
+    [TestMethod]
+    public void The_points_and_boxes_of_a_sheet_are_named_as_constants()
+    {
+        // Neon Rift's sprites.sheet: "shoulder" and "tip" on the gun poses, "hit" and "hurt" boxes, typed as strings.
+        using var content = new Folder()
+            .Bytes("hero.png", Png(Solid(32, 8, 1))).Bytes("drone.png", Png(Solid(16, 8, 2))).Bytes("rock.png", Png(Solid(8, 8, 3)))
+            .Text("sprites.sheet", """
+                { "sheets": [
+                    { "image": "hero.png", "name": "hero", "cell": [8, 8],
+                      "points": { "shoulder": [3, 2], "tip": [[7, 2], [7, 3], null, [6, 1]] },
+                      "boxes": { "hurt": [1, 0, 6, 8] } },
+                    { "image": "drone.png", "name": "drone", "cell": [8, 8], "points": { "tip": [0, 4] }, "boxes": { "hit": [0, 0, 8, 8], "hit_carrier": [0, 4, 8, 4] } },
+                    { "image": "rock.png", "name": "rock" } ] }
+                """)
+            .Text("plain.sheet", """{ "sheets": [ { "image": "rock.png", "name": "pebble" } ] }""")
+            .Text("Boxes.sheet", """{ "sheets": [ { "image": "rock.png", "name": "crate", "boxes": { "solid": [0, 0, 8, 8] } } ] }""");
+        string code = ContentTool.Names(content.Root, "MyGame", "GameContent");
+        string Group(string owner, string name)
+        {
+            int from = code.IndexOf("public static class " + owner, StringComparison.Ordinal);
+            int at = code.IndexOf("public static class " + name + "\n", from, StringComparison.Ordinal);
+            Assert.IsTrue(from >= 0 && at > from, $"{owner}.{name}:\n{code}");
+            return code[at..code.IndexOf('}', at)];
+        }
+        string points = Group("Sprites", "Points");
+        StringAssert.Contains(points, "public const string Shoulder = \"shoulder\";");
+        StringAssert.Contains(points, "public const string Tip = \"tip\";");
+        Assert.AreEqual(2, points.Split("public const string").Length - 1, "each name once, however many frames carry it:\n" + points);
+        string boxes = Group("Sprites", "Boxes");
+        StringAssert.Contains(boxes, "public const string Hurt = \"hurt\";");
+        StringAssert.Contains(boxes, "public const string Hit = \"hit\";");
+        StringAssert.Contains(boxes, "public const string HitCarrier = \"hit_carrier\";");
+        StringAssert.Contains(code, "The points of its frames, by the name sprite.Point(name) takes.");
+        StringAssert.Contains(code, "The boxes of its frames, by the name sprite.Box(name) takes.");
+
+        string plain = code[code.IndexOf("public static class Plain", StringComparison.Ordinal)..];
+        plain = plain[..plain.IndexOf("\n    }", StringComparison.Ordinal)];
+        Assert.IsFalse(plain.Contains("class Points", StringComparison.Ordinal) || plain.Contains("class Boxes", StringComparison.Ordinal), "a sheet without points or boxes gets neither class:\n" + plain);
+        StringAssert.Contains(Group("Boxes", "BoxNames"), "public const string Solid = \"solid\";", "a class cannot hold a member of its own name");
+    }
+
+    [TestMethod]
     public void Every_problem_names_its_file_and_says_what_to_do()
     {
         using var content = Good()

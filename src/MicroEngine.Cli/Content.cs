@@ -103,6 +103,29 @@ public static class ContentTool
         }
     }
 
+    /// <summary>
+    /// The frames of a sheet whose anchor lies on a fraction of a pixel, as one message: drawn at a whole position
+    /// such a frame is between two pixels, and graphics hardware differs on which one each texel lands on.
+    /// </summary>
+    private static string? FractionalAnchors(SpriteSheet sheet)
+    {
+        static bool Whole(float v) => MathF.Abs(v - MathF.Round(v)) < 0.01f;
+        static string At(float v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+        SheetFrame? first = null;
+        int count = 0;
+        foreach (var frame in sheet.Frames)
+        {
+            if (Whole(frame.Origin.X) && Whole(frame.Origin.Y)) continue;
+            first ??= frame;
+            count++;
+        }
+        if (first is null) return null;
+        var o = first.Origin;
+        return $"{count} {(count == 1 ? "frame has its" : "frames have their")} anchor between two pixels (the first is '{first.Name}', {first.Image.Width}x{first.Image.Height}, anchored at ({At(o.X)}, {At(o.Y)})). "
+            + "Drawn at a whole position such a frame lies a fraction of a pixel off, and pixel art then shows a pixel apart on different graphics hardware. "
+            + $"Give the anchor in whole pixels (\"origin\": [{At(MathF.Floor(o.X))}, {At(MathF.Floor(o.Y))}]) or a pivot that gives one; smooth, filtered art can ignore this.";
+    }
+
     private static SpriteSheet? Describe(string contentDir, string path, HashSet<string> files, out string? image)
     {
         image = null;
@@ -218,7 +241,10 @@ public static class ContentTool
                     try
                     {
                         if (Describe(contentDir, path, set, out _) is { } sheet)
+                        {
                             foreach (string stray in StrayMarks(sheet)) Warn(stray);
+                            if (FractionalAnchors(sheet) is { } between) Warn(between);
+                        }
                     }
                     catch (Exception e) when (e is InvalidDataException or FileNotFoundException or NotSupportedException)
                     {
@@ -364,7 +390,7 @@ public static class ContentTool
 
     /// <summary>
     /// The C# file that names every content file as a constant holding its path, in classes that follow the folders.
-    /// A sheet, an Aseprite file or an atlas becomes a class with its <c>Path</c> and the names of its sprites, strips
+    /// A sheet, an Aseprite file or an atlas becomes a class with its <c>Path</c> and the names of its sprites, strips, points, boxes
     /// (the numbered frames <c>atlas.Frames</c> takes) and clips, so a name that no longer exists fails to compile.
     /// </summary>
     public static string Names(string contentDir, string @namespace, string className)
@@ -458,13 +484,18 @@ public static class ContentTool
             Group(code, depth + 1, "Sprites", "The sprites, by the name atlas[name] takes.", names, id);
             if (strips.Count > 0) Group(code, depth + 1, "Strips", "Runs of numbered sprites, by the name atlas.Frames(name) takes.", strips, id);
             if (sheet.Clips.Count > 0) Group(code, depth + 1, "Clips", "The animations, by the name atlas.Clip(name) and an Animator take.", [.. sheet.Clips.Select(c => c.Name)], id);
+            // Each name once, in the order the frames first carry it.
+            string[] points = [.. sheet.Frames.SelectMany(f => f.Points).Select(p => p.Name).Distinct(StringComparer.Ordinal)];
+            string[] boxes = [.. sheet.Frames.SelectMany(f => f.Boxes).Select(b => b.Name).Distinct(StringComparer.Ordinal)];
+            if (points.Length > 0) Group(code, depth + 1, "Points", "The points of its frames, by the name sprite.Point(name) takes.", points, id);
+            if (boxes.Length > 0) Group(code, depth + 1, "Boxes", "The boxes of its frames, by the name sprite.Box(name) takes.", boxes, id);
             code.Append(indent).Append("}\n");
         }
 
         private static void Group(StringBuilder code, int depth, string name, string summary, IReadOnlyList<string> values, string owner)
         {
             // A class cannot hold a member of its own name ("sprites.sheet" would hold a class Sprites).
-            if (name == owner) name = name[..^1] + "Names";
+            if (name == owner) name = (name == "Boxes" ? "Box" : name[..^1]) + "Names";
             string indent = new(' ', depth * 4);
             code.Append('\n').Append(indent).Append("/// <summary>").Append(summary).Append("</summary>\n");
             code.Append(indent).Append("public static class ").Append(name).Append('\n').Append(indent).Append("{\n");
