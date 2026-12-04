@@ -12,8 +12,8 @@ namespace TrailDuel.Tests;
 [TestClass]
 public sealed class AchievementBannerTests
 {
-    private static Achievement? Shown(Harness h) => h.Game.Banners.Current;
-    private static int Waiting(Harness h) => h.Game.Banners.Pending;
+    private static Achievement? Shown(Harness h) => h.Game.Banner.Current;
+    private static int Waiting(Harness h) => h.Game.Banner.Queue.Pending;
 
     [TestMethod]
     public void TheEvolutionsBannerComesUpWithTheUnlockAndLeavesAfterItsTime()
@@ -69,7 +69,7 @@ public sealed class AchievementBannerTests
         for (int i = 0; i < 30; i++)
         {
             again.StepForTest();
-            Assert.IsNull(again.Banners.Current);
+            Assert.IsNull(again.Banner.Current);
         }
         Assert.IsInstanceOfType<OverworldScene>(again.Scenes.Current);
     }

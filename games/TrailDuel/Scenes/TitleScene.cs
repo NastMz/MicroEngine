@@ -79,12 +79,7 @@ internal sealed class TitleScene(TrailDuelGame game) : Scene
                 else game.StartNewGame();
                 break;
             case "QUIT": Game.Quit(); break;
-            case "ACHIEVEMENTS":
-                var list = new DemoKit.AchievementList(game.Achievements, UiKit.Theme);
-                list.Moved += () => Audio.Play("move", 0.6f);
-                list.Closed += () => Audio.Play("cancel", 0.6f);
-                Game.Scenes.Push(list);
-                break;
+            case "ACHIEVEMENTS": Game.Scenes.Push(new AchievementsScene()); break;
             default: Game.Scenes.Push(new ControlsScene()); break;
         }
     }
@@ -141,4 +136,36 @@ internal sealed class TitleScene(TrailDuelGame game) : Scene
         }
         Font.DrawShadowed(r, "made with MicroEngine", new Vector2(4, 170), Pal.Cream, Pal.Ink);
     }
+}
+
+/// <summary>The achievements, over the dimmed title: the engine's list in the look of the game's boxes. Cancel, pause and confirm close it.</summary>
+internal sealed class AchievementsScene : Scene
+{
+    public override bool IsOverlay => true;
+
+    public override void Enter()
+    {
+        var list = new AchievementList(Game.Achievements);
+        list.Cursor.Moved += () => Audio.Play("move", 0.6f);
+        Widgets.Space = UiSpace.Canvas;
+        Widgets.Theme = UiKit.Theme;
+        Widgets.PointerInput = false;       // a list moved with the keys, the pad and the touch d-pad, like every menu of the game
+        Widgets.Content = list;
+    }
+
+    public override void Update(float dt)
+    {
+        foreach (string close in CloseActions)
+        {
+            if (!Input.Pressed(close)) continue;
+            Input.Consume(close);           // the title under it does not act on the same press
+            Audio.Play("cancel", 0.6f);
+            Game.Scenes.Pop();
+            return;
+        }
+    }
+
+    private static readonly string[] CloseActions = ["cancel", "pause", "confirm"];
+
+    public override void Draw(IRenderer r) => r.FillRect(TrailDuelGame.Canvas, Color.Black.WithAlpha(0.55f));
 }

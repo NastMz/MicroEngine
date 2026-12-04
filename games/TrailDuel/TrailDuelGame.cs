@@ -1,9 +1,11 @@
+using System.Numerics;
 using MicroEngine;
 using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Input;
 using MicroEngine.Kernel;
 using MicroEngine.Scenes;
+using MicroEngine.UI;
 using TrailDuel.Rules;
 using TrailDuel.Scenes;
 using TrailDuel.Sound;
@@ -31,17 +33,11 @@ public sealed class TrailDuelGame : Game
     /// <summary>The save id every release has used: it names the save folder, so it never changes.</summary>
     protected override string SaveId => "TrailDuel";
 
-    /// <summary>The unlock banners, drawn above every scene.</summary>
-    public DemoKit.AchievementBanners Banners { get; } = new() { Theme = Ui.UiKit.Theme };
+    /// <summary>The unlock banner, in the game's own widgets (<see cref="Game.Overlay"/>): it stays up while scenes change.</summary>
+    internal AchievementBanner Banner { get; private set; } = null!;
 
-    /// <summary>
-    /// Declares the achievements, kept in the game's saves, before the engine is composed (so it adds their module), and
-    /// advances the banners every step.
-    /// </summary>
-    public override void Configure(EngineBuilder builder) => Banners.Attach(builder, TrackAchievements(TrailAchievements.Catalog));
-
-    /// <summary>The unlock banners stay up while scenes change.</summary>
-    protected override void DrawAboveScenes(MicroEngine.Graphics.IRenderer canvas) => Banners.Draw(canvas, Font);
+    /// <summary>Declares the achievements, kept in the game's saves, before the engine is composed (so it adds their module).</summary>
+    public override void Configure(EngineBuilder builder) => TrackAchievements(TrailAchievements.Catalog);
 
     /// <summary>The virtual canvas in pixels: every screen is laid out on it.</summary>
     public const int CanvasWidth = 320, CanvasHeight = 180;
@@ -99,6 +95,10 @@ public sealed class TrailDuelGame : Game
         MusicBank.Register(Audio, Assets);
         Audio.MusicVolume = 0.6f;
         Achievements.Unlocked += _ => Audio.Play("sparkle", 0.8f);
+        // The banner is drawn on the canvas, in the look of the game's boxes, four pixels under the top edge.
+        Overlay.Space = UiSpace.Canvas;
+        Overlay.Theme = Ui.UiKit.Theme;
+        Overlay.Content = new Layer().Add(Banner = new AchievementBanner(Achievements), Anchor.Top, new Vector2(0, 4));
         if (_debugStart is { Length: > 0 } debug && DebugStart.Create(this, debug) is { } scene) Scenes.Push(scene);
         else Scenes.Push(new TitleScene(this));
     }
