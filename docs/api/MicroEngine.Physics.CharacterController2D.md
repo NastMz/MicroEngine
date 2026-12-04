@@ -263,6 +263,14 @@ through. For solids that depend on how they are met: a hidden block that only a 
 a gate that lets one character through. Null (the default) asks nothing. It needs a backend that declares
 [FilterPredicates](MicroEngine.Physics.PhysicsCapabilities.md); it may read the world but not query or change it.
 
+<p>The answer is taken before the move, with the character where the step found it: a step moves sideways
+and then up or down in one move, so a rule about where the character will be after its sideways movement
+(the column its head ends in) reads [Position](MicroEngine.Physics.CharacterController2D.md#MicroEngine_Physics_CharacterController2D_Position) and [Velocity](MicroEngine.Physics.CharacterController2D.md#MicroEngine_Physics_CharacterController2D_Velocity) and works it out, or is
+written after [Step](MicroEngine.Physics.CharacterController2D.md#MicroEngine_Physics_CharacterController2D_Step_System_Single_MicroEngine_Physics_CharacterInput__) from the step's result (place the character and [Launch](MicroEngine.Physics.CharacterController2D.md#MicroEngine_Physics_CharacterController2D_Launch_System_Numerics_Vector2_System_Boolean_) it).
+The tries of a corner correction ([CornerCorrection](MicroEngine.Physics.CharacterMotion.md#MicroEngine_Physics_CharacterMotion_CornerCorrection)) are part of the move the
+ceiling cut: a shape keeps the answer it had for that move, so a solid that depends on where the character
+is cannot be skirted by a try from a little to the side.</p>
+
 ```csharp
 public Func<CharacterController2D, ShapeId, bool>? Solid { get; set; }
 ```

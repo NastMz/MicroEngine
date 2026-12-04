@@ -58,7 +58,7 @@ public TilePhysicsWorld2D()
 
 ### <a id="MicroEngine_Physics_Tiles_TilePhysicsWorld2D_ContactDistance"></a> ContactDistance
 
-The distance within which a surface counts as touching a box at the end of a move (the ground probe).
+The distance within which a kinematic body over a solid that pushes counts as riding it, and is carried when the solid moves.
 
 ```csharp
 public const float ContactDistance = 0.01

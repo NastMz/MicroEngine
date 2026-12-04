@@ -80,11 +80,10 @@ public sealed class TileMotionAgreementTests
     public void With_the_origin_at_the_box_corner_the_controller_moves_as_TileMotion_does()
     {
         var outcome = Walk(offset: new Vector2(5, 5));
-        // Every step is identical, position and stopped sides, except a graze: one step of this walk.
-        Assert.IsTrue(outcome.Apart <= 2, $"positions apart in {outcome.Apart} steps");
-        Assert.AreEqual(outcome.Apart, outcome.Grazes, "every difference is a move that ended less than 0.001 inside a tile");
-        Assert.AreEqual(outcome.Apart, outcome.FlagsApart, "and the stopped sides differ only there");
-        Assert.IsTrue(outcome.Worst < 1e-3f, $"worst {outcome.Worst}");
+        // Every step is identical, position and stopped sides: the box's left and top edges are the body's
+        // position, and the world counts with the helper's arithmetic.
+        Assert.AreEqual(0, outcome.Apart, $"positions apart, worst {outcome.Worst}");
+        Assert.AreEqual(0, outcome.FlagsApart, "stopped sides apart");
     }
 
     [TestMethod]

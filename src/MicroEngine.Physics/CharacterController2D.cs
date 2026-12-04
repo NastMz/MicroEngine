@@ -283,8 +283,11 @@ public sealed class CharacterController2D : IStateHashed
     private readonly Vector2 _up, _right;
     private CharacterMotion _motion;
     private float _run, _rise;
-    private float _coyote, _buffer, _drop, _lock, _air;
+    private float _coyote, _buffer, _drop, _lock, _air, _airWas;
     private Func<ShapeId, bool>? _where;
+    // What Solid answered for the move a ceiling cut: the corner correction's tries are part of that move.
+    private readonly List<(ShapeId Shape, bool Solid)> _answers = [];
+    private bool _recording, _replaying;
     private int _airJumps;
     private BodyId _groundBody;
     private Vector2 _groundAt, _restAt;
@@ -416,6 +419,13 @@ public sealed class CharacterController2D : IStateHashed
     /// through. For solids that depend on how they are met: a hidden block that only a head coming from below finds,
     /// a gate that lets one character through. Null (the default) asks nothing. It needs a backend that declares
     /// <see cref="PhysicsCapabilities.FilterPredicates"/>; it may read the world but not query or change it.
+    /// <para>The answer is taken before the move, with the character where the step found it: a step moves sideways
+    /// and then up or down in one move, so a rule about where the character will be after its sideways movement
+    /// (the column its head ends in) reads <see cref="Position"/> and <see cref="Velocity"/> and works it out, or is
+    /// written after <see cref="Step"/> from the step's result (place the character and <see cref="Launch"/> it).
+    /// The tries of a corner correction (<see cref="CharacterMotion.CornerCorrection"/>) are part of the move the
+    /// ceiling cut: a shape keeps the answer it had for that move, so a solid that depends on where the character
+    /// is cannot be skirted by a try from a little to the side.</para>
     /// </summary>
     public Func<CharacterController2D, ShapeId, bool>? Solid { get; set; }
     /// <summary>What happened in the latest <see cref="Step"/>.</summary>
@@ -502,8 +512,11 @@ public sealed class CharacterController2D : IStateHashed
             }
             else
             {
+                // The latest step ended in the air and the game says it ended on the ground: that step is the
+                // landing, not part of the flight, as in a landing made by a step.
                 Events |= CharacterEvents.Landed;
                 LandingSpeed = MathF.Max(0, -_rise);
+                _air = _airWas;
             }
         }
         _rise = 0;
@@ -531,6 +544,7 @@ public sealed class CharacterController2D : IStateHashed
             CoyoteTime = _coyote, JumpBuffer = _buffer, DropThroughTime = _drop, WallJumpLockTime = _lock,
             AirJumpsUsed = _airJumps, AirTime = _air, LandingSpeed = LandingSpeed, Events = Events, LastMove = LastMove,
             Rest = position == _restAt ? null : _restAt,
+            AirTimeBefore = _airWas,
         };
     }
 
@@ -570,6 +584,7 @@ public sealed class CharacterController2D : IStateHashed
         _lock = state.WallJumpLockTime;
         _airJumps = state.AirJumpsUsed;
         _air = state.AirTime;
+        _airWas = state.AirTimeBefore ?? state.AirTime;
         LandingSpeed = state.LandingSpeed;
         Events = state.Events;
         LastMove = state.LastMove;
@@ -588,6 +603,7 @@ public sealed class CharacterController2D : IStateHashed
         Events = CharacterEvents.None;
         if (dt == 0) return LastMove;
         var m = _motion;
+        _airWas = _air;
         bool wasGrounded = IsGrounded, wasOnWall = IsOnWall;
         bool actFirst = m.Order == CharacterStepOrder.ActThenCarry;
         bool carried = !actFirst && Carry();
@@ -679,28 +695,43 @@ public sealed class CharacterController2D : IStateHashed
                 _rise = MathF.Max(_rise, -m.WallSlideSpeed);
             if (_rise <= 0) IsJumping = false;
             var delta = _right * (_run * dt) + _up * (_rise * dt);
-            var from = m.CornerCorrection > 0 && _rise > 0 ? World.PositionOf(Body) : default;
+            bool corners = m.CornerCorrection > 0 && _rise > 0;
+            var from = corners ? World.PositionOf(Body) : default;
+            _answers.Clear();
+            _recording = corners && Solid is not null;
             result = World.Move(Body, delta, filter);
-            if (m.CornerCorrection > 0 && _rise > 0 && result.HitCeiling && CorrectCorner(from, delta, filter, ref result))
-                Events |= CharacterEvents.CornerCorrected;
+            _recording = false;
+            if (corners && result.StoppedGoing(_up))
+            {
+                _replaying = Solid is not null;
+                bool corrected = CorrectCorner(from, delta, filter, ref result);
+                _replaying = false;
+                if (corrected) Events |= CharacterEvents.CornerCorrected;
+            }
         }
 
-        // Walls: the first one touched, and no speed into any of them.
-        bool onWall = false;
+        // Walls: the first one touched, and no speed into one that stopped the move. A wall or a ceiling that is
+        // near and was not reached takes nothing: the step that is cut by it is the one that does.
+        bool onWall = false, ceiling = false;
         var wallNormal = Vector2.Zero;
         foreach (ref readonly var contact in result.Contacts)
         {
             float along = Vector2.Dot(contact.Normal, _up);
-            if (along >= MoveResult.GroundThreshold || along <= -MoveResult.GroundThreshold) continue;
+            if (along >= MoveResult.GroundThreshold) continue;
+            if (along <= -MoveResult.GroundThreshold)
+            {
+                ceiling |= contact.Stopped;
+                continue;
+            }
             if (!onWall) wallNormal = contact.Normal;
             onWall = true;
-            if (Vector2.Dot(contact.Normal, _right) * _run < 0) _run = 0;
+            if (contact.Stopped && Vector2.Dot(contact.Normal, _right) * _run < 0) _run = 0;
         }
         if (onWall && !wasOnWall) Events |= CharacterEvents.HitWall;
         IsOnWall = onWall;
         WallNormal = wallNormal;
 
-        if (result.HitCeiling && _rise > 0)
+        if (ceiling && _rise > 0)
         {
             _rise = m.CeilingReboundSpeed > 0 ? -m.CeilingReboundSpeed : 0;
             IsJumping = false;
@@ -809,8 +840,20 @@ public sealed class CharacterController2D : IStateHashed
     {
         var filter = passOneWay ? Filter with { PassOneWay = true } : Filter;
         if (Solid is null) return filter;
-        _where ??= shape => (Filter.Where is null || Filter.Where(shape)) && (Solid is null || Solid(this, shape));
+        _where ??= Considers;
         return filter with { Where = _where };
+    }
+
+    private bool Considers(ShapeId shape)
+    {
+        if (Filter.Where is not null && !Filter.Where(shape)) return false;
+        if (Solid is null) return true;
+        if (_replaying)
+            foreach (var (asked, answer) in _answers)
+                if (asked == shape) return answer;
+        bool solid = Solid(this, shape);
+        if (_recording) _answers.Add((shape, solid));
+        return solid;
     }
 
     /// <summary>
@@ -830,7 +873,7 @@ public sealed class CharacterController2D : IStateHashed
             // The nudge itself must be free: no wall on that side.
             if (Vector2.DistanceSquared(across.Delta, nudge) > 1e-6f * nudge.LengthSquared()) continue;
             var up = World.Move(Body, delta, filter);
-            if (up.HitCeiling) continue;
+            if (up.StoppedGoing(_up)) continue;
             result = up;
             return true;
         }
@@ -861,6 +904,7 @@ public sealed class CharacterController2D : IStateHashed
         hash.Add(IsSkidding);
         hash.Add(_air);
         hash.Add(LandingSpeed);
+        hash.Add(_airWas);
     }
 }
 
@@ -909,6 +953,8 @@ public readonly struct CharacterState
     public MoveResult LastMove { get; init; }
     /// <summary>Where the body was after the character's latest step, when something has moved it since (a pushing solid); null when it is where the step left it.</summary>
     internal Vector2? Rest { get; init; }
+    /// <summary>The air time before the character's latest step; null (a state built by the game) is <see cref="AirTime"/>.</summary>
+    internal float? AirTimeBefore { get; init; }
 }
 
 /// <summary>How a <see cref="TopDownController2D"/> moves, in the physics world's units and seconds.</summary>

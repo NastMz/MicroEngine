@@ -35,7 +35,7 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
     public const PhysicsCapabilities Declared = PhysicsCapabilities.TileGeometry | PhysicsCapabilities.OneWayPlatforms | PhysicsCapabilities.MovingSolids
         | PhysicsCapabilities.ShapeInspection | PhysicsCapabilities.ShapeQueries | PhysicsCapabilities.FilterPredicates;
 
-    /// <summary>The distance within which a surface counts as touching a box at the end of a move (the ground probe).</summary>
+    /// <summary>The distance within which a kinematic body over a solid that pushes counts as riding it, and is carried when the solid moves.</summary>
     public const float ContactDistance = 0.01f;
 
     /// <summary>The side of the broad phase's cells, in world units (four 16-pixel tiles).</summary>
@@ -386,8 +386,14 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         return _bodySlots[(int)body.Index];
     }
 
-    private static RectF BoxOf(Vector2 position, in ShapeDescription d) =>
-        new(position.X + d.Offset.X - d.Size.X / 2, position.Y + d.Offset.Y - d.Size.Y / 2, d.Size.X, d.Size.Y);
+    /// <summary>The box's top-left corner relative to the body's origin: zero for a body whose origin is that corner.</summary>
+    private static Vector2 CornerOf(in ShapeDescription d) => new(d.Offset.X - d.Size.X / 2, d.Offset.Y - d.Size.Y / 2);
+
+    private static RectF BoxOf(Vector2 position, in ShapeDescription d)
+    {
+        var corner = CornerOf(d);
+        return new(position.X + corner.X, position.Y + corner.Y, d.Size.X, d.Size.Y);
+    }
 
     // ------------------------------------------------------------------ moves
 
@@ -429,27 +435,31 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         var box = BoxOf(b.Position, description);
         var position = b.Position;
 
-        box = TileSweep.Sweep(box, delta.X, horizontal: true, grids, boxes, passOneWay, compatible: false, out bool blockedX, out int hitX);
+        // An edge that is the body's own position is an exact number; one that is a sum carries the rounding allowance.
+        var corner = CornerOf(description);
+        var near = new Vector2(corner.X == 0 ? 0 : TileSweep.Tolerance, corner.Y == 0 ? 0 : TileSweep.Tolerance);
+
+        box = TileSweep.Sweep(box, delta.X, horizontal: true, grids, boxes, passOneWay, compatible: false, out bool blockedX, out int hitX, near);
         if (blockedX)
         {
-            position.X = box.X - description.Offset.X + description.Size.X / 2;
+            position.X = box.X - corner.X;
             AddContact(hitX, new Vector2(-MathF.Sign(delta.X), 0), stopped: true);
         }
         else position.X += delta.X;
 
-        box = TileSweep.Sweep(box, delta.Y, horizontal: false, grids, boxes, passOneWay, compatible: false, out bool blockedY, out int hitY);
+        box = TileSweep.Sweep(box, delta.Y, horizontal: false, grids, boxes, passOneWay, compatible: false, out bool blockedY, out int hitY, near);
         if (blockedY)
         {
-            position.Y = box.Y - description.Offset.Y + description.Size.Y / 2;
+            position.Y = box.Y - corner.Y;
             AddContact(hitY, new Vector2(0, -MathF.Sign(delta.Y)), stopped: true);
         }
         else position.Y += delta.Y;
 
-        // What the box touches where it ends: below (ground), above, left, right.
-        Probe(box, ContactDistance, horizontal: false, grids, boxes, passOneWay, new Vector2(0, -1));
-        Probe(box, -ContactDistance, horizontal: false, grids, boxes, passOneWay, new Vector2(0, 1));
-        Probe(box, -ContactDistance, horizontal: true, grids, boxes, passOneWay, new Vector2(1, 0));
-        Probe(box, ContactDistance, horizontal: true, grids, boxes, passOneWay, new Vector2(-1, 0));
+        // What the box is flush against where it ends: below (ground), above, left, right.
+        Probe(box, new Vector2(0, -1), grids, boxes, passOneWay, near);
+        Probe(box, new Vector2(0, 1), grids, boxes, passOneWay, near);
+        Probe(box, new Vector2(1, 0), grids, boxes, passOneWay, near);
+        Probe(box, new Vector2(-1, 0), grids, boxes, passOneWay, near);
 
         var moved = position - b.Position;
         b.Position = position;
@@ -457,10 +467,10 @@ public sealed class TilePhysicsWorld2D : IPhysicsWorld2D, IStateHashed
         return new MoveResult(position, moved, Up, System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_contacts));
     }
 
-    private void Probe(RectF box, float d, bool horizontal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool passOneWay, Vector2 normal)
+    private void Probe(RectF box, Vector2 normal, ReadOnlySpan<GridObstacle> grids, ReadOnlySpan<BoxObstacle> boxes, bool passOneWay, Vector2 near)
     {
         _touching.Clear();
-        TileSweep.Touching(box, d, horizontal, grids, boxes, passOneWay, _touching);
+        TileSweep.Flush(box, normal, grids, boxes, passOneWay, near, _touching);
         foreach (int source in _touching) AddContact(source, normal);
     }
 

@@ -67,6 +67,16 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   in a layer each ([Tile levels](../manual/physics.md#tile-levels)).
 - The physics playground's character room is one motion read as what the player feels, with a run and a plank to
   drop through.
+- **A character acts on what stopped it.** A wall takes a character's sideways speed and a ceiling ends its rise in
+  the step whose move they cut, on both backends; a surface that is near and was not reached takes nothing.
+- **The tile backend is exact.** A surface is touched (`OnGround`, `HitWall`, `IsOnWall`) by a box that is flush
+  with it, no longer by one within a hundredth of a unit. A body whose origin is its box's top-left corner moves as
+  `TileMotion.Move` moves a box, bit for bit: a tile stops a move that would enter it by any amount on the box's
+  left and top, and a landing within `LandingReach` closes the whole way to the floor.
+- **A corner correction does not skirt a solid that depends on where the character is**: the tries keep the
+  answers `Solid` gave for the move the ceiling cut.
+- **`AirTime` after `StandOn`** is the flight up to the step the game ended on the ground, as after a landing made
+  by a step.
 ### Time: tweens a cutscene waits for, timers and machines outside a scene, exact and countable times
 
 - **A coroutine waits for a tween.** `Tweens.Add` returns the `Tween`; `yield return Tweens.Add(0.9f, apply, ease)`
