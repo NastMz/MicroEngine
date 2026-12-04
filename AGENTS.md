@@ -49,7 +49,13 @@ sufficient without previous chats or agent memory.
   changes while the game runs, ADR 0070) and [`odd/tasks/graphics-3.md`](odd/tasks/graphics-3.md) (draw order,
   post-processing chains, the window stage and mip levels, ADR 0071); scene systems, state machines, pointer bindings,
   save versions, the ECS package, content files, audio effects and the physics contract's version 2 are ADRs 0060 to
-  0068.
+  0068. The four demos were then moved onto those capabilities under the rule that nothing a player sees or a script
+  records changes (`odd/tasks/demo-modern-1/`, one record per game with what it replaced, what it kept and why), and
+  what stopped them was closed in the engine in two rounds: `odd/tasks/gaps-*.md` (time, character, drawing,
+  interface; ADRs 0074 to 0077) and `odd/tasks/gaps2-*.md` (the exact contact rule and per-move solids, immediate
+  state changes and timers that count as a hand-kept clock, achievements on screen and widgets above scenes; ADRs
+  0078 to 0080). Audio decoders and spatial sound are ADR 0072; runs nobody plays, which take nothing from the
+  machine, ADR 0073.
 - CI ([docs/ci.md](docs/ci.md), ADR 0013): `ci.yml` runs the checks a change needs, once per content (evidence),
   the SDK check included; `validate.yml` runs everything on demand; `platforms.yml` holds the monthly and manual
   macOS, Android and iOS experiments of [`platforms/`](platforms/README.md), which are not supported platforms. Demos
