@@ -22,12 +22,12 @@ public readonly struct MachineSnapshot<TState> : IEquatable<MachineSnapshot<TSta
 
 ## Constructors
 
-### <a id="MicroEngine_MachineSnapshot_1__ctor__0_System_Single_System_Int32_"></a> MachineSnapshot\(TState, float, int\)
+### <a id="MicroEngine_MachineSnapshot_1__ctor__0_System_Single_System_Int32_System_Nullable_System_Single__"></a> MachineSnapshot\(TState, float, int, float?\)
 
 A machine's state and how long it has been in it, to save and restore (`Restore`).
 
 ```csharp
-public MachineSnapshot(TState State, float Time, int Steps = 0)
+public MachineSnapshot(TState State, float Time, int Steps = 0, float? SummedTime = null)
 ```
 
 #### Parameters
@@ -43,6 +43,11 @@ Seconds in that state.
 `Steps` [int](https://learn.microsoft.com/dotnet/api/system.int32)
 
 Updates in that state (`Steps`).
+
+`SummedTime` [float](https://learn.microsoft.com/dotnet/api/system.single)?
+
+The seconds in that state as a single-precision sum (`SummedTime`); null,
+what a save written before it existed holds, restores it from <code class="paramref">Time</code>.
 
 ## Properties
 
@@ -70,6 +75,19 @@ public int Steps { get; init; }
 
  [int](https://learn.microsoft.com/dotnet/api/system.int32)
 
+### <a id="MicroEngine_MachineSnapshot_1_SummedTime"></a> SummedTime
+
+The seconds in that state as a single-precision sum (`SummedTime`); null,
+what a save written before it existed holds, restores it from <code class="paramref">Time</code>.
+
+```csharp
+public float? SummedTime { get; init; }
+```
+
+#### Property Value
+
+ [float](https://learn.microsoft.com/dotnet/api/system.single)?
+
 ### <a id="MicroEngine_MachineSnapshot_1_Time"></a> Time
 
 Seconds in that state.
@@ -84,10 +102,10 @@ public float Time { get; init; }
 
 ## Methods
 
-### <a id="MicroEngine_MachineSnapshot_1_Deconstruct__0__System_Single__System_Int32__"></a> Deconstruct\(out TState, out float, out int\)
+### <a id="MicroEngine_MachineSnapshot_1_Deconstruct__0__System_Single__System_Int32__System_Nullable_System_Single___"></a> Deconstruct\(out TState, out float, out int, out float?\)
 
 ```csharp
-public void Deconstruct(out TState State, out float Time, out int Steps)
+public void Deconstruct(out TState State, out float Time, out int Steps, out float? SummedTime)
 ```
 
 #### Parameters
@@ -97,6 +115,8 @@ public void Deconstruct(out TState State, out float Time, out int Steps)
 `Time` [float](https://learn.microsoft.com/dotnet/api/system.single)
 
 `Steps` [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+`SummedTime` [float](https://learn.microsoft.com/dotnet/api/system.single)?
 
 ### <a id="MicroEngine_MachineSnapshot_1_Equals_System_Object_"></a> Equals\(object\)
 

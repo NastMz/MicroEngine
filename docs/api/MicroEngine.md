@@ -80,6 +80,13 @@ can be saved and restored. Stepping and firing allocate nothing.
 
 A state machine without events: its states change by conditions, by time and by <code>Go</code>.
 
+ [StepCount](MicroEngine.StepCount.md)
+
+How many updates a time in seconds takes at a fixed step, by each of the ways seconds are counted: the engine's exact
+rule, and the three loops a game writes by hand. It turns a time written in seconds into the count for a piece that
+takes updates (<code>AfterSteps</code>, <code>EverySteps</code>, <code>Wait.Steps</code>, <code>AddSteps</code>), so a length keeps being
+written in seconds and a hand-kept timer moves onto the engine without changing the update it ends on.
+
  [Timers](MicroEngine.Timers.md)
 
 Calls actions after a time or at intervals, counted in seconds or in updates. Whatever owns it calls
@@ -136,5 +143,9 @@ Something stepped like a state machine: what a scene's <code>StateMachines</code
  [NoEvent](MicroEngine.NoEvent.md)
 
 The event type of a state machine that has no events (`StateMachine`1`).
+
+ [TimeCounting](MicroEngine.TimeCounting.md)
+
+How a [Timers](MicroEngine.Timers.md) counts seconds.
 
 </div>

@@ -157,10 +157,23 @@ public sealed class SceneWorld : IWorld, IStateHashed
     }
 
     /// <inheritdoc/>
-    public EntityChildren Children(EntityId parent) => new(this, Resolve(parent));
+    public EntityChildren Children(EntityId parent) => new(this, GroupSlot(parent));
 
     /// <inheritdoc/>
-    public ChildAttachments<T> Children<T>(EntityId parent) where T : class => new(this, Resolve(parent), ExistingStore<T>());
+    public ChildAttachments<T> Children<T>(EntityId parent) where T : class => new(this, GroupSlot(parent), ExistingStore<T>());
+
+    /// <summary>
+    /// The slot of a parent whose children are walked, or -1 for a parent that does not exist (no entity, or one that
+    /// was destroyed): a group that is gone has no members. An id this world never issued is still a mistake.
+    /// </summary>
+    private int GroupSlot(EntityId parent)
+    {
+        uint slot = parent.Index;
+        if (parent.IsNone) return -1;
+        if (slot < (uint)_gen.Length && _gen[slot] == parent.Generation && _state[slot] != Free) return (int)slot;
+        if (slot >= (uint)_used || parent.Generation > _gen[slot]) return ResolveFailed(parent);
+        return -1;
+    }
 
     private void Link(int slot, int parentSlot)
     {

@@ -167,7 +167,9 @@ Declared on `Any`, which is never left.
 
 ### <a id="MicroEngine_StateMachine_2_StateConfig_OnUpdate_System_Action_System_Single__"></a> OnUpdate\(Action<float\>\)
 
-Runs every step while the machine is in the state or in one of its parts, with the step. Several calls add up, in order.
+Runs every step while the machine is in the state or in one of its parts, with the step. Several calls add
+up, in order. A handler may change the state (<code>Go</code>, <code>Fire</code>): the change is made at once, and the
+handlers after it do not run in that step.
 
 ```csharp
 public StateMachine<TState, TEvent>.StateConfig OnUpdate(Action<float> action)

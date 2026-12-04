@@ -31,9 +31,11 @@ The states, usually an enum.
 
 #### Inherited Members
 
+[StateMachine<TState, NoEvent\>.MaxChangesPerCall](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_MaxChangesPerCall), 
 [StateMachine<TState, NoEvent\>.State\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_State\_\_0\_), 
 [StateMachine<TState, NoEvent\>.IsIn\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_IsIn\_\_0\_), 
 [StateMachine<TState, NoEvent\>.TimeIn\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_TimeIn\_\_0\_), 
+[StateMachine<TState, NoEvent\>.SummedTimeIn\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_SummedTimeIn\_\_0\_), 
 [StateMachine<TState, NoEvent\>.StepsIn\(TState\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_StepsIn\_\_0\_), 
 [StateMachine<TState, NoEvent\>.SetTime\(float\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_SetTime\_System\_Single\_), 
 [StateMachine<TState, NoEvent\>.SetSteps\(int\)](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_SetSteps\_System\_Int32\_), 
@@ -47,6 +49,7 @@ The states, usually an enum.
 [StateMachine<TState, NoEvent\>.Current](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_Current), 
 [StateMachine<TState, NoEvent\>.Previous](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_Previous), 
 [StateMachine<TState, NoEvent\>.Time](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_Time), 
+[StateMachine<TState, NoEvent\>.SummedTime](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_SummedTime), 
 [StateMachine<TState, NoEvent\>.Steps](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_Steps), 
 [StateMachine<TState, NoEvent\>.Changes](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_Changes), 
 [StateMachine<TState, NoEvent\>.IsStarted](MicroEngine.StateMachine\-2.md\#MicroEngine\_StateMachine\_2\_IsStarted), 

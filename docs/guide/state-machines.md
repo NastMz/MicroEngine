@@ -15,7 +15,9 @@ over flags, timers and a `switch`.
 | React to an event without leaving | `Do(event, action)` |
 | Interrupt from any state | `Any.On(...)`, `Any.When(...)` |
 | Share ways out among several states | `SubstateOf(parent)` |
+| Change the state from the rules, and read it back | `Go(next)`, then `Current` |
 | Know how long the state has lasted | `Time`, `TimeIn(state)`, `Steps`, `StepsIn(state)` |
+| Keep a timer that was a `float` kept by hand | `SummedTime`, `SummedTimeIn(state)` |
 | Start a state part of the way in, or hold it | `SetTime(seconds)`, `SetSteps(steps)` |
 | Save and load it | `Snapshot()`, `Restore(snapshot)` |
 
@@ -101,10 +103,43 @@ One `Update` does three things, in this order:
 
 That order is how an interruption gets its priority: declare the urgent way out first, or put it on a parent or on
 `Any` when several states share it. The initial state is entered at the first `Update` or `Fire` (or by `Start()`),
-so a machine can be declared after it is created.
+so a machine can be declared after it is created. What its `OnEnter` asks for with `Go` or `Fire` is made as the
+machine starts: `Start()` returns in the state the entries settled on, and that state is the one the first step
+updates, with its time counted from the start.
 
 Because the machine runs on the step it is given, it follows the scene's clock: slow motion slows its timed states and
 a hitstop holds them, with no code of yours.
+
+### Changing the state from the rules
+
+`Go(next)` changes the state whatever the declared ways out say, and the change is complete when the call returns:
+the exits and the entries have run and `Current` is the new state on the next line. That holds inside a state's own
+`OnUpdate` too, so rules that end a phase in the middle of an update and read the phase back are written as they
+would be with a field:
+
+```csharp
+stage.State(Phase.Playing).OnUpdate(dt =>
+{
+    StepPlayer(dt);
+    ResolveHazards();                               // may call Die()
+    if (stage.Current != Phase.Playing) return;     // the phase ended: the rest of this update is not for it
+    StepEnemies(dt);
+});
+
+void Die()
+{
+    if (stage.Current != Phase.Playing) return;
+    stage.Go(Phase.Dying);                          // entered now; its update starts with the next step
+}
+```
+
+Once an `OnUpdate` has changed the state, nothing else of the state that was left runs in that step: not the
+`OnUpdate` handlers declared after it, not those of its parts, and no way out. The state entered runs its `OnUpdate`
+from the next step, with a time of zero. The lines after `Go` in the same handler are yours: guard them with
+`Current`, as above. `Fire` from an `OnUpdate`, and `Go` from the action of a `Do`, behave the same way.
+
+A condition of `When` or the guard of an event may change the state itself. That ends the look at the state that was
+left: none of its other ways out is checked, the state asked for stands, and the event counts as taken.
 
 ## Time in a state
 
@@ -139,9 +174,41 @@ A timer kept by hand usually does not follow that rule. `t += dt` in a `float` d
 (sixty steps of 1/60 are a little under or over 1), and a comparison with `>` instead of `>=` waits one update more
 when the sum lands on the value: at 60 updates a second such a timer leaves a state of 1.9, 2.0, 2.4 or 4.2 seconds
 after 115, 121, 145 and 253 updates, and one of 0.3, 0.5 or 0.6 seconds after 18, 30 and 36. The machine's 114, 120,
-144, 252, 18, 30 and 36 are the regular ones. For the same reason, compare with `After` and not with
-`machine.Time > seconds` in an `OnUpdate`: `Time` is a `float` to read and draw, and a test against it brings the
-last-digit question back.
+144, 252, 18, 30 and 36 are the regular ones. For the same reason, in a new game compare with `After` and not with
+`machine.Time > seconds`: `Time` is a `float` to read and draw, and a test against it brings the last-digit question
+back.
+
+### A timer that was kept by hand
+
+A game that already has such timers, and recorded runs or a feel tuned on them, moves onto a machine without changing
+an update: `SummedTime` is the time in the state added one step at a time in single precision, bit for bit the number
+`t = 0` on entry and `t += dt` every update hold. Keep the game's own comparison and its own arithmetic on it:
+
+```csharp
+// Before: _t += dt; if (_t > 1.6f) Next();        (97 updates at 60 a second, 81 at 50, 231 at 144)
+boss.State(Warden.Charge)
+    .OnUpdate(dt => _x += _dash * (boss.SummedTime / 1.6f) * dt)   // what was drawn or moved with _t
+    .When(() => boss.SummedTime > 1.6f, Warden.Rest);              // the same update, at any rate
+```
+
+| At 60 updates a second | 0.7 s | 0.9 | 1.4 | 1.6 | 1.8 | 1.9 | 2.0 | 2.4 | 4.2 | 0.5 | 0.6 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `After(seconds, next)` | 42 | 54 | 84 | 96 | 108 | 114 | 120 | 144 | 252 | 30 | 36 |
+| `When(() => SummedTime > seconds, next)` | 43 | 55 | 85 | 97 | 109 | 115 | 121 | 145 | 253 | 30 | 36 |
+
+The three numbers a machine keeps for the time in a state, and what each is for:
+
+| | What it is | Use it to |
+| --- | --- | --- |
+| `Steps` | updates in the state | count exactly; `AfterSteps` |
+| `Time` | the seconds, as accurate as a `float` holds | read, draw, save; `After` leaves on the exact update |
+| `SummedTime` | the seconds as a `float` sum, as a hand-kept timer | keep a timer that was kept by hand, value for value |
+
+`SummedTime` drifts as any `float` sum does (a tenth of a second after ten minutes at 60 updates a second, three
+seconds after an hour), which is why it is not `Time`. It follows the step it is given, so it slows with slow motion
+and stands still through a hitstop, as the timer it replaces did. `SetTime` sets it, and a snapshot carries it.
+[How seconds are counted](../manual/scenes.md#how-seconds-are-counted) puts the machine's rule beside those of
+timers, waits and tweens.
 
 ### Counting updates
 
@@ -160,17 +227,9 @@ another update rate the state lasts another length in seconds, slow motion does 
 seconds (the world frozen by a hitstop) is not counted, so a freeze holds a state counted in steps as it holds one
 counted in seconds.
 
-To move a game with recorded runs onto a machine, measure each of its timers once and keep the number:
-
-```csharp
-// The update a hand-kept timer of `seconds` leaves on (t += dt, then t > seconds).
-static int UpdatesOf(float seconds, float dt)
-{
-    float t = 0;
-    for (int update = 1; ; update++) { t += dt; if (t > seconds) return update; }
-}
-// UpdatesOf(1.9f, 1f / 60f) is 115: State(Phase.Fall).AfterSteps(115, Phase.Done)
-```
+A hand-kept timer in seconds moves onto a machine through [`SummedTime`](#a-timer-that-was-kept-by-hand), which
+keeps its seconds at every update rate; `StepCount` gives the number of updates such a timer takes at one rate, for
+the pieces that count in updates ([How seconds are counted](../manual/scenes.md#how-seconds-are-counted)).
 
 ### Setting the time
 
@@ -191,10 +250,15 @@ The state's parents keep their own time and steps.
 
 `Fire(event)` asks the current state, then its parents, then `Any`, and the first that takes the event changes the
 state or runs its action. It returns false when nothing took it; `Unhandled` reports those, and `ThrowOnUnhandled`
-turns them into errors while you develop. `Do(event, () => { })` ignores an event on purpose.
+turns them into errors while you develop. `Do(event, () => { })` ignores an event on purpose. Fired from a state's
+`OnUpdate` it is the same call: it returns false, `Unhandled` is raised and the error of `ThrowOnUnhandled` is thrown
+inside `Fire`, so it comes out of that handler and of the `Update` that runs it.
 
-An event fired, or a state asked for with `Go`, from inside one of the machine's own handlers waits until the change
-in progress is complete, then applies, in the order asked. A handler never sees the machine half changed.
+An event fired, or a state asked for with `Go`, from inside an `OnEnter` or an `OnExit` waits until the change in
+progress is complete, then applies, in the order asked: an entry never sees the machine half changed, and `Current`
+there is the state being entered. Everywhere else (a state's `OnUpdate`, the action of a `Do`, the `Changed` event,
+the game's own code) the change is made before the call returns
+([Changing the state from the rules](#changing-the-state-from-the-rules)).
 
 ## States inside states
 
@@ -282,15 +346,23 @@ public sealed class Show : IStateHashed
 
 ## Determinism and saves
 
-A machine is `IStateHashed`: `hash.Add(machine)` puts its state, its time and its steps in the state hash, whether a
-scene or a class of yours owns it. `Snapshot()` returns the state, the seconds and the updates in it, three values to
-write in a save; `Restore` puts a machine back there without running any entry or exit, so loading a game does not
-replay a sound or a spawn, and a machine restored in the middle of a state leaves it on the update the saved one
-would have.
+A machine is `IStateHashed`: `hash.Add(machine)` puts its state, its time, its steps and its summed time in the state
+hash, whether a scene or a class of yours owns it, and the hash read in the middle of an update, after a `Go`, is
+that of the state entered. `Snapshot()` returns the state, the seconds, the updates and the summed seconds in it,
+four values to write in a save; `Restore` puts a machine back there without running any entry or exit, so loading a
+game does not replay a sound or a spawn, and a machine restored in the middle of a state leaves it on the update the
+saved one would have, by `After`, by `AfterSteps` and by a condition on `SummedTime`. A snapshot saved without the
+summed seconds restores them from the seconds.
 
 ## Limits
 
-- One way out per `Update`. A state entered in a step runs its `OnUpdate` from the next one.
+- One way out per `Update`, and none in a step whose `OnUpdate` changed the state. A state entered in a step runs its
+  `OnUpdate` from the next one.
+- `Update` and `Restore` are refused from the machine's own handlers.
+- One call (`Update`, `Go`, `Fire`, `Start`) makes at most `MaxChangesPerCall` (1000) changes, those its handlers ask
+  for included. Entries, exits or handlers of `Changed` that keep asking for the next change never settle: the call
+  throws `InvalidOperationException` with the last states they went through, nothing of the round is left waiting,
+  and the machine stays in the state it reached.
 - A machine is in one state at a time. Two things that vary independently (movement and weapon) are two machines.
 - States are declared in code. There is no file format and no visual editor.
 - `Restore` gives the state's parents the same time and steps as the state.

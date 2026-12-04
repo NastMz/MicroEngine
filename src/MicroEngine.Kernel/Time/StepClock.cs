@@ -35,9 +35,12 @@ internal struct StepClock
     /// hundredth of the current step, so no time is reached an update early; plus the rounding of the clock's own
     /// arithmetic, which is far smaller.
     /// </summary>
-    public readonly double Reach(double seconds)
+    public readonly double Reach(double seconds) => ReachAt(seconds, Now);
+
+    /// <summary><see cref="Reach"/> for a clock of this step that stands at <paramref name="now"/>.</summary>
+    public readonly double ReachAt(double seconds, double now)
     {
-        double now = Math.Abs(Now);
+        now = Math.Abs(now);
         return Math.Min(1e-5, 0.01 * _step) + 1e-10 * Math.Max(1, seconds) + 4 * (Math.BitIncrement(now) - now);
     }
 

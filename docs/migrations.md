@@ -108,6 +108,38 @@ updates a second) is now taken on the regular update. A machine updated with a s
 out by time (`After(0, ...)` was taken on `Update(0)`); its conditions are still checked. The coroutine runner adds two values per coroutine to the state
 hash (updates left to wait, whether it waits for a tween).
 
+### State machines: `Go` and `Fire` from a state's update are made at once
+
+`Go` and `Fire` called from a state's `OnUpdate`, or from the action of a `Do`, change the state before they return.
+Before, they waited until every update handler of the step had run. What changes for a machine that did this:
+
+| Code | Before | Now |
+| --- | --- | --- |
+| Lines after `Go` in the same `OnUpdate` | saw the old state in `Current` | see the new one; guard what belongs to the old state with `if (machine.Current != ...) return;` |
+| A second `OnUpdate` of the same state, or the `OnUpdate` of a part of it, declared after the one that calls `Go` | ran in that step | does not run in that step |
+| An `OnEnter` of the new state | ran after the update handlers | runs inside the call |
+| `Fire` from an `OnUpdate` with an event nothing takes | returned true; `Unhandled` was raised, and with `ThrowOnUnhandled` the error thrown, after the update handlers | returns false; `Unhandled` is raised, and the error thrown, inside the call to `Fire` |
+| `Go` or `Fire` from the `OnEnter` of the initial state | was made at the end of the first update: `Start()` returned in the initial state, and the state asked for got its first update on the second | is made as the machine starts: `Start()` returns in the state asked for, which gets the first update; a time counted in it ends one update earlier |
+| A condition of `When`, or the guard of an event, that calls `Go` or `Fire` | the other ways out of the state that was left were still looked at, and one of them could change the state again | ends the look: the state it asked for stands, and the event counts as taken |
+| Entries, exits or handlers of `Changed` that ask for each other without end | never returned, or ran out of stack | throw `InvalidOperationException` after `MaxChangesPerCall` (1000) changes in one call |
+
+`Go` and `Fire` from an `OnEnter` or an `OnExit` wait until the change in progress is complete, as before. A machine adds one more value per state to the state
+hash (the summed time), so the hash of a scene with a machine changes. `MachineSnapshot<TState>` has a fourth value,
+`SummedTime`, null in a save written before, which restores it from `Time`; code that builds a snapshot by position
+compiles unchanged, and code that deconstructs one into three variables adds a fourth.
+
+### Timers and tweens: more values in the state hash
+
+Timers add whether each is paused, and tweens whether each is paused and the updates of delay left, to the state
+hash: the hash of a scene with timers or tweens waiting changes; no behaviour does. `Timers.Every` and `EverySteps`
+have one more optional parameter (`first`) and `Tweener.Add` one more (`delaySteps`), both last.
+
+### The scene world: the children of an entity that does not exist
+
+`Children(parent)` and `Children<T>(parent)` return an empty walk for `EntityId.None` and for an entity that was
+destroyed, where they threw `InvalidOperationException`. Code that relied on the exception to find a stale parent
+checks `IsAlive(parent)`. An id issued by another world still throws.
+
 ### Saved bindings: later formats are refused, and a screen saves its own actions
 
 `InputBindingSet.FromJson` throws `FormatException` for a set whose `version` is above

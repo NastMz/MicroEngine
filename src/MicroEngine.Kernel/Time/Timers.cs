@@ -36,8 +36,23 @@ public readonly record struct TimerHandle(int Id)
 /// one update; what is left beyond that is dropped and its next call is one interval later.
 /// </para>
 /// <para>
-/// Timers are called in the order they were added. A timer added by an action waits for the next update; an action may
-/// cancel any timer, its own included. A <see cref="TimerHandle"/> belongs to the <see cref="Timers"/> that gave it.
+/// Timers that are due on the same update are called in the order they were added, whatever their delays and
+/// however they count. A timer added by an action waits for the next update; an action may cancel or pause any timer,
+/// its own included. A <see cref="TimerHandle"/> belongs to the <see cref="Timers"/> that gave it.
+/// </para>
+/// <para>
+/// A timer can be paused (<see cref="SetPaused"/>): it keeps what it counted and goes on from there, for a call that
+/// counts only while a condition holds. A whole set that counts only at times is a <see cref="Timers"/> of its own,
+/// stepped only then. By the exact rule and in updates the count kept is exact. On a set that counts
+/// <see cref="TimeCounting.Summed"/> a timer is a time on a single-precision clock that went on while it was
+/// paused, so it is worked out again where the clock then stands: <see cref="Remaining"/> may differ in its last
+/// digit after the pause, and the call may come one update earlier or later than the count kept; a timer that
+/// must keep its update through pauses counts in updates.
+/// </para>
+/// <para>
+/// <see cref="TimeCounting.Summed"/>, given when the <see cref="Timers"/> is created, counts seconds as a scheduler
+/// written by hand does, for a game that moves one here and keeps the update of every call; see
+/// <see cref="TimeCounting"/>. Timers in updates count the same either way.
 /// </para>
 /// </remarks>
 /// <example>
@@ -82,6 +97,10 @@ public sealed class Timers : IStateHashed
         public bool Steps;
         public bool Unscaled;
         public bool Dead;
+        public bool Paused;
+        public double PausedAt;  // its clock when it was paused
+        public bool Summed;      // in seconds on the single-precision clock: due when that clock is not under DueSum
+        public float DueSum;
         public required Action Action;
     }
 
@@ -89,16 +108,43 @@ public sealed class Timers : IStateHashed
     private readonly int _owner = Interlocked.Increment(ref s_owners);
     private int _nextId = 1;
     private StepClock _clock, _unscaled;
+    private float _sum, _unscaledSum;   // the steps added in single precision, as a clock kept by hand
+
+    /// <summary>Creates a set of timers that counts seconds by the exact rule.</summary>
+    public Timers() { }
+
+    /// <summary>Creates a set of timers that counts seconds as <paramref name="counting"/> says.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="counting"/> is not one of the values of <see cref="TimeCounting"/>.</exception>
+    public Timers(TimeCounting counting)
+    {
+        if (counting is not (TimeCounting.Exact or TimeCounting.Summed))
+            throw new ArgumentOutOfRangeException(nameof(counting), counting, "Seconds are counted by the exact rule or as a single-precision sum.");
+        Counting = counting;
+    }
+
+    /// <summary>How the timers in seconds are counted; set when the <see cref="Timers"/> is created.</summary>
+    public TimeCounting Counting { get; }
+
+    /// <summary>
+    /// The seconds this <see cref="Timers"/> has been stepped: with <see cref="TimeCounting.Summed"/>, the
+    /// single-precision sum of the steps, bit for bit the clock a game keeps with <c>time += dt</c>; otherwise the time
+    /// as accurate as a <c>float</c> holds.
+    /// </summary>
+    public float Time => Counting == TimeCounting.Summed ? _sum : (float)_clock.Now;
 
     /// <summary>Where <paramref name="timer"/>'s count stands: seconds or updates of its clock.</summary>
     private double Now(Timer timer)
     {
+        if (timer.Summed) return timer.Unscaled ? _unscaledSum : _sum;
         ref var clock = ref timer.Unscaled ? ref _unscaled : ref _clock;
         return timer.Steps ? clock.Updates : clock.Now;
     }
 
+    /// <summary>Where <paramref name="timer"/>'s count stood when it was paused, or stands now.</summary>
+    private double At(Timer timer) => timer.Paused ? timer.PausedAt : Now(timer);
+
     /// <summary>What is left before <paramref name="timer"/>'s next call, in its unit.</summary>
-    private double Left(Timer timer) => timer.Due - (Now(timer) - timer.Start);
+    private double Left(Timer timer) => timer.Summed ? timer.DueSum - (float)At(timer) : timer.Due - (At(timer) - timer.Start);
 
     /// <summary>How many timers are waiting.</summary>
     public int Count
@@ -120,7 +166,7 @@ public sealed class Timers : IStateHashed
     {
         ArgumentNullException.ThrowIfNull(action);
         if (!(seconds >= 0) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "A delay is zero or more seconds.");
-        return Add(StepClock.Meant(seconds), 0, 1, action, steps: false, unscaled);
+        return Add(StepClock.Meant(seconds), 0, 1, action, steps: false, unscaled, seconds, 0);
     }
 
     /// <summary>Calls <paramref name="action"/> every <paramref name="seconds"/>, the first time one interval from now.</summary>
@@ -128,13 +174,21 @@ public sealed class Timers : IStateHashed
     /// <param name="action">What to call.</param>
     /// <param name="times">How many calls before the timer ends; 0 (the default) repeats until it is cancelled.</param>
     /// <param name="unscaled">True to count the second clock of <see cref="Update(float, float)"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is not above zero, or <paramref name="times"/> is negative.</exception>
-    public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false)
+    /// <param name="first">
+    /// Seconds before the first call, when it is not one interval. 0 is a beat that starts at once: it is called on
+    /// the next update, and then one interval after every call (at 60 updates a second, <c>Every(0.5f, beat, first: 0)</c>
+    /// beats on updates 1, 31, 61). A time above zero is what was left of a repeating timer that a save puts back: the
+    /// calls after it are whole intervals after <paramref name="first"/>, counted from when the timer was added, which
+    /// keeps the restored timer on the updates the saved one would have had.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="seconds"/> is not above zero, or <paramref name="times"/> or <paramref name="first"/> is negative.</exception>
+    public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false, float? first = null)
     {
         ArgumentNullException.ThrowIfNull(action);
         if (!(seconds > 0) || float.IsInfinity(seconds)) throw new ArgumentOutOfRangeException(nameof(seconds), seconds, "An interval is above zero seconds.");
         ArgumentOutOfRangeException.ThrowIfNegative(times);
-        return Add(StepClock.Meant(seconds), StepClock.Meant(seconds), times == 0 ? -1 : times, action, steps: false, unscaled);
+        if (first is { } wait && (!(wait >= 0) || float.IsInfinity(wait))) throw new ArgumentOutOfRangeException(nameof(first), first, "A delay is zero or more seconds.");
+        return Add(StepClock.Meant(first ?? seconds), StepClock.Meant(seconds), times == 0 ? -1 : times, action, steps: false, unscaled, first ?? seconds, seconds);
     }
 
     /// <summary>
@@ -158,18 +212,31 @@ public sealed class Timers : IStateHashed
     /// <param name="action">What to call.</param>
     /// <param name="times">How many calls before the timer ends; 0 (the default) repeats until it is cancelled.</param>
     /// <param name="unscaled">True to count the updates of the second clock of <see cref="Update(float, float)"/>.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="steps"/> is not above zero, or <paramref name="times"/> is negative.</exception>
-    public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false)
+    /// <param name="first">
+    /// Updates before the first call, when it is not one interval; the calls after it are <paramref name="steps"/>
+    /// updates apart. 0 and 1 are the same wait, as in <see cref="AfterSteps"/>: a beat on the next update and then
+    /// every <paramref name="steps"/> updates after it.
+    /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="steps"/> is not above zero, or <paramref name="times"/> or <paramref name="first"/> is negative.</exception>
+    public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false, int? first = null)
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(steps);
         ArgumentOutOfRangeException.ThrowIfNegative(times);
-        return Add(steps, steps, times == 0 ? -1 : times, action, steps: true, unscaled);
+        if (first is { } wait) ArgumentOutOfRangeException.ThrowIfNegative(wait, nameof(first));
+        return Add(Math.Max(first ?? steps, 1), steps, times == 0 ? -1 : times, action, steps: true, unscaled);
     }
 
-    private TimerHandle Add(double delay, double interval, int left, Action action, bool steps, bool unscaled)
+    private TimerHandle Add(double delay, double interval, int left, Action action, bool steps, bool unscaled, float delayGiven = 0, float intervalGiven = 0)
     {
         var timer = new Timer { Id = _nextId++, Delay = delay, Interval = interval, Left = left, Action = action, Steps = steps, Unscaled = unscaled };
+        if (!steps && Counting == TimeCounting.Summed)
+        {
+            // The scheduler written by hand: the time of the call is the clock plus the delay, in single precision.
+            timer.Summed = true;
+            timer.Interval = intervalGiven;
+            timer.DueSum = (float)Now(timer) + delayGiven;
+        }
         timer.Start = Now(timer);
         _timers.Add(timer);
         return new TimerHandle(timer.Id) { Owner = _owner };
@@ -185,6 +252,28 @@ public sealed class Timers : IStateHashed
 
     /// <summary>Whether <paramref name="handle"/> names a timer that is still waiting.</summary>
     public bool IsActive(TimerHandle handle) => Find(handle) is not null;
+
+    /// <summary>
+    /// Pauses a timer or lets it go on: a paused timer counts nothing and is not called, keeps what it had counted
+    /// (<see cref="Remaining"/> stands still) and goes on from there. For a call that counts only while a condition
+    /// holds, set it every update: <c>timers.SetPaused(beat, !lowHealth)</c>. A timer may pause itself from its action.
+    /// A timer in seconds of a set that counts <see cref="TimeCounting.Summed"/> may go on one update away from where
+    /// it was: see the remarks of <see cref="Timers"/>.
+    /// </summary>
+    /// <returns>False when the timer already ended or was cancelled.</returns>
+    public bool SetPaused(TimerHandle handle, bool paused)
+    {
+        if (Find(handle) is not { } timer) return false;
+        if (timer.Paused == paused) return true;
+        if (paused) timer.PausedAt = Now(timer);
+        else if (timer.Summed) timer.DueSum += (float)Now(timer) - (float)timer.PausedAt;
+        else timer.Start += Now(timer) - timer.PausedAt;
+        timer.Paused = paused;
+        return true;
+    }
+
+    /// <summary>Whether <paramref name="handle"/> names a timer that is paused.</summary>
+    public bool IsPaused(TimerHandle handle) => Find(handle) is { Paused: true };
 
     /// <summary>
     /// What is left before the next call of a timer: seconds for one added with <see cref="After"/> or <see cref="Every"/>,
@@ -220,18 +309,21 @@ public sealed class Timers : IStateHashed
     public void Update(float dt, float unscaledDt)
     {
         bool moved = _clock.Advance(dt), unscaledMoved = _unscaled.Advance(unscaledDt);
+        if (moved) _sum += dt;
+        if (unscaledMoved) _unscaledSum += unscaledDt;
         if (!moved && !unscaledMoved) return;
         // Timers added by an action wait for the next update.
         int count = _timers.Count;
         for (int i = 0; i < count; i++)
         {
             var timer = _timers[i];
-            if (timer.Dead || !(timer.Unscaled ? unscaledMoved : moved)) continue;
+            if (timer.Dead || timer.Paused || !(timer.Unscaled ? unscaledMoved : moved)) continue;
+            if (timer.Summed) { CallSummed(timer); continue; }
             double now = Now(timer);
             // In seconds: within the rounding of the arithmetic. In updates: whole numbers, so half of one.
             double tolerance = timer.Steps ? 0.5 : (timer.Unscaled ? _unscaled : _clock).Reach(timer.Due);
             int calls = 0;
-            while (!timer.Dead && timer.Due - (now - timer.Start) <= tolerance)
+            while (!timer.Dead && !timer.Paused && timer.Due - (now - timer.Start) <= tolerance)
             {
                 if (calls == MaxCallsPerUpdate)
                 {
@@ -244,6 +336,12 @@ public sealed class Timers : IStateHashed
                 calls++;
                 if (timer.Left > 0) timer.Left--;
                 if (timer.Left == 0) timer.Dead = true;
+                else if (timer.Delay == 0 && timer.Interval > 0)
+                {
+                    // A repeating timer whose first call was at once: its intervals count from this call.
+                    timer.Start = now;
+                    timer.Delay = timer.Interval;
+                }
                 else timer.Calls++;
                 timer.Action();
             }
@@ -251,17 +349,49 @@ public sealed class Timers : IStateHashed
         _timers.RemoveAll(static timer => timer.Dead);
     }
 
-    /// <summary>Adds the waiting timers to the state hash: for each, its number, what is left, its interval, its calls left and how it counts.</summary>
+    /// <summary>Calls a timer of the single-precision clock while its time is not above the clock, as <c>if (at &gt; time) continue</c> does.</summary>
+    private void CallSummed(Timer timer)
+    {
+        float now = timer.Unscaled ? _unscaledSum : _sum;
+        int calls = 0;
+        while (!timer.Dead && !timer.Paused && !(timer.DueSum > now))
+        {
+            if (calls == MaxCallsPerUpdate)
+            {
+                timer.DueSum = now + (float)timer.Interval;
+                break;
+            }
+            calls++;
+            if (timer.Left > 0) timer.Left--;
+            if (timer.Left == 0) timer.Dead = true;
+            else if (timer.Delay == 0 && timer.Interval > 0)
+            {
+                // A first call at once: the next one is an interval from this update, as `left = interval` at a beat is.
+                timer.DueSum = now + (float)timer.Interval;
+                timer.Delay = timer.Interval;
+            }
+            else timer.DueSum += (float)timer.Interval;
+            timer.Action();
+        }
+    }
+
+    /// <summary>Adds the waiting timers to the state hash: the clock, and for each timer its number, what is left, its interval, its calls left, how it counts and whether it is paused.</summary>
     public void HashState(StateHasher hash)
     {
         ArgumentNullException.ThrowIfNull(hash);
         hash.Add(Count);
+        if (Counting == TimeCounting.Summed)
+        {
+            hash.Add(_sum);
+            hash.Add(_unscaledSum);
+        }
         foreach (var timer in _timers)
         {
             if (timer.Dead) continue;
             hash.Add(timer.Id);
-            hash.Add(Now(timer) - timer.Start);
-            hash.Add(timer.Due);
+            hash.Add(At(timer) - timer.Start);
+            hash.Add(timer.Summed ? timer.DueSum : timer.Due);
+            hash.Add(timer.Paused);
             hash.Add(timer.Interval);
             hash.Add(timer.Left);
             hash.Add(timer.Steps);
