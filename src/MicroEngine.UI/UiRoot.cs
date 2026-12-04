@@ -82,6 +82,9 @@ public sealed class UiRoot : IInputLayer, IStateHashed
         TextInput = text;
     }
 
+    /// <summary>The input map the root reads its actions from, for widgets of the engine that read them themselves.</summary>
+    internal InputMap Input => _input;
+
     /// <summary>The text channel text fields type through, or null.</summary>
     public TextInput? TextInput { get; }
 

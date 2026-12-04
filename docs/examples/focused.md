@@ -991,30 +991,16 @@ Manual: [Widgets on the canvas](../manual/ui.md#widgets-on-the-canvas), [Skins](
 
 ## Achievements
 
-Achievements shown with widgets: every achievement in a scrolling list, lit once unlocked, the progressive one with
-its count, and a banner that slides in for each unlock, one at a time. The tracker keeps the rules; the look is the
-example's. Source: [`AchievementsExample.cs`](../../samples/Examples/Examples/AchievementsExample.cs).
+Achievements shown with the engine's widgets: an `AchievementList` (unlocked ones lit, a bar under the progressive
+one, a secret shown as "???") and an `AchievementBanner` in the game's own widgets that slides in for each unlock,
+one at a time. A button swaps both to a look of the example's own. Source: [`AchievementsExample.cs`](../../samples/Examples/Examples/AchievementsExample.cs).
 
 <!-- code: samples/Examples/Examples/AchievementsExample.cs#banner -->
 ```csharp
-/// <summary>The banner: hidden until an unlock slides it in.</summary>
-private Panel CreateBanner()
-{
-    _bannerName = new Label();
-    return Banner = new Panel(new Stack { Spacing = 1, Align = Align.Start }
-        .Add(new Label("ACHIEVEMENT UNLOCKED") { Color = UiTheme.Default.Accent })
-        .Add(_bannerName)) { Opacity = 0 };
-}
-
-private void ShowNext()
-{
-    if (!_waiting.TryDequeue(out var achievement)) { _showing = false; return; }
-    _showing = true;
-    _bannerName.Text = achievement.Name;
-    Audio.TryPlay("select", 0.5f);
-    Tweens.Add(0.3f, t => { Banner.Offset = new Vector2(0, (t - 1) * 20); Banner.Opacity = t; }, Ease.OutCubic);
-    Tweens.Add(0.3f, t => Banner.Opacity = 1 - t, delay: 2f, done: ShowNext);
-}
+// The banner belongs to the game, not to a scene: in a game this is a line of Load, with Game.Achievements.
+Banner = new AchievementBanner(Tracker);
+Banner.Queue.Started += _ => Audio.TryPlay("select", 0.5f);
+Game.Overlay.Content = new Layer().Add(Banner, Anchor.Top, new Vector2(0, 14));
 ```
 
 Manual: [Showing achievements](../manual/achievements.md#showing-achievements).

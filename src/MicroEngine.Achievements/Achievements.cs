@@ -10,8 +10,14 @@ namespace MicroEngine.Core;
 /// </summary>
 public sealed record Achievement(string Id, string Name, string Description, int Goal = 1)
 {
-    /// <summary>Optional picture for the game's banner and list.</summary>
+    /// <summary>Optional picture for the banner and the list.</summary>
     public Sprite? Icon { get; init; }
+
+    /// <summary>
+    /// Whether the achievement is a secret (false by default): a list shows a placeholder instead of its name and
+    /// description until it is unlocked. It is tracked, saved and announced like any other.
+    /// </summary>
+    public bool Hidden { get; init; }
 }
 
 /// <summary>A snapshot of one achievement: its definition, accumulated progress and whether it is unlocked.</summary>
