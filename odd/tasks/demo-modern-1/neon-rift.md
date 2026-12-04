@@ -158,6 +158,9 @@ death's fall as a second motion. Compared exactly: position, velocity, ground.
   stops her on the next step, which puts her on it exactly. The game writes that on the controller as one line (a
   landing that nothing stopped gets `LandingSpeed` back). When such a landing ends within the tile world's contact
   distance of the floor and she is not running, the controller takes her as at rest and never makes that move.
+- Note of 2026-12-04: identical since ADR 0078 (the tile world touches what a box is flush with, with no contact
+  distance): the same 25,849 steps, 0 apart, and the test now pins that. The game still keeps its mover until a
+  later pass.
 - Three things found on the way that the mapping needs: `Kill` during a jump must not be cut by a released jump
   (the death motion sets `JumpReleaseSpeedScale = 1`); the ground must not stop a death's slide before it moves
   (`Deceleration = 0`); the feet-to-box conversion every step is part of the game's arithmetic.
