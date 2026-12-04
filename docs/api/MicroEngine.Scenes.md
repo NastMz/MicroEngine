@@ -167,7 +167,8 @@ Walks the attachments; allocates nothing.
  [ChildAttachments<T\>](MicroEngine.Scenes.ChildAttachments\-1.md)
 
 The attachments of type <code class="typeparamref">T</code> of an entity's live direct children, in parenting order
-([Children``1](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_Children__1_MicroEngine_Scenes_EntityId_)).
+([Children``1](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_Children__1_MicroEngine_Scenes_EntityId_)); empty for a parent that does not exist. Its own [Count](MicroEngine.Scenes.md),
+[Any](MicroEngine.Scenes.md), [TryFirst](MicroEngine.Scenes.md) and [FirstOrDefault](MicroEngine.Scenes.md) walk without allocating.
 
  [EntityChildren.Enumerator](MicroEngine.Scenes.EntityChildren.Enumerator.md)
 
@@ -175,7 +176,9 @@ Walks the children; allocates nothing.
 
  [EntityChildren](MicroEngine.Scenes.EntityChildren.md)
 
-The live direct children of an entity, in parenting order ([Children](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_Children_MicroEngine_Scenes_EntityId_)).
+The live direct children of an entity, in parenting order ([Children](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_Children_MicroEngine_Scenes_EntityId_)); empty for a parent that
+does not exist. Its own [Count](MicroEngine.Scenes.EntityChildren.md#MicroEngine_Scenes_EntityChildren_Count), [Any](MicroEngine.Scenes.EntityChildren.md#MicroEngine_Scenes_EntityChildren_Any), [TryFirst](MicroEngine.Scenes.EntityChildren.md#MicroEngine_Scenes_EntityChildren_TryFirst_MicroEngine_Scenes_EntityId__) and
+[FirstOrDefault](MicroEngine.Scenes.EntityChildren.md#MicroEngine_Scenes_EntityChildren_FirstOrDefault) walk without allocating.
 
  [EntityId](MicroEngine.Scenes.EntityId.md)
 

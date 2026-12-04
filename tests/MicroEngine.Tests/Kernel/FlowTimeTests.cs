@@ -84,6 +84,48 @@ public sealed class FlowTimeTests
         }
     }
 
+    /// <summary>
+    /// The sixteen thresholds of Neon Rift's record: nine fall one update after the rule at 60 updates a second (eight
+    /// compared with <c>&gt;</c>, 1.2 s with <c>&gt;=</c>), the rest on it. Each comes out of its seconds, at 60 as
+    /// recorded and at two other rates as a real loop counts it, and a machine leaves on that update by its summed time.
+    /// </summary>
+    [TestMethod]
+    public void Neon_rifts_thresholds_come_out_of_their_seconds_at_three_rates()
+    {
+        (float Seconds, bool Reaching, int At60)[] thresholds =
+        [
+            (2.6f, false, 157), (1.3f, false, 79), (2.4f, false, 145), (3.2f, false, 193), (1.0f, false, 61),
+            (2.8f, false, 169), (4f, false, 241), (2.2f, false, 133), (1.2f, true, 73),
+            (5.5f, false, 0), (0.6f, false, 0), (0.35f, false, 0), (0.2f, false, 0), (0.7f, true, 0), (1.2f, false, 0),
+            (0.9f, false, 0),
+        ];
+        foreach (int rate in new[] { 60, 50, 144 })
+        {
+            float dt = 1f / rate;
+            foreach (var (seconds, reaching, at60) in thresholds)
+            {
+                int loop = reaching ? LoopTo(seconds, dt) : LoopPast(seconds, dt);
+                int counted = reaching ? StepCount.SummedTo(seconds, dt) : StepCount.SummedPast(seconds, dt);
+                Assert.AreEqual(loop, counted, $"{seconds} s at {rate}");
+                if (rate == 60 && at60 != 0)
+                {
+                    Assert.AreEqual(at60, counted, $"{seconds} s as recorded");
+                    Assert.AreEqual(at60 - 1, StepCount.Exact(seconds, dt), $"{seconds} s by the rule");
+                }
+
+                var machine = new StateMachine<S>(S.Wait);
+                machine.State(S.Wait).When(() => reaching ? machine.SummedTime >= seconds : machine.SummedTime > seconds, S.Done);
+                int left = 0;
+                for (int update = 1; left == 0 && update <= loop + 3; update++)
+                {
+                    machine.Update(dt);
+                    if (machine.Current == S.Done) left = update;
+                }
+                Assert.AreEqual(loop, left, $"a machine by its summed time, {seconds} s at {rate}");
+            }
+        }
+    }
+
     [TestMethod]
     public void The_exact_count_is_the_rule_and_what_a_machine_and_a_timer_take()
     {

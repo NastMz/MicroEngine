@@ -78,6 +78,34 @@ updates a second) is now taken on the regular update. A machine updated with a s
 out by time (`After(0, ...)` was taken on `Update(0)`); its conditions are still checked. The coroutine runner adds two values per coroutine to the state
 hash (updates left to wait, whether it waits for a tween).
 
+### State machines: `Go` and `Fire` from a state's update are made at once
+
+`Go` and `Fire` called from a state's `OnUpdate`, or from the action of a `Do`, change the state before they return.
+Before, they waited until every update handler of the step had run. What changes for a machine that did this:
+
+| Code | Before | Now |
+| --- | --- | --- |
+| Lines after `Go` in the same `OnUpdate` | saw the old state in `Current` | see the new one; guard what belongs to the old state with `if (machine.Current != ...) return;` |
+| A second `OnUpdate` of the same state, or the `OnUpdate` of a part of it, declared after the one that calls `Go` | ran in that step | does not run in that step |
+| An `OnEnter` of the new state | ran after the update handlers | runs inside the call |
+
+`Go` and `Fire` from an `OnEnter` or an `OnExit` wait as before. A machine adds one more value per state to the state
+hash (the summed time), so the hash of a scene with a machine changes. `MachineSnapshot<TState>` has a fourth value,
+`SummedTime`, null in a save written before, which restores it from `Time`; code that builds a snapshot by position
+compiles unchanged, and code that deconstructs one into three variables adds a fourth.
+
+### Timers and tweens: more values in the state hash
+
+Timers add whether each is paused, and tweens whether each is paused and the updates of delay left, to the state
+hash: the hash of a scene with timers or tweens waiting changes; no behaviour does. `Timers.Every` and `EverySteps`
+have one more optional parameter (`first`) and `Tweener.Add` one more (`delaySteps`), both last.
+
+### The scene world: the children of an entity that does not exist
+
+`Children(parent)` and `Children<T>(parent)` return an empty walk for `EntityId.None` and for an entity that was
+destroyed, where they threw `InvalidOperationException`. Code that relied on the exception to find a stale parent
+checks `IsAlive(parent)`. An id issued by another world still throws.
+
 ### Saved bindings: later formats are refused, and a screen saves its own actions
 
 `InputBindingSet.FromJson` throws `FormatException` for a set whose `version` is above

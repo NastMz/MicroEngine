@@ -162,12 +162,12 @@ Cancels every timer.
 public void Clear()
 ```
 
-### <a id="MicroEngine_Scenes_SceneTimers_Every_System_Single_System_Action_System_Int32_System_Boolean_"></a> Every\(float, Action, int, bool\)
+### <a id="MicroEngine_Scenes_SceneTimers_Every_System_Single_System_Action_System_Int32_System_Boolean_System_Nullable_System_Single__"></a> Every\(float, Action, int, bool, float?\)
 
 Calls <code class="paramref">action</code> every <code class="paramref">seconds</code>, the first time one interval from now.
 
 ```csharp
-public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false)
+public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false, float? first = null)
 ```
 
 #### Parameters
@@ -188,6 +188,10 @@ How many calls before the timer ends; 0 (the default) repeats until it is cancel
 
 True to count the engine's step, so the timer runs through slow motion and a frozen world.
 
+`first` [float](https://learn.microsoft.com/dotnet/api/system.single)?
+
+Seconds before the first call, when it is not one interval; the calls after it are whole intervals after it.
+
 #### Returns
 
  [TimerHandle](MicroEngine.TimerHandle.md)
@@ -196,14 +200,14 @@ True to count the engine's step, so the timer runs through slow motion and a fro
 
  [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
 
-<code class="paramref">seconds</code> is not above zero, or <code class="paramref">times</code> is negative.
+<code class="paramref">seconds</code> is not above zero, or <code class="paramref">times</code> or <code class="paramref">first</code> is negative.
 
-### <a id="MicroEngine_Scenes_SceneTimers_EverySteps_System_Int32_System_Action_System_Int32_System_Boolean_"></a> EverySteps\(int, Action, int, bool\)
+### <a id="MicroEngine_Scenes_SceneTimers_EverySteps_System_Int32_System_Action_System_Int32_System_Boolean_System_Nullable_System_Int32__"></a> EverySteps\(int, Action, int, bool, int?\)
 
 Calls <code class="paramref">action</code> every <code class="paramref">steps</code> steps of the scene, the first time that many steps from now.
 
 ```csharp
-public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false)
+public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false, int? first = null)
 ```
 
 #### Parameters
@@ -224,6 +228,10 @@ How many calls before the timer ends; 0 (the default) repeats until it is cancel
 
 True to count every step of the engine, so the timer runs through a frozen world.
 
+`first` [int](https://learn.microsoft.com/dotnet/api/system.int32)?
+
+Steps before the first call, when it is not one interval: 1 is a call in the scene's next step and then every <code class="paramref">steps</code>.
+
 #### Returns
 
  [TimerHandle](MicroEngine.TimerHandle.md)
@@ -232,7 +240,7 @@ True to count every step of the engine, so the timer runs through a frozen world
 
  [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
 
-<code class="paramref">steps</code> is not above zero, or <code class="paramref">times</code> is negative.
+<code class="paramref">steps</code> is not above zero, or <code class="paramref">times</code> or <code class="paramref">first</code> is negative.
 
 ### <a id="MicroEngine_Scenes_SceneTimers_HashState_MicroEngine_Kernel_StateHasher_"></a> HashState\(StateHasher\)
 
@@ -264,6 +272,22 @@ public bool IsActive(TimerHandle handle)
 
  [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
 
+### <a id="MicroEngine_Scenes_SceneTimers_IsPaused_MicroEngine_TimerHandle_"></a> IsPaused\(TimerHandle\)
+
+Whether <code class="paramref">handle</code> names a timer that is paused.
+
+```csharp
+public bool IsPaused(TimerHandle handle)
+```
+
+#### Parameters
+
+`handle` [TimerHandle](MicroEngine.TimerHandle.md)
+
+#### Returns
+
+ [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
 ### <a id="MicroEngine_Scenes_SceneTimers_Remaining_MicroEngine_TimerHandle_"></a> Remaining\(TimerHandle\)
 
 What is left before the next call of a timer, in seconds or in steps as it was added; 0 when it ended or was cancelled.
@@ -279,6 +303,25 @@ public float Remaining(TimerHandle handle)
 #### Returns
 
  [float](https://learn.microsoft.com/dotnet/api/system.single)
+
+### <a id="MicroEngine_Scenes_SceneTimers_SetPaused_MicroEngine_TimerHandle_System_Boolean_"></a> SetPaused\(TimerHandle, bool\)
+
+Pauses a timer or lets it go on: a paused timer counts nothing, keeps what it had counted and goes on from
+there ([SetPaused](MicroEngine.Timers.md#MicroEngine_Timers_SetPaused_MicroEngine_TimerHandle_System_Boolean_)). False when the timer already ended or was cancelled.
+
+```csharp
+public bool SetPaused(TimerHandle handle, bool paused)
+```
+
+#### Parameters
+
+`handle` [TimerHandle](MicroEngine.TimerHandle.md)
+
+`paused` [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
+#### Returns
+
+ [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
 
 ### <a id="MicroEngine_Scenes_SceneTimers_Stop"></a> Stop\(\)
 

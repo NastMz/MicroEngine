@@ -64,17 +64,42 @@ shorter than the step is called once per interval that passed, at most [MaxCalls
 one update; what is left beyond that is dropped and its next call is one interval later.
 </p>
 <p>
-Timers are called in the order they were added. A timer added by an action waits for the next update; an action may
-cancel any timer, its own included. A [TimerHandle](MicroEngine.TimerHandle.md) belongs to the [Timers](MicroEngine.Timers.md) that gave it.
+Timers that are due on the same update are called in the order they were added, whatever their delays and
+however they count. A timer added by an action waits for the next update; an action may cancel or pause any timer,
+its own included. A [TimerHandle](MicroEngine.TimerHandle.md) belongs to the [Timers](MicroEngine.Timers.md) that gave it.
+</p>
+<p>
+A timer can be paused ([SetPaused](MicroEngine.Timers.md#MicroEngine_Timers_SetPaused_MicroEngine_TimerHandle_System_Boolean_)): it keeps what it counted and goes on from there, for a call that
+counts only while a condition holds. A whole set that counts only at times is a [Timers](MicroEngine.Timers.md) of its own,
+stepped only then.
+</p>
+<p>
+[Summed](MicroEngine.TimeCounting.md), given when the [Timers](MicroEngine.Timers.md) is created, counts seconds as a scheduler
+written by hand does, for a game that moves one here and keeps the update of every call; see
+[TimeCounting](MicroEngine.TimeCounting.md). Timers in updates count the same either way.
 </p>
 
 ## Constructors
 
 ### <a id="MicroEngine_Timers__ctor"></a> Timers\(\)
 
+Creates a set of timers that counts seconds by the exact rule.
+
 ```csharp
 public Timers()
 ```
+
+### <a id="MicroEngine_Timers__ctor_MicroEngine_TimeCounting_"></a> Timers\(TimeCounting\)
+
+Creates a set of timers that counts seconds as <code class="paramref">counting</code> says.
+
+```csharp
+public Timers(TimeCounting counting)
+```
+
+#### Parameters
+
+`counting` [TimeCounting](MicroEngine.TimeCounting.md)
 
 ## Fields
 
@@ -103,6 +128,32 @@ public int Count { get; }
 #### Property Value
 
  [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+### <a id="MicroEngine_Timers_Counting"></a> Counting
+
+How the timers in seconds are counted; set when the [Timers](MicroEngine.Timers.md) is created.
+
+```csharp
+public TimeCounting Counting { get; }
+```
+
+#### Property Value
+
+ [TimeCounting](MicroEngine.TimeCounting.md)
+
+### <a id="MicroEngine_Timers_Time"></a> Time
+
+The seconds this [Timers](MicroEngine.Timers.md) has been stepped: with [Summed](MicroEngine.TimeCounting.md), the
+single-precision sum of the steps, bit for bit the clock a game keeps with <code>time += dt</code>; otherwise the time
+as accurate as a <code>float</code> holds.
+
+```csharp
+public float Time { get; }
+```
+
+#### Property Value
+
+ [float](https://learn.microsoft.com/dotnet/api/system.single)
 
 ## Methods
 
@@ -196,12 +247,12 @@ Cancels every timer.
 public void Clear()
 ```
 
-### <a id="MicroEngine_Timers_Every_System_Single_System_Action_System_Int32_System_Boolean_"></a> Every\(float, Action, int, bool\)
+### <a id="MicroEngine_Timers_Every_System_Single_System_Action_System_Int32_System_Boolean_System_Nullable_System_Single__"></a> Every\(float, Action, int, bool, float?\)
 
 Calls <code class="paramref">action</code> every <code class="paramref">seconds</code>, the first time one interval from now.
 
 ```csharp
-public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false)
+public TimerHandle Every(float seconds, Action action, int times = 0, bool unscaled = false, float? first = null)
 ```
 
 #### Parameters
@@ -222,6 +273,12 @@ How many calls before the timer ends; 0 (the default) repeats until it is cancel
 
 True to count the second clock of [Update](MicroEngine.Timers.md#MicroEngine_Timers_Update_System_Single_).
 
+`first` [float](https://learn.microsoft.com/dotnet/api/system.single)?
+
+Seconds before the first call, when it is not one interval: what was left of a repeating timer that a save
+puts back, or 0 for a call on the next update. The calls after it are whole intervals after
+<code class="paramref">first</code>, counted from when the timer was added.
+
 #### Returns
 
  [TimerHandle](MicroEngine.TimerHandle.md)
@@ -230,14 +287,14 @@ True to count the second clock of [Update](MicroEngine.Timers.md#MicroEngine_Tim
 
  [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
 
-<code class="paramref">seconds</code> is not above zero, or <code class="paramref">times</code> is negative.
+<code class="paramref">seconds</code> is not above zero, or <code class="paramref">times</code> or <code class="paramref">first</code> is negative.
 
-### <a id="MicroEngine_Timers_EverySteps_System_Int32_System_Action_System_Int32_System_Boolean_"></a> EverySteps\(int, Action, int, bool\)
+### <a id="MicroEngine_Timers_EverySteps_System_Int32_System_Action_System_Int32_System_Boolean_System_Nullable_System_Int32__"></a> EverySteps\(int, Action, int, bool, int?\)
 
 Calls <code class="paramref">action</code> every <code class="paramref">steps</code> updates, the first time that many updates from now.
 
 ```csharp
-public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false)
+public TimerHandle EverySteps(int steps, Action action, int times = 0, bool unscaled = false, int? first = null)
 ```
 
 #### Parameters
@@ -258,6 +315,12 @@ How many calls before the timer ends; 0 (the default) repeats until it is cancel
 
 True to count the updates of the second clock of [Update](MicroEngine.Timers.md#MicroEngine_Timers_Update_System_Single_).
 
+`first` [int](https://learn.microsoft.com/dotnet/api/system.int32)?
+
+Updates before the first call, when it is not one interval; the calls after it are <code class="paramref">steps</code>
+updates apart. 1 is a beat on the next update and then every <code class="paramref">steps</code> (0 is also called on the
+next update, and again <code class="paramref">steps</code> updates after the timer was added).
+
 #### Returns
 
  [TimerHandle](MicroEngine.TimerHandle.md)
@@ -266,11 +329,11 @@ True to count the updates of the second clock of [Update](MicroEngine.Timers.md#
 
  [ArgumentOutOfRangeException](https://learn.microsoft.com/dotnet/api/system.argumentoutofrangeexception)
 
-<code class="paramref">steps</code> is not above zero, or <code class="paramref">times</code> is negative.
+<code class="paramref">steps</code> is not above zero, or <code class="paramref">times</code> or <code class="paramref">first</code> is negative.
 
 ### <a id="MicroEngine_Timers_HashState_MicroEngine_Kernel_StateHasher_"></a> HashState\(StateHasher\)
 
-Adds the waiting timers to the state hash: for each, its number, what is left, its interval, its calls left and how it counts.
+Adds the waiting timers to the state hash: the clock, and for each timer its number, what is left, its interval, its calls left, how it counts and whether it is paused.
 
 ```csharp
 public void HashState(StateHasher hash)
@@ -296,10 +359,26 @@ public bool IsActive(TimerHandle handle)
 
  [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
 
+### <a id="MicroEngine_Timers_IsPaused_MicroEngine_TimerHandle_"></a> IsPaused\(TimerHandle\)
+
+Whether <code class="paramref">handle</code> names a timer that is paused.
+
+```csharp
+public bool IsPaused(TimerHandle handle)
+```
+
+#### Parameters
+
+`handle` [TimerHandle](MicroEngine.TimerHandle.md)
+
+#### Returns
+
+ [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
 ### <a id="MicroEngine_Timers_Remaining_MicroEngine_TimerHandle_"></a> Remaining\(TimerHandle\)
 
-What is left before the next call of a timer: seconds for one added with [After](MicroEngine.Timers.md#MicroEngine_Timers_After_System_Single_System_Action_System_Boolean_) or [Every](MicroEngine.Timers.md#MicroEngine_Timers_Every_System_Single_System_Action_System_Int32_System_Boolean_),
-updates for one added with [AfterSteps](MicroEngine.Timers.md#MicroEngine_Timers_AfterSteps_System_Int32_System_Action_System_Boolean_) or [EverySteps](MicroEngine.Timers.md#MicroEngine_Timers_EverySteps_System_Int32_System_Action_System_Int32_System_Boolean_); 0 when it ended or was cancelled.
+What is left before the next call of a timer: seconds for one added with [After](MicroEngine.Timers.md#MicroEngine_Timers_After_System_Single_System_Action_System_Boolean_) or [Every](MicroEngine.Timers.md#MicroEngine_Timers_Every_System_Single_System_Action_System_Int32_System_Boolean_System_Nullable_System_Single__),
+updates for one added with [AfterSteps](MicroEngine.Timers.md#MicroEngine_Timers_AfterSteps_System_Int32_System_Action_System_Boolean_) or [EverySteps](MicroEngine.Timers.md#MicroEngine_Timers_EverySteps_System_Int32_System_Action_System_Int32_System_Boolean_System_Nullable_System_Int32__); 0 when it ended or was cancelled.
 With it the owner of a save writes what it needs to add the timer again when the save is loaded.
 
 ```csharp
@@ -313,6 +392,28 @@ public float Remaining(TimerHandle handle)
 #### Returns
 
  [float](https://learn.microsoft.com/dotnet/api/system.single)
+
+### <a id="MicroEngine_Timers_SetPaused_MicroEngine_TimerHandle_System_Boolean_"></a> SetPaused\(TimerHandle, bool\)
+
+Pauses a timer or lets it go on: a paused timer counts nothing and is not called, keeps what it had counted
+([Remaining](MicroEngine.Timers.md#MicroEngine_Timers_Remaining_MicroEngine_TimerHandle_) stands still) and goes on from there. For a call that counts only while a condition
+holds, set it every update: <code>timers.SetPaused(beat, !lowHealth)</code>. A timer may pause itself from its action.
+
+```csharp
+public bool SetPaused(TimerHandle handle, bool paused)
+```
+
+#### Parameters
+
+`handle` [TimerHandle](MicroEngine.TimerHandle.md)
+
+`paused` [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
+#### Returns
+
+ [bool](https://learn.microsoft.com/dotnet/api/system.boolean)
+
+False when the timer already ended or was cancelled.
 
 ### <a id="MicroEngine_Timers_Update_System_Single_"></a> Update\(float\)
 

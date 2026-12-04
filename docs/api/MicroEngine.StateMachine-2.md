@@ -65,8 +65,16 @@ then those declared on `Any`. That order is the priority of an interruption.
 </p>
 <p>
 A change runs to completion: the exits, then the entries, then `Changed`. An event fired or a state
-asked for from inside one of those handlers waits and is applied right after, in the order asked, so a handler
+asked for from inside an exit or an entry waits and is applied right after, in the order asked, so a handler
 never sees the machine half changed.
+</p>
+<p>
+From a state's update (<code>OnUpdate</code>) the machine is whole, so `Go` and `Fire` change the
+state at once: the exits and the entries have run when the call returns, `Current` is the new state on
+the next line, and the rules that end a phase in the middle of an update read it back in the same update
+(<code>Die(); if (machine.Current != Phase.Playing) return;</code>). Nothing else of the state that was left runs in that
+step: no further update handler (its own, its parts') and no way out; the new state's update starts with the next
+step, with a time of zero.
 </p>
 <p>
 A state may be a part of another (<code>SubstateOf</code>): the parent's ways out and events apply to all its parts, and
@@ -161,6 +169,23 @@ public int Steps { get; }
 
  [int](https://learn.microsoft.com/dotnet/api/system.int32)
 
+### <a id="MicroEngine_StateMachine_2_SummedTime"></a> SummedTime
+
+Seconds spent in the current state, added one step at a time in single precision: bit for bit the number a timer
+kept by hand holds (<code>t = 0</code> on entry, <code>t += dt</code> every update). A game that moves such a timer onto a
+machine compares and draws with this one and changes nothing: <code>When(() =&gt; machine.SummedTime &gt; 1.6f, next)</code>
+leaves on the update <code>if (t &gt; 1.6f)</code> did, at any update rate and through slow motion, where
+<code>After(1.6f, next)</code> leaves on the exact one. Like any single-precision sum it drifts (a tenth of a second
+after ten minutes at 60 updates a second): `Time` and `Steps` are the numbers that do not.
+
+```csharp
+public float SummedTime { get; }
+```
+
+#### Property Value
+
+ [float](https://learn.microsoft.com/dotnet/api/system.single)
+
 ### <a id="MicroEngine_StateMachine_2_ThrowOnUnhandled"></a> ThrowOnUnhandled
 
 When true, an event nothing takes throws `InvalidOperationException` instead of being ignored. False by default.
@@ -192,8 +217,8 @@ public float Time { get; }
 ### <a id="MicroEngine_StateMachine_2_Fire__1_"></a> Fire\(TEvent\)
 
 Fires <code class="paramref">trigger</code>: the first way out that takes it (the current state's, then its parents', then
-`Any`'s) changes the state or runs its action. Fired from one of the machine's handlers, it waits
-until the change in progress is complete.
+`Any`'s) changes the state or runs its action, before the call returns. Fired from an exit or an
+entry, it waits until the change in progress is complete.
 
 ```csharp
 public bool Fire(TEvent trigger)
@@ -218,8 +243,9 @@ Nothing took the event and `ThrowOnUnhandled` is set.
 ### <a id="MicroEngine_StateMachine_2_Go__0_"></a> Go\(TState\)
 
 Changes to <code class="paramref">state</code> whatever the declared ways out say, running the exits and the entries.
-Going to the current state leaves and enters it again. Called from one of the machine's handlers, it waits until
-the change in progress is complete.
+Going to the current state leaves and enters it again. The change is complete when the call returns, also from
+a state's update: `Current` is <code class="paramref">state</code> on the next line. Called from an exit or an
+entry, it waits until the change in progress is complete.
 
 ```csharp
 public void Go(TState state)
@@ -231,7 +257,7 @@ public void Go(TState state)
 
 ### <a id="MicroEngine_StateMachine_2_HashState_MicroEngine_Kernel_StateHasher_"></a> HashState\(StateHasher\)
 
-Adds the current state (by the order the states were first named) and the time and the steps in it and in each of its parents.
+Adds the current state (by the order the states were first named) and the time, the steps and the summed time in it and in each of its parents.
 
 ```csharp
 public void HashState(StateHasher hash)
@@ -300,8 +326,8 @@ public void SetSteps(int steps)
 
 Sets the seconds spent in the current state, as if it had been entered that long ago: a head start
 (<code>Go</code> then <code>SetTime</code>), a state held at a moment while something else finishes, a countdown put back.
-Its ways out by time count from the new value; nothing runs. The parents of the state keep their own time, and
-`Steps` does not change.
+Its ways out by time count from the new value and `SummedTime` takes it; nothing runs. The parents
+of the state keep their own time, and `Steps` does not change.
 
 ```csharp
 public void SetTime(float seconds)
@@ -368,6 +394,22 @@ public int StepsIn(TState state)
 #### Returns
 
  [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+### <a id="MicroEngine_StateMachine_2_SummedTimeIn__0_"></a> SummedTimeIn\(TState\)
+
+The single-precision sum of the seconds since <code class="paramref">state</code> was entered (`SummedTime`) while the machine is in it or in one of its parts; 0 otherwise.
+
+```csharp
+public float SummedTimeIn(TState state)
+```
+
+#### Parameters
+
+`state` TState
+
+#### Returns
+
+ [float](https://learn.microsoft.com/dotnet/api/system.single)
 
 ### <a id="MicroEngine_StateMachine_2_TimeIn__0_"></a> TimeIn\(TState\)
 

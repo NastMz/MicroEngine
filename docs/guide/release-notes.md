@@ -94,6 +94,33 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **`Objects.Children<T>(parent)`** walks the attachments of a type among an entity's children, without allocating:
   the actors of a room, the pieces of a board ([The scene world](../manual/scenes.md#the-scene-world)).
 - Example: "A cutscene" in the examples ([focused examples](../examples/focused.md#a-cutscene)).
+### Flow: a state changed from the rules, time kept as a game kept it, pauses
+
+- **`Go` and `Fire` from a state's update change the state before they return.** The exits and entries have run and
+  `Current` is the new state on the next line, so rules that end a phase in the middle of an update and read it back
+  are written as with a field (`Die(); if (stage.Current != Phase.Playing) return;`). Nothing else of the state that
+  was left runs in that step ([Changing the state from the rules](state-machines.md#changing-the-state-from-the-rules)).
+- **`StateMachine.SummedTime`** (and `SummedTimeIn(state)`) is the time in the state as a single-precision sum, bit
+  for bit the number a timer kept by hand holds: `When(() => boss.SummedTime > 1.6f, next)` leaves on the update
+  `if (t > 1.6f)` did, at any update rate, and what was moved or drawn with `t` keeps its values. `After` stays the
+  exact rule ([A timer that was kept by hand](state-machines.md#a-timer-that-was-kept-by-hand)).
+- **`new Timers(TimeCounting.Summed)`** counts on a single-precision clock as a scheduler written by hand does, call
+  for call wherever the clock stands; `Timers.Time` is that clock.
+- **`StepCount`** gives the updates a time in seconds takes at a step, by the exact rule and by the three loops a game
+  writes (`Exact`, `SummedTo`, `SummedPast`, `CountedDown`), and the manual has one table of how every piece counts
+  ([How seconds are counted](../manual/scenes.md#how-seconds-are-counted)).
+- **A timer pauses**: `Timers.SetPaused(handle, paused)` and `IsPaused`; it keeps what it counted. **A repeating
+  timer takes its first call**: `Every(0.9f, Beat, first: 0)` beats at once and then every 0.9 s
+  ([A timer that counts only at times](../manual/scenes.md#a-timer-that-counts-only-at-times)).
+- **A tween pauses and tells its time**: `Tween.Paused`, `Elapsed`, `Remaining`. A drawing that works from seconds
+  reads `Elapsed` instead of keeping a loop ([The time a tween has played](../manual/scenes.md#the-time-a-tween-has-played)).
+  `Tweens.Add` takes `delaySteps`.
+- **Timers due on the same update** are called in the order they were added: now stated.
+- **A group that does not exist has no members.** `Objects.Children(parent)` and `Children<T>(parent)` are empty for
+  `EntityId.None` and for a destroyed entity, and both have `Count()`, `Any()`, `TryFirst(out first)` and
+  `FirstOrDefault()` that allocate nothing.
+- Example: "A duel" in the examples ([focused examples](../examples/focused.md#a-duel)).
+
 ### Interface: widgets on the canvas, skins, text that reveals itself and a list cursor
 
 - **Widgets on the game's canvas.** `Widgets.Space = UiSpace.Canvas` puts a scene's widgets on the canvas: laid out
