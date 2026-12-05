@@ -109,12 +109,7 @@ public sealed class TitleScene : Scene
             case 0: Start(new Progress()); break;
             case 1: Start(_game.Slots.Load() ?? new Progress()); break;
             case 2: _showControls = true; break;
-            case 3:
-                var list = new DemoKit.AchievementList(_game.Achievements, UiStyle.Theme);
-                list.Moved += () => Audio.Play("menu_move");
-                list.Closed += () => Audio.Play("menu_back");
-                Game.Scenes.Push(list);
-                break;
+            case 3: Game.Scenes.Push(new AchievementsScene()); break;
             default: Game.Quit(); break;
         }
     }
