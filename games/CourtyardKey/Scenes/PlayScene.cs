@@ -95,11 +95,8 @@ public sealed partial class PlayScene : Scene
     /// <summary>How many actors the room has, then each; a room that is not there (none is leaving) has none.</summary>
     private void HashActors(StateHasher hash, EntityId room)
     {
-        bool live = Objects.IsAlive(room);
-        int count = 0;
-        if (live) foreach (var _ in Objects.Children<Actor>(room)) count++;
-        hash.Add(count);
-        if (live) foreach (var actor in Objects.Children<Actor>(room)) hash.Add(actor);
+        hash.Add(Objects.Children<Actor>(room).Count());
+        foreach (var actor in Objects.Children<Actor>(room)) hash.Add(actor);
     }
 
     public CourtyardKeyGame G { get; }
@@ -153,7 +150,7 @@ public sealed partial class PlayScene : Scene
         _hud = new Hud(this);
         Hero = new Hero(this, new Health(Progress.MaxHealth, Math.Max(2, Progress.Health)));
         PlaceAtCheckpoint(Progress.Entrance);
-        Coroutines.Start(Uncover(0.5f));
+        FadeIn(0.5f, delaySteps: 1);
     }
 
     public override void Exit()
@@ -293,16 +290,11 @@ public sealed partial class PlayScene : Scene
     /// <summary>How far the screen is covered by the current fade (0 to 1).</summary>
     internal float FadeAmount => _fade;
 
-    private Tween FadeIn(float seconds, Color? color = null)
+    /// <summary>Uncovers the screen. Outside a cutscene <paramref name="delaySteps"/> is 1: the fade starts on the scene's next update, as a cutscene's does.</summary>
+    private Tween FadeIn(float seconds, Color? color = null, int delaySteps = 0)
     {
         _fadeColor = color ?? Color.Black;
-        return Tweens.Add(seconds, t => _fade = 1 - t, Ease.Linear);
-    }
-
-    /// <summary>Fades in from a coroutine, so the fade starts on the scene's next update, as a cutscene's does.</summary>
-    private System.Collections.IEnumerator Uncover(float seconds)
-    {
-        yield return FadeIn(seconds);
+        return Tweens.Add(seconds, t => _fade = 1 - t, Ease.Linear, delaySteps: delaySteps);
     }
 
     private Tween FadeOut(float seconds, Color? color = null)
