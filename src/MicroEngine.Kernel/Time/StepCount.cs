@@ -12,7 +12,10 @@ public enum TimeCounting
     /// A clock kept as a single-precision sum of the steps, and a timer due at <c>clock + seconds</c> worked out in
     /// single precision when it is added: the scheduler a game writes by hand (<c>time += dt</c>, a list of times,
     /// <c>if (at &gt; time) continue</c>). A delay whose product with the rate is whole then takes N or N + 1 updates
-    /// depending on where the clock stands. For a game that moves such a scheduler here and keeps every update.
+    /// depending on where the clock stands. A repeating timer moves its time on by the interval at every call and is
+    /// called while that time is not above the clock, once for every interval that passed: a scheduler that looks
+    /// once an update calls on the same updates for any interval that is not shorter than the step. For a game that
+    /// moves such a scheduler here and keeps every update.
     /// </summary>
     Summed,
 }
