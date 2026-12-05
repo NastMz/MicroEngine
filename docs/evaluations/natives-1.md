@@ -215,13 +215,13 @@ proof of concept showed is not counted as verified for the engine.
 
 | Stage | Issue scope | Done when (verified, not assumed) |
 | --- | --- | --- |
-| N1 | Driver and manifest schema; `fetch`, `build`, `key`, `pack` for desktop, Android, Apple and browser; one reusable workflow | the SDL manifest acquires official Windows, macOS, iOS and Android artifacts and builds Linux and browser, all hash-checked, on CI |
-| N2 | Bindings: ClangSharp passes per platform family, committed output, regeneration check, coverage report, companion support, the macro/inline file with its C-value check | SDL's full API generated for every family; coverage gate green; macro values match C |
-| N3 | Validation: export diff, layout test, smoke loads per runtime, release path running the same | each gate fails on a seeded defect and passes on SDL |
-| S1 | SDL migration in the engine: bindings package replaces `ppy.SDL3-CS`; call sites to .NET's own forms; Android `SDLActivity` from the official AAR; iOS `NativeReference`; browser build options per SDL-1 §2.8 | desktop conformance with `MICROENGINE_NATIVE_TESTS=1`, unit and desktop suites, the browser suites and packages, Android and iOS runs of `platforms.yml`, NativeAOT publish of a sample, all on the real engine; a test that draws additive and premultiplied shapes on `sdl-software` passes (#247) |
-| P1 | SPIRV-Cross through the same pipeline, replacing `Silk.NET.SPIRV.Cross` in the CLI | `microengine shaders` output identical before and after on the repository's shaders; no SDL-specific code touched |
-| U1 | Updates and provenance: Renovate configuration (or the scheduled fallback), hash refresh, attestations, SHA-pinned actions | a simulated upstream release opens a pull request that validates |
-| B1 | Box2D onto the pipeline and its debts: `iossimulator-arm64`, iOS `NativeReference`, glibc floor, release-path tests and determinism, `validate.yml`, id size assertions, ADR 0051's layer version | Box2D's suites and determinism comparison green on every built runtime, in the release path too |
+| N1 (#258) | Driver and manifest schema; `fetch`, `build`, `key`, `pack` for desktop, Android, Apple and browser; one reusable workflow | the SDL manifest acquires official Windows, macOS, iOS and Android artifacts and builds Linux and browser, all hash-checked, on CI |
+| N2 (#259) | Bindings: ClangSharp passes per platform family, committed output, regeneration check, coverage report, companion support, the macro/inline file with its C-value check | SDL's full API generated for every family; coverage gate green; macro values match C |
+| N3 (#260) | Validation: export diff, layout test, smoke loads per runtime, release path running the same | each gate fails on a seeded defect and passes on SDL |
+| S1 (#261) | SDL migration in the engine: bindings package replaces `ppy.SDL3-CS`; call sites to .NET's own forms; Android `SDLActivity` from the official AAR; iOS `NativeReference`; browser build options per SDL-1 §2.8 | desktop conformance with `MICROENGINE_NATIVE_TESTS=1`, unit and desktop suites, the browser suites and packages, Android and iOS runs of `platforms.yml`, NativeAOT publish of a sample, all on the real engine; a test that draws additive and premultiplied shapes on `sdl-software` passes (#247) |
+| P1 (#262) | SPIRV-Cross through the same pipeline, replacing `Silk.NET.SPIRV.Cross` in the CLI | `microengine shaders` output identical before and after on the repository's shaders; no SDL-specific code touched |
+| U1 (#263) | Updates and provenance: Renovate configuration (or the scheduled fallback), hash refresh, attestations, SHA-pinned actions | a simulated upstream release opens a pull request that validates |
+| B1 (#264) | Box2D onto the pipeline and its debts: `iossimulator-arm64`, iOS `NativeReference`, glibc floor, release-path tests and determinism, `validate.yml`, id size assertions, ADR 0051's layer version | Box2D's suites and determinism comparison green on every built runtime, in the release path too |
 
 Order: N1 → N2 → N3 → S1, then P1 (which proves reuse), U1 and B1 in any order. raylib is not in this plan.
 
