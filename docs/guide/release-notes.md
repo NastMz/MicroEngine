@@ -6,6 +6,14 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 
 ## Next release
 
+### Captures: the same frame is the same file
+
+- **PNG files that depend on the pixels alone.** `PngEncoder`, which writes every capture, screenshot and packed sheet
+  the engine saves, compresses with code of its own instead of the runtime's compression library. A frame's file is
+  now the same on every run, platform and browser: in a browser the runtime's library now and then wrote a different
+  file for the same pixels, so a byte-for-byte comparison of two scripted runs failed with nothing changed on screen.
+  The files decode to the same pixels as before and are about half the size.
+
 ### Input
 
 - **No press lost to a slow frame.** A key, gamepad button or mouse button released and pressed again between two
