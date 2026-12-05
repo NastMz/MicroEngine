@@ -31,7 +31,9 @@ internal sealed partial class Stage : IStateHashed
     private readonly Dictionary<(int, int), int> _multiCoins = [];
     private readonly List<Checkpoint> _checkpoints = [];
     private readonly EntityId _pip, _camera;
-    private float _phaseTime, _throwPose;
+    private readonly StateMachine<StagePhase> _phase = new(StagePhase.Playing);
+    private PlayerInput _input;
+    private float _throwPose;
     private int _stompChain;
     private bool _hurryPlayed;
 
@@ -44,7 +46,7 @@ internal sealed partial class Stage : IStateHashed
     public Attachments<Actor> Actors => Objects.All<Actor>();
     public IReadOnlyList<PlatformActor> Platforms => _platforms;
     public Camera2D Camera { get; }
-    public StagePhase Phase { get; private set; } = StagePhase.Playing;
+    public StagePhase Phase => _phase.Current;
     public StageOutcome Outcome { get; private set; }
     /// <summary>Seconds of stage time; drives platforms, fire bars and animation.</summary>
     public float Clock { get; private set; }
@@ -97,6 +99,22 @@ internal sealed partial class Stage : IStateHashed
         }
         SnapCamera();
         Follow();
+
+        // The attempt's phases: what each does every update and what ends it. The hits that end play (Die, the goal
+        // pole, the Sunstone) change the phase from the rules, in the middle of an update. Times are the seconds in
+        // the phase, summed step by step.
+        _phase.State(StagePhase.Playing).OnUpdate(dt => UpdatePlaying(dt, _input));
+        _phase.State(StagePhase.Dying).OnUpdate(UpdateDying)
+            .When(() => _phase.SummedTime > 2.4f, StagePhase.Done).OnExit(() => Outcome = StageOutcome.Died);
+        _phase.State(StagePhase.FlagSlide).OnUpdate(UpdateFlagSlide)
+            .When(() => Player.Position.Y >= Goal!.Bottom - Player.Height && _phase.SummedTime > 0.6f, StagePhase.WalkOff)
+            .OnExit(() => MusicSink?.Invoke("clear"));
+        _phase.State(StagePhase.WalkOff).OnUpdate(UpdateWalkOff)
+            .When(() => _phase.SummedTime > 1.9f, StagePhase.Tally).OnExit(() => Player.Controllable = false);
+        _phase.State(StagePhase.Tally).OnUpdate(UpdateTally)
+            .When(() => TimeLeft <= 0 && _phase.SummedTime > 2.0f, StagePhase.Done).OnExit(() => Outcome = StageOutcome.Cleared);
+        _phase.State(StagePhase.Victory).OnUpdate(dt => StepPip(dt, default))
+            .When(() => _phase.SummedTime > 4.2f, StagePhase.Done).OnExit(() => Outcome = StageOutcome.Won);
     }
 
     /// <summary>Moves Pip's and the camera's entities to where the rules left them.</summary>
@@ -115,12 +133,11 @@ internal sealed partial class Stage : IStateHashed
     /// </summary>
     public void HashState(StateHasher hash)
     {
-        hash.Add((int)Phase);
+        hash.Add(_phase);
         hash.Add((int)Outcome);
         hash.Add(DeathCause);
         hash.Add(Clock);
         hash.Add(TimeLeft);
-        hash.Add(_phaseTime);
         hash.Add(_stompChain);
         hash.Add(_hurryPlayed);
         hash.Add(_lastInputJumpHeld);
@@ -192,17 +209,9 @@ internal sealed partial class Stage : IStateHashed
     private void Simulate(float dt, PlayerInput input)
     {
         Clock += dt;
-        _phaseTime += dt;
         _throwPose = MathF.Max(0, _throwPose - dt);
-        switch (Phase)
-        {
-            case StagePhase.Playing: UpdatePlaying(dt, input); break;
-            case StagePhase.Dying: UpdateDying(dt); break;
-            case StagePhase.FlagSlide: UpdateFlagSlide(dt); break;
-            case StagePhase.WalkOff: UpdateWalkOff(dt); break;
-            case StagePhase.Tally: UpdateTally(dt); break;
-            case StagePhase.Victory: UpdateVictory(dt); break;
-        }
+        _input = input;
+        _phase.Update(dt);
         if (Phase != StagePhase.Dying) FollowCamera(dt);
         EmitAmbient(dt);
     }
@@ -295,8 +304,7 @@ internal sealed partial class Stage : IStateHashed
     {
         if (Phase != StagePhase.Playing) return;
         DeathCause = cause;
-        Phase = StagePhase.Dying;
-        _phaseTime = 0;
+        _phase.Go(StagePhase.Dying);
         Player.Velocity = Vector2.Zero;
         Player.Controllable = false;
         Freeze(0.35f);
@@ -308,17 +316,15 @@ internal sealed partial class Stage : IStateHashed
     private void UpdateDying(float dt)
     {
         // Classic hop: pause, pop up, fall through everything off the bottom of the screen.
-        if (_phaseTime < 0.3f) return;
-        if (Player.Velocity.Y == 0 && _phaseTime < 0.4f) Player.Velocity.Y = -300;
+        if (_phase.SummedTime < 0.3f) return;
+        if (Player.Velocity.Y == 0 && _phase.SummedTime < 0.4f) Player.Velocity.Y = -300;
         Player.Velocity.Y = MathF.Min(Player.Velocity.Y + 800 * dt, 320);
         Player.Position += Player.Velocity * dt;
-        if (_phaseTime > 2.4f) { Phase = StagePhase.Done; Outcome = StageOutcome.Died; }
     }
 
     private void StartFlag(GoalPole pole)
     {
-        Phase = StagePhase.FlagSlide;
-        _phaseTime = 0;
+        _phase.Go(StagePhase.FlagSlide);
         float height = Math.Clamp((pole.Bottom - Player.Feet.Y) / (pole.Bottom - pole.Top), 0, 1);
         FlagScore = Session.FlagPoints(height);
         Session.AddScore(FlagScore);
@@ -337,48 +343,26 @@ internal sealed partial class Stage : IStateHashed
         float bottom = pole.Bottom - Player.Height;
         Player.Position.Y = MathF.Min(bottom, Player.Position.Y + 130 * dt);
         pole.PennantDrop = MathF.Min(pole.Bottom - pole.Top - 26, pole.PennantDrop + 130 * dt);
-        if (Player.Position.Y >= bottom && _phaseTime > 0.6f)
-        {
-            Phase = StagePhase.WalkOff;
-            _phaseTime = 0;
-            MusicSink?.Invoke("clear");
-        }
     }
 
     private void UpdateWalkOff(float dt)
     {
         Player.Controllable = true;
-        var auto = _phaseTime > 0.35f ? new PlayerInput(false, true, false, false, false, false, false) : default;
+        var auto = _phase.SummedTime > 0.35f ? new PlayerInput(false, true, false, false, false, false, false) : default;
         StepPip(dt, auto);
-        if (_phaseTime > 1.9f)
-        {
-            Phase = StagePhase.Tally;
-            _phaseTime = 0;
-            Player.Controllable = false;
-        }
     }
 
     private void UpdateTally(float dt)
     {
-        if (_phaseTime < 0.5f) return;
-        if (TimeLeft > 0)
-        {
-            int units = Math.Clamp((int)MathF.Ceiling(TimeLeft), 1, 3);
-            TimeLeft = MathF.Max(0, MathF.Floor(TimeLeft) - units);
-            int bonus = units * Session.TimeBonusPerUnit;
-            TimeBonus += bonus;
-            Session.AddScore(bonus);
-            if ((int)(_phaseTime * 60) % 3 == 0) Sfx("tick", 1, 0.35f);
-            _phaseTime = 0.5f;
-            return;
-        }
-        if (_phaseTime > 2.0f) { Phase = StagePhase.Done; Outcome = StageOutcome.Cleared; }
-    }
-
-    private void UpdateVictory(float dt)
-    {
-        StepPip(dt, default);
-        if (_phaseTime > 4.2f) { Phase = StagePhase.Done; Outcome = StageOutcome.Won; }
+        // The time left is counted into the score after half a second, the phase held there until none is left.
+        if (_phase.SummedTime < 0.5f || TimeLeft <= 0) return;
+        int units = Math.Clamp((int)MathF.Ceiling(TimeLeft), 1, 3);
+        TimeLeft = MathF.Max(0, MathF.Floor(TimeLeft) - units);
+        int bonus = units * Session.TimeBonusPerUnit;
+        TimeBonus += bonus;
+        Session.AddScore(bonus);
+        if ((int)(_phase.SummedTime * 60) % 3 == 0) Sfx("tick", 1, 0.35f);
+        _phase.SetTime(0.5f);
     }
 
     public void BossDefeated(Grumbold boss)

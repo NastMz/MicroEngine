@@ -129,8 +129,7 @@ internal sealed partial class Stage
                     break;
                 case Sunstone stone when Phase == StagePhase.Playing:
                     stone.Destroy();
-                    Phase = StagePhase.Victory;
-                    _phaseTime = 0;
+                    _phase.Go(StagePhase.Victory);
                     Player.Controllable = false;
                     Shake(0.4f);
                     Burst(stone.Center, Pal.Gold, 30);
