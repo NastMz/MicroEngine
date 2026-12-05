@@ -52,7 +52,8 @@ sufficient without previous chats or agent memory.
   post-processing chains, the window stage and mip levels, ADR 0071); scene systems, state machines, pointer bindings,
   save versions, the ECS package, content files, audio effects and the physics contract's version 2 are ADRs 0060 to
   0068. Audio decoders and spatial sound are ADR 0072; runs nobody plays, which take nothing from the machine, ADR
-  0073.
+  0073. After the closure the owner chose one rule for seconds: `Wait.Seconds` and tweens count as timers do, and
+  the demos' recordings were made again ([`odd/tasks/exact-flow.md`](odd/tasks/exact-flow.md), ADR 0081).
 - The four demos were moved onto those capabilities in three passes, under the rule that nothing a player sees or a
   script records changes (`odd/tasks/demo-modern-1/`, one record per game with what it replaced, what it kept and
   why). What stopped them was closed in the engine in two rounds: `odd/tasks/gaps-*.md` (time, character, drawing,

@@ -100,7 +100,7 @@ public sealed class Stage : IStateHashed
     /// The explosions, impacts and muzzle sparks playing: clips of <c>Content/sprites.sheet</c>, each played once where
     /// it happened, on whole pixels. Nothing in play reads them.
     /// </summary>
-    public SpriteEffects Effects { get; } = new() { Snap = SpriteSnap.Position };
+    public SpriteEffects Effects { get; } = new() { Snap = SpriteSnap.Corner };
     public Session Session => _session;
     public StagePhase Phase => _phase.Current;
     /// <summary>Seconds in the phase: the sum of its updates' steps, which the warning's blink and the clear sequence are timed on.</summary>
