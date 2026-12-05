@@ -23,7 +23,7 @@ public sealed class Trooper : Enemy
         Points = 100;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the shot timer, the firing pause, the walking direction and footing.</summary>
     public override void HashState(StateHasher hash)
@@ -122,7 +122,7 @@ public sealed class Gunner : Enemy
         Points = 300;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the fire timer, the burst count and the facing.</summary>
     public override void HashState(StateHasher hash)
@@ -182,7 +182,7 @@ public sealed class Drone : Enemy
         Points = 200;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Drone0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Drone0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the dive (whether, and its velocity) and whether it fired; the bobbing phase and height are fixed at spawn.</summary>
     public override void HashState(StateHasher hash)
@@ -235,7 +235,7 @@ public sealed class Turret : Enemy
         Points = 400;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Turret0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Turret0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the fire timer; the recoil animation time is left out (drawing only).</summary>
     public override void HashState(StateHasher hash)
@@ -296,7 +296,7 @@ public sealed class EggPod : Enemy
         Armored = true;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.EggIdle0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.EggIdle0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the open/close cycle time.</summary>
     public override void HashState(StateHasher hash)
@@ -351,7 +351,7 @@ public sealed class Skiff : Enemy
         Points = 150;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the fire timer; the bobbing phase and height are fixed at spawn.</summary>
     public override void HashState(StateHasher hash)
@@ -392,7 +392,7 @@ public sealed class Carrier : Enemy
         Points = 500;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box("hit_carrier");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box(Names.Boxes.HitCarrier);
 
     public override bool Contact => false;
     public char Letter => _letter;

@@ -58,9 +58,9 @@ public sealed class Player : Actor
 
     protected override void Joined()
     {
-        _standing = Stage.Art[Names.SpriteNames.HeroIdle0].Box("hurt");
-        _kneeling = Stage.Art[Names.SpriteNames.HeroCrouch0].Box("hurt");
-        _tucked = Stage.Art[Names.SpriteNames.HeroBackJump2].Box("hurt");
+        _standing = Stage.Art[Names.SpriteNames.HeroIdle0].Box(Names.Boxes.Hurt);
+        _kneeling = Stage.Art[Names.SpriteNames.HeroCrouch0].Box(Names.Boxes.Hurt);
+        _tucked = Stage.Art[Names.SpriteNames.HeroBackJump2].Box(Names.Boxes.Hurt);
     }
 
     public Player(Vector2 feet, WeaponKind weapon)
@@ -193,7 +193,7 @@ public sealed class Player : Actor
         if (Somersault || !_body.Grounded && _aim.Y > 0.5f) return Position + new Vector2(0, -26) + _aim * 16;
         if (Crouching) return Position + new Vector2(22 * Facing, -24);
         var pose = GunPose;
-        return Position + pose.Point("shoulder", flipX: Facing < 0) + _aim * (pose.Point("tip").X - pose.Point("shoulder").X);
+        return Position + pose.Point(Names.Points.Shoulder, flipX: Facing < 0) + _aim * (pose.Point(Names.Points.Tip).X - pose.Point(Names.Points.Shoulder).X);
     }
 
     /// <summary>The frame of the sheet Vela's gun pose is drawn from: the standing shot, or the frame of the run she is in. Its points place the muzzle.</summary>
@@ -297,7 +297,7 @@ public sealed class Player : Actor
         }
         var rig = art.Rig(running ? Names.Strips.HeroRunShoot + RunFrame : Names.SpriteNames.HeroShoot0);
         float angle = MathF.Atan2(_aim.Y, MathF.Abs(_aim.X) < 0.01f ? 0.0001f : MathF.Abs(_aim.X));
-        var shoulder = feet + rig.Body.Point("shoulder", flip);
+        var shoulder = feet + rig.Body.Point(Names.Points.Shoulder, flip);
         r.Draw(rig.Body, feet, flipX: flip);
         r.DrawPivoted(rig.Arm, shoulder, flip ? -angle : angle, flipX: flip);
     }

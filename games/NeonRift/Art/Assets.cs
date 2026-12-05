@@ -35,7 +35,7 @@ internal sealed class Assets : IDisposable
         var sheet = content.Sheet(Names.Path);
         var b = new SpriteAtlasBuilder().AddSheet(sheet);
         // The aiming poses are derived from the frames the sheet marks a shoulder on: the standing shot and every frame of the run.
-        var poses = sheet.Frames.Where(static f => f.Points.Any(static p => p.Name == "shoulder")).ToList();
+        var poses = sheet.Frames.Where(static f => f.Points.Any(static p => p.Name == Names.Points.Shoulder)).ToList();
         foreach (var pose in poses) AddRig(b, pose);
         _atlas = b.Build(device);
         foreach (var pose in poses) _rigs[pose.Name] = new ArmRig(_atlas["rigbody_" + pose.Name], _atlas["rigarm_" + pose.Name]);
@@ -102,8 +102,8 @@ internal sealed class Assets : IDisposable
     /// </summary>
     private static void AddRig(SpriteAtlasBuilder b, SheetFrame pose)
     {
-        var shoulder = pose.Points.First(static p => p.Name == "shoulder").Position;
-        var tip = pose.Points.First(static p => p.Name == "tip").Position;
+        var shoulder = pose.Points.First(static p => p.Name == Names.Points.Shoulder).Position;
+        var tip = pose.Points.First(static p => p.Name == Names.Points.Tip).Position;
         int left = (int)shoulder.X, top = (int)shoulder.Y - 4, width = (int)tip.X - left + 1, height = 9;
         b.Add(pose with { Name = "rigbody_" + pose.Name, Image = pose.Image.Clone().ClearRect(left, top, width, height) });
         b.Add("rigarm_" + pose.Name, pose.Image.Crop(left, top, width, height), new Vector2(0, 4));
