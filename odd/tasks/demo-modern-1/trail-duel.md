@@ -370,3 +370,167 @@ are `MenuCursor { Wrap = false }` and `Top(visible)`). The banner outlives scene
   - Every stored reference (`sdl.json`, `sdl-windows-ci.json`) differs by 1 from this build in the same 15 cells of
     all 81 frames (the corners and shadows of the two HUD boxes), with either rasterizer. Within the tolerance; the
     cause was not looked for.
+
+## Third pass (after the second round of gaps, issue #218)
+
+Branch `feat/demo3-trail`, from `main` at `3c63fce4`. The engine closed G6 to G10 (ADR 0078 to 0080); this pass
+goes through every row again with the engine as it is now.
+
+### Method
+
+- Baseline from a build of `3c63fce4` exported outside the worktree, on `sdl`, `raylib` and `sdl-software`: the
+  game's eight scripts with their debug start (captures and state trace; a second run each with `--audio-capture`
+  and without `--mute`), the six scripts that have a start run again without it (they sit on the title and its
+  menu), the second pass's wider set, and five scripts written for this pass: the unlock banner of the `evolve`
+  start with a capture every 3 updates, the achievements screen opened from the title (cursor to both ends, up and
+  down on one update, closed by cancel, confirm and pause), the same over a save holding two unlocked achievements
+  and one with progress, the "!" bubble of the `route` start with a capture on every update, the shrine's glow every
+  2 updates and the text box every 2 updates. 1,902 files a platform (56 of them state traces); two runs on `sdl`
+  identical to the byte.
+- `tests/TrailDuel.Tests/AchievementBannerTests.cs`, written first against the banner of `games/Shared` and seen
+  passing: the update the evolution's banner comes up on and the one it leaves on, two unlocks on one update shown
+  one after the other, and no banner for an achievement read from the save.
+- After each step: the game built with 0 warnings, the game's tests, the files compared byte for byte, and for
+  every trace that changed, which sections changed and on which updates.
+
+### The map again
+
+| Piece | Second pass | Now |
+| --- | --- | --- |
+| Achievements screen and unlock banner (G6) | gap; the last two files taken from `games/Shared` | **Replaced**: `AchievementBanner` in `Game.Overlay` (canvas space, `UiKit.Theme`, `Anchor.Top` 4 pixels down) and `AchievementList` in a scene of the game's own (`AchievementsScene`, 30 lines: the dim, the three actions that close it, the two sounds). Neither needed a skin: the default drawing with the game's theme is the shared files' picture to the pixel. Nothing of `games/Shared` is referenced |
+| `ShowBubble`, the shrine's glow (G8) | kept: drawing needs seconds, a tween gave progress | **Replaced**: `yield return _bubble = Tweens.Add(0.7f, static _ => { })` and the same for the glow; drawing reads `Tween.Elapsed`. `_bubbleTime` and `_healGlow` are gone. No hand-written time loop is left in the game |
+| A label's line pitch (G7), the text box | kept: 11 against 13 pixels | **Kept**, for another reason: see L18 |
+| Menus on canvas widgets | kept: three costs, one of them the pointer | **Kept**: see L19 |
+| `VisibleLines` with `foreach` (G9) | gap | Closed in the engine; the game's `for` over the index stays (same cost, no change) |
+| Effect snapping (G10) | gap | Closed in the engine (`SpriteSnap.Corner`). The game keeps `SpriteSnap.Position`, set by the engine's change: its recorded pictures depend on it. Moving to `Corner` and recording the references again is a change of pictures, not of this pass |
+| Battle menu mode, title flags | kept | **Kept**: see L20 |
+| Hand timers | kept | **Kept**: see L20 |
+| Message timers of four menus (`_messageTime`) | not listed | **Kept**: see L20 |
+| Strings in code | kept | **Kept**: L16 stands; nothing in this round concerns it |
+| Grid movement | kept: the game's rule | **Kept**: the game has no mover over the engine's contact (ADR 0078): a step is a tile, checked once (`MapRuntime.CheckStep`) |
+| Every other row | | Unchanged |
+
+### Tasks
+
+| ID | Task | Route | Status |
+| --- | --- | --- | --- |
+| T12 | Pin the updates of the unlock banner (old code) | inline | [x] `480b4526` |
+| T13 | Achievements on `AchievementBanner` and `AchievementList` | inline | [x] `be6de011` |
+| T14 | The bubble and the glow on `Tween.Elapsed` | inline | [x] `36eb6260` |
+
+### Lines of game code
+
+Lines of `*.cs`, `3c63fce4` against the branch:
+
+| Area | Before | After |
+| --- | --- | --- |
+| `TrailDuelGame.cs`, `Program.cs` | 163 | 163 |
+| `Scenes/` | 3,586 | 3,608 |
+| `Ui/` | 468 | 468 |
+| `World/` | 840 | 840 |
+| `Visuals/` | 3,182 | 3,182 |
+| `Rules/`, `Sound/` | 1,722 | 1,722 |
+| Game total | 9,961 | 9,983 |
+| `games/Shared` compiled into the game and used by it | 197 | 0 |
+| `tests/TrailDuel.Tests` | 2,524 | 2,601 |
+
+The game's own files grew by 22 lines: the achievements screen is now a scene of the game (30 lines) where it was a
+class of `games/Shared` (112), and the banner is three lines of `Load` where it was a property, a frame system and
+`DrawAboveScenes` over a class of 85. Gone from the game: the banner's queue, timing, measuring, wrapping and
+slide; the list's cursor, window, rows and text fitting; two loops that counted seconds and the two fields they
+wrote. The tests grew by the banner's pinned updates (78 lines).
+
+### Captures, traces, sound
+
+| Set | Start | Platform | Files | Differing |
+| --- | --- | --- | --- | --- |
+| The game's 8 scripts, captures | `title`, `newgame`: none; `master-battle`: `trainer`; `lab-starter`: `lab`; `route-trainer`: `route`; `brook-shrine`: `brook`; `catch`: `battle`; `touch`: `town` | `sdl`, `raylib`, `sdl-software` | 118 each | 0 |
+| The same 8, `--audio-capture` without `--mute` | as above | the three | 118 captures and 8 recordings each | 0 |
+| The 6 scripts that have a start, without it | none | the three | 112 each | 0 |
+| The wider set of the second pass (`fx`, 21 starts under a generic script, 5 battle starts) | each its own | the three | 873 each | 0 |
+| The unlock banner, a capture every 3 updates (and once recorded with sound) | `evolve` | the three | 194 captures and 1 recording each | 0 |
+| The achievements screen from the title, without a save and over one with progress | none | the three | 26 captures and the save's achievements file each | 0 |
+| The bubble on every update, the glow every 2, the text box every 2 | `route`, `brook`, `lab` | the three | 395 each | 0 |
+| A save written by `main` (with achievements in it), continued | none, `--saves` | `sdl` | 7 | 0 |
+
+1,846 files a platform (1,836 captures, 9 recordings and the achievements file left by the run over a save),
+5,538 in all, none differing; the two commits were compared on `sdl` one at a time and on `raylib` and
+`sdl-software` together.
+
+State traces (56 a platform), compared by section:
+
+- T13 changes all of them: the section `engine.overlay` is new on every update (the banner's queue was hashed
+  nowhere before). Where the achievements screen is open, `scene[1]` has another name (`AchievementsScene`, was
+  `AchievementList`), `engine.scenes` names it, and `engine.input` differs on the two updates of each up or down
+  press the list uses (the widget consumes the press it moved by; the shared file read it and left it). Every other
+  section is equal on every update of every run.
+- T14 changes the traces of the runs that show the bubble or the glow (`route-trainer`, `brook-shrine` and the two
+  dense scripts), in `scene[0]:OverworldScene` only, on the 42 and 109 updates a tween is waited for instead of a
+  nested coroutine. The game's sections (`overworld`, `overworld.player`, `overworld.npcs`, `game`) are equal.
+- Behaviour on the same updates: `AchievementBannerTests` (written against the old banner) and
+  `PresentationTimelineTests` (the shrine among its five runs) pass unchanged.
+- Saves: a save written by the `main` build (the `town` start, the pause menu's SAVE, with two unlocked achievements
+  and one in progress beside it) continued from the title by both builds gives the same 7 captures, the first of
+  them 20 updates in, with no banner; the same trace but for `engine.overlay`; and the same two files afterwards.
+
+### `games/Shared`
+
+Nothing of it is referenced: no file of `games/TrailDuel` or `tests/TrailDuel.Tests` names `DemoKit`, and the game
+and its tests build with 0 warnings in a copy of the branch from which `games/Shared` was deleted. The project file
+never named it: the folder is compiled into the four demos by `games/Directory.Build.targets`, which is not this
+game's to edit.
+
+### Engine gaps that remain
+
+- G11 **Pages of a dialogue.** A developer making a game with dialogue still writes the box's flow: wrap the text,
+  cut it into pages of N lines, type a page, finish it on confirm, turn it on the next, close or stay on the last
+  one, close by itself after some seconds (`TextPanel.Show`, `Next`, `Update`: 40 lines; the engine's two dialogue
+  examples each write theirs). `TextReveal` reveals one text; nothing holds the pages.
+- G12 **An achievements screen is a widget and a scene the game writes.** `AchievementList` is the list; the scene
+  around it (drawn over the one below, dimmed, closed by cancel, confirm or pause with the press consumed, a sound
+  for the cursor and one for closing) is 30 lines in each game, the same in every one. The manual shows it; the SDK
+  could hold it.
+- G13 **A message that shows for some seconds and is replaced by the next.** Four of the game's menus keep a text
+  and a countdown (`_message`, `_messageTime`: "Progress saved!", "It won't have any effect."). `NoticeQueue<T>`
+  queues a second notice behind the first where these replace it; `Clear()` then `Show()` does it in two calls and
+  counts up to the length where the game counts down from it, which in single precision is not always the same
+  update.
+- Not gaps, noted: a widget draws only inside a root, and a game that draws its own boxes can own a root and draw
+  it where it wants (`new UiRoot(input)`, `Draw`); that is why the text box could be a label and is not worth one
+  (L18).
+
+### Log
+
+- L18 The text box stays `TextPanel.Draw` over `TextReveal.VisibleLines`. `Label.LinePitch = 13` removes the reason
+  of the second pass, so it was looked at again: of the box (its frame, the name tag, the bobbing arrow, the pages,
+  the three ways a page ends) a label would take over one line, `for (...) UiKit.Text(r, _font, lines[i], ...)`.
+  In exchange `TextPanel`, a plain object three scenes draw in the middle of their own drawing (the battle draws
+  its action menu and the question's menu after it, and moves the box between two widths), would own a `UiRoot`,
+  place the label in it, move it when `Area` changes and update it for its layout. More code for the same pixels.
+- L19 The menus stay rows the scene draws around a `MenuCursor`. `UiRoot.PointerInput = false` removes one of the
+  three costs of L14 (the rows would take the mouse and touch); the other two stand: the boxes have 6 pixels above
+  and 4 below their rows where a panel has one padding, and each of the nine screens would trade a draw loop of
+  five lines for the construction of its rows and a row skin, with `UiKit.Box` and `UiKit.Cursor` kept as the
+  skins. The manual gives this path to a screen whose rows are drawn by hand; no private infrastructure is left in
+  them. `PointerInput = false` is used where the game did take a widget: the achievements list.
+- L20 Phases and timers, with ADR 0079. Nothing in the battle's `Mode` or the title's flags ends inside an update
+  and is read back, so `Go` changing the state before it returns has nothing to do here (L15 stands). The low-HP
+  beep as `Every(0.55f, first: ...)` of a `Timers(TimeCounting.Summed)` held with `SetPaused` is three lines for
+  three lines, and counts up to 0.55 where the game counts down from it and restarts from exactly 0.55: not proven
+  to fire on the same updates, and the recordings would show one update's difference. The overworld's three clocks
+  are consulted and reset inside the walking rule (L6). The menus' message countdowns: G13.
+- L21 T13. The shared banner's frame system ran in `PostFixed`; the overlay is updated after the scenes and before
+  the game's `PostFixed` systems. Every unlock of the game is raised by a scene, so the banner's first step is the
+  unlock's update in both: the evolution's banner comes up on update 361 and leaves 204 updates later, before and
+  after. 3.4 seconds take 205 updates, not 204: 204 sixtieths add up to a hair under 3.4 in single precision.
+- L22 T13. The default drawing needed no skin. With `Overlay.Space = UiSpace.Canvas` the layout unit is one canvas
+  pixel and `AchievementBanner` and `AchievementList` measure and draw what the shared files did, in the theme the
+  root is given (`UiKit.Theme`). The list's root has `PointerInput = false`: the shared screen read no pointer, and
+  `touch.script` taps the canvas.
+- L23 T14. The glow is drawn while its tween is not finished (`HealGlow is { IsFinished: false }`), which is the
+  loop's rule (the update that ends it draws none) whichever update the cutscene goes on. The allocation test
+  starts a tween of its own and steps 30 updates where it set the seconds to 0.5.
+- L24 Linux (the SDK's container, a copy of the branch exported for it): the game's 143 tests pass. A first run
+  failed one test with `Cannot allocate memory` while reading `jingles/heal.wav` from the folder shared with the
+  host, while three other builds were running on the machine; the same copy run again passed all 143. The pinned
+  numbers of this pass are counts of updates and hash nothing that goes through a sine.

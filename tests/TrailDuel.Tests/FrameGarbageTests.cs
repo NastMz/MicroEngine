@@ -72,8 +72,9 @@ public sealed class FrameGarbageTests
     {
         using var h = new Harness("town");
         var world = Assert.IsInstanceOfType<OverworldScene>(h.Game.Scenes.Current);
+        world.HealGlow = world.Tweens.Add(1.8f, static _ => { });
         h.Step(30);
-        world.HealGlow = 0.5f;
+        Assert.AreEqual(0.5f, world.HealGlow.Elapsed, 0.01f, "half a second into the glow");
         AssertNoGarbage(world, "the heal glow");
     }
 

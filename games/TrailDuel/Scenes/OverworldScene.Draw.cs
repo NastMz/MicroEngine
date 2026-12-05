@@ -89,10 +89,10 @@ internal sealed partial class OverworldScene
             r.Draw(atlas[$"t:rustle{frame}"], new Vector2(rx * Tile, ry * Tile));
         }
         _dust.Draw(r);
-        if (_healGlow >= 0) DrawHealGlow(r);
+        if (HealGlow is { IsFinished: false } glow) DrawHealGlow(r, glow.Elapsed);
         if (_bubbleOn is { } bubbleActor)
         {
-            float pop = _bubbleTime < 0.12f ? _bubbleTime / 0.12f : 1;
+            float time = _bubble!.Elapsed, pop = time < 0.12f ? time / 0.12f : 1;
             var p = bubbleActor.DrawPosition + new Vector2(2, -20 + (1 - pop) * 6);
             r.Draw(_game.Sprite("bubble"), new Vector2(MathF.Round(p.X), MathF.Round(p.Y)));
         }
@@ -253,10 +253,9 @@ internal sealed partial class OverworldScene
     private static readonly Color HealGlowColor = Color.Hex("f8a0c0").WithAlpha(0.35f), CanopyShade = Color.Hex("cfebd6"),
         LightShaft = Color.Hex("fff4c0").WithAlpha(0.012f);
 
-    private void DrawHealGlow(IRenderer r)
+    /// <summary>Light rises from the altars while the jingle plays; <paramref name="t"/> is the seconds it has been up.</summary>
+    private void DrawHealGlow(IRenderer r, float t)
     {
-        // Light rises from the altars while the jingle plays.
-        float t = _healGlow;
         r.SetBlendMode(BlendMode.Additive);
         foreach (int ax in AltarColumns)
         {
