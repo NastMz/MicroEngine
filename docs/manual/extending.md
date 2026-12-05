@@ -17,6 +17,11 @@ MicroEngine's tests.
 | load sound and music files of another format | `IAudioStream` | `AudioDecoders.Add(extension, open)` ([an audio format](#an-audio-format)) |
 | another audio device (for example SDL's audio under raylib) | `IAudioDevice` | `PlatformRequest.Audio` ([Backends](backends.md#replacing-a-part)) |
 | change or wrap a platform, or add a new one | `IPlatform` | a `PlatformProfile` in the launcher's `PlatformCatalog` |
+| another physics backend for every scene (Box2D, or one of your own) | `IPhysicsWorld2D` | `Game.PhysicsBackend = () => new ...` ([Choosing a backend](physics.md#choosing-a-backend)) |
+| read content from somewhere other than a folder (an archive, a host's packaged files, a download) | `IContentSource` | `host.Content` in the game's `Configure` ([Content sources](assets.md#handles-loaders-and-content-sources)) |
+| load a kind of file of your own, or replace how a built-in kind loads | `IAssetLoader<T>`, or an `AssetLoader<T>` from a function | `Assets.Loaders.Add(loader)` before the first load of that kind ([Loaders](assets.md#handles-loaders-and-content-sources)) |
+| a look of your own for buttons, panels, the achievements banner and list | a skin: a function that draws from the control's state (`ControlSkin`, `AchievementBannerSkin`, `AchievementRowSkin`) | `Button.Skin`, `Panel.Skin`, a theme's `ButtonSkin` and `PanelSkin` ([Skins](ui.md#skins)); `AchievementBanner.Skin`, `AchievementList.RowSkin` ([A look of the game's own](achievements.md#a-look-of-the-games-own)) |
+| search a space that is not a grid (hexagons, a world map) | `INavGraph` | `PathFinder` ([A space of your own](../guide/navigation.md#a-space-of-your-own)) |
 | a part of a scene that the engine steps, hashes and stops with it (a store, a world, a scheduler) | subclass `SceneSystem` | `Scene.Systems.Add(system)`, or `Scenes.AddSystem` for every scene ([Scene systems](scenes.md#scene-systems)) |
 | state of a module in the state hash, or work at start-up and shutdown | a section, a handler | `builder.StateSections.Add`, `builder.Lifecycle.Started` and `Stopping` ([Modules](lifecycle.md#modules-and-the-frame-schedule)) |
 | game objects with deferred spawning and removal | your own classes attached to entities | `Scene.Objects`, an `IWorld` ([The scene world](scenes.md#the-scene-world)) |

@@ -650,14 +650,18 @@ which names the replacement, and keeps working. They are removed in a later rele
 - **`UseAchievements` and `AchievementToasts`.** Call `TrackAchievements(catalog, store)` instead: progress, saving and
   the `engine.achievements` system are the same. Show unlocks from `Achievements.Unlocked`: a banner in a scene's
   widgets, or one that stays up while scenes change, drawn from `Game.DrawAboveScenes` and advanced by a frame system
-  added in `Configure` ([Showing achievements](manual/achievements.md#showing-achievements)).
+  added in `Configure` ([Showing achievements](manual/achievements.md#showing-achievements)). The SDK has that banner
+  ready: an `AchievementBanner` added to `Game.Overlay`, the widget root above every scene
+  ([The unlock banner](manual/achievements.md#the-unlock-banner)).
 - **`AchievementsScene`.** Build the list as rows in a `ScrollView` over `Achievements.All`, in an overlay scene of your
-  own ([Showing achievements](manual/achievements.md#showing-achievements)).
+  own ([Showing achievements](manual/achievements.md#showing-achievements)), or put an `AchievementList` in that scene
+  ([The list](manual/achievements.md#the-list)).
 - **`Toasts`.** Slide a `Panel` in a `Layer` with `Offset` and `Opacity` ([Placing widgets
-  anywhere](manual/ui.md#placing-widgets-anywhere)), or draw banners from `Game.DrawAboveScenes`.
+  anywhere](manual/ui.md#placing-widgets-anywhere)), or draw banners from `Game.DrawAboveScenes`. A message that
+  outlives the scene that raised it goes on `Game.Overlay`
+  ([Widgets above every scene](manual/ui.md#widgets-above-every-scene)).
 
-To keep one of them unchanged for now, copy its source into your game: the four demos keep copies of `SelectionList`,
-the unlock banners and the achievements screen this way.
+To keep one of them unchanged for now, copy its source into your game.
 
 ## 0.5.0-alpha.1
 
