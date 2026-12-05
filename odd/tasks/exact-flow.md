@@ -32,7 +32,7 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
 | T4 | Demo and sample tests, scripts looked at | S4 | inline | done | L5, L6; second commit |
 | T5 | Documentation and ADR | S5 | inline | done | ADR 0081; first commit |
 | T6 | References of Windows recorded here | S4 | inline | done | L7; second commit |
-| T7 | References of Linux, macOS, iOS and Android from CI runs | S4 | inline | pending | |
+| T7 | References of Linux, macOS, iOS and Android from CI runs | S4 | inline | done | L8; third and fourth commits |
 
 ## Log
 
@@ -75,3 +75,9 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
   references: 23 in `sdl.json`, 24 in `sdl-windows-ci.json`; both then pass (138 of 138). Found and not changed: on
   `main`, 99 of the 138 captures already differ from each of those references in exact pixels while staying inside
   the tolerance (related to #246).
+- L8 (2026-12-05) T7. From the captures of this branch's runs: `linux-x64.json` (ci 47525810694, where only the
+  Native Linux job failed, on 19 captures), `sdl-macos-arm64.json` (platforms 47525825023, 19 failed) and
+  `sdl-linux-x64.json` (ci 47527733455; the first run stops at the raylib comparison and never draws SDL, so it took
+  a second one). In each, the 24 entries that change on Windows were replaced and nothing else; each reference then
+  passes against those captures, 138 of 138. iOS and Android passed unchanged in the platforms run: they play
+  Meadow Run and Neon Rift, which do not change.
