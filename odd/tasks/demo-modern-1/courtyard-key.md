@@ -283,6 +283,7 @@ removes that item. A copy of this branch with the four files deleted builds and 
 - L12: The Linux check in the container was not made: the Docker daemon on this machine stopped answering (`docker run`
   and `docker ps` never returned). The new pins hash state names, update numbers, positions reached by sums, square
   roots and linear blends, and no trigonometric value.
+- L13: The Linux check was made afterwards: in the `mcr.microsoft.com/dotnet/sdk:10.0` container, on an exported copy with the shared files deleted, the game's tests pass 80 of 80, twice. An earlier run while the daemon was stalled reported 10 failures after 1 h 34 min; its messages were not kept and it did not reproduce.
 - L11: No script of the game shows the achievements screen, and only the starts `boss` and `channel` raise a banner
   (Cartographer, on entering with the nine rooms visited). The screen was compared with a script written for it.
 
