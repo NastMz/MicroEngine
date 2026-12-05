@@ -249,14 +249,7 @@ internal sealed partial class Stage : IStateHashed
         if (TimeLeft <= 0 && Phase == StagePhase.Playing) Die("time");
     }
 
-    /// <summary>Test hook: called with the step and the input just before Pip's mover runs.</summary>
-    internal Action<float, PlayerInput>? PipSteppingForTesting { get; set; }
-
-    private void StepPip(float dt, PlayerInput input)
-    {
-        PipSteppingForTesting?.Invoke(dt, input);
-        Player.Step(dt, input, _platforms);
-    }
+    private void StepPip(float dt, PlayerInput input) => Player.Step(dt, input, _platforms);
 
     private void HandlePlayerEvents(float fallSpeed)
     {
