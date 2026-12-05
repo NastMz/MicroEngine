@@ -41,7 +41,7 @@ public sealed class Player : Actor
     /// <summary>The fall of a death: nothing steers it, nothing slows it and no released jump cuts it.</summary>
     private static readonly CharacterMotion Dead = Feel with { AirDeceleration = 0, Deceleration = 0, JumpReleaseSpeedScale = 1 };
 
-    private float _cooldown, _dropTimer, _lastShot = 10, _stateTime, _runTime;
+    private float _cooldown, _lastShot = 10, _stateTime, _runTime;
     private bool _somersault;
     private Vector2 _aim = Vector2.UnitX;
 
@@ -104,7 +104,7 @@ public sealed class Player : Actor
         hash.Add(God);
         hash.Add(_stateTime);
         hash.Add(_cooldown);
-        hash.Add(_dropTimer);
+        hash.Add(Legs);   // what the walk keeps between steps: the time left of a drop through a platform
         hash.Add(_runTime);
     }
 
@@ -132,12 +132,7 @@ public sealed class Player : Actor
 
         // Down and jump on a platform drops through it, starting two pixels down; any other jump from the ground is a somersault.
         bool jump = input.Jump && wasGrounded, drop = jump && input.Down && StandingOnPlatform();
-        _dropTimer = MathF.Max(0, _dropTimer - dt);
-        if (drop)
-        {
-            _dropTimer = 0.25f;
-            Position += new Vector2(0, 2);
-        }
+        if (drop) Position += new Vector2(0, 2);
         else if (jump)
         {
             _somersault = true;
