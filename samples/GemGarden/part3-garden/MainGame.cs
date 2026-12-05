@@ -40,7 +40,6 @@ public sealed class MainGame : Game
     #region load
     protected override void Load()
     {
-        var content = new ContentFolder();
         Sprites = new SpriteAtlasBuilder()
             .AddSheet(Assets.Sheet("hero.sheet"))
             .Add("gem", GardenArt.Gem(), new Vector2(4, 4))
@@ -49,7 +48,7 @@ public sealed class MainGame : Game
             .Add("hedge", GardenArt.Hedge())
             .Build(Graphics);
 
-        LoadSounds(content);
+        LoadSounds();
         Scenes.Push(new TitleScene(this));
     }
 
@@ -57,10 +56,10 @@ public sealed class MainGame : Game
     #endregion
 
     #region sounds
-    private void LoadSounds(ContentFolder content)
+    private void LoadSounds()
     {
         // A sound file from Content, and sounds and music made in code.
-        Audio.AddSoundFile("pickup", content.PathOf("pickup.wav"));
+        Audio.AddSound("pickup", Assets.Sound("pickup.wav"));
         Audio.AddSound("hit", Synth.Render(new SfxParams { Wave = Wave.Noise, Frequency = 600, EndFrequency = 120, Sustain = 0.05f, Decay = 0.2f }));
         Audio.AddSound("select", Synth.Render(new SfxParams { Wave = Wave.Square, Frequency = 660, Sustain = 0.03f, Decay = 0.08f, Volume = 0.5f }));
         Audio.AddMusic("garden", new Song(112)

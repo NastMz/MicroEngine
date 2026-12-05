@@ -7,7 +7,7 @@ images made in code, a sprite sheet loaded from a PNG file, and the sprite atlas
 
 MicroEngine draws pixel art from two sources, and a game may mix them freely:
 
-- **Files**: PNG images in the project's `Content/` folder, loaded with `ContentFolder`. Gem Garden's hero is a file.
+- **Files**: PNG images in the project's `Content/` folder, loaded through the game's `Assets`. Gem Garden's hero is a file.
 - **Code**: `PixelImage`, an image in memory you paint with C# (pixel maps, rectangles, noise, dithering). Gem
   Garden's grass, hedges, gems and slimes are code.
 
@@ -101,8 +101,7 @@ The hero's sheet is described by a small file next to the image. Save this as `C
   which is why art is built there and not in a constructor.
 - The atlas owns its texture; `Unload` releases it when the game ends.
 
-`Load` needs `using System.Numerics;` (for `Vector2`), `using MicroEngine.Core;` (for `ContentFolder`) and
-`using MicroEngine.Graphics;` at the top of the file.
+`Load` needs `using System.Numerics;` (for `Vector2`) and `using MicroEngine.Graphics;` at the top of the file.
 
 ## Drawing
 

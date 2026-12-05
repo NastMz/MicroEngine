@@ -86,8 +86,7 @@ private SpriteAtlas _atlas = null!;
 public override void Enter()
 {
     // Content/hero.png is a 64x16 strip of four 16x16 frames, copied next to the executable by the project file.
-    var content = new ContentFolder();
-    var sheet = content.Image("hero.png");
+    var sheet = Assets.Image("hero.png");
     _atlas = new SpriteAtlasBuilder()
         .AddGrid("hero", sheet, 16, 16, origin: new Vector2(8, 16))      // hero0..hero3, origin at the feet
         .Add("head", sheet.Crop(0, 0, 16, 9), new Vector2(8, 9))         // part of the image
@@ -187,7 +186,7 @@ public override void Enter()
     if (!Audio.HasSound("laser"))
     {
         Audio.AddSound("laser", Synth.Render(new SfxParams { Wave = Wave.Saw, Frequency = 900, EndFrequency = 200, Decay = 0.25f }));
-        Audio.AddSoundFile("chime", new ContentFolder().PathOf("pickup.wav"));
+        Audio.AddSound("chime", Assets.Sound("pickup.wav"));
         Audio.AddMusic("loop", new Song(126)
             .Track(Instrument.Lead, "A4 - C5 - E5 - C5 - | G4 - B4 - D5 - B4 -")
             .Track(Instrument.Bass, "A2 . A2 . A2 . A2 . | G2 . G2 . G2 . G2 .")

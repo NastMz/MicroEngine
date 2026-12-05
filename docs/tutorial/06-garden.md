@@ -48,7 +48,6 @@ All of it joins the atlas in `MainGame.Load`:
 ```csharp title="MainGame.cs"
 protected override void Load()
 {
-    var content = new ContentFolder();
     Sprites = new SpriteAtlasBuilder()
         .AddSheet(Assets.Sheet("hero.sheet"))
         .Add("gem", GardenArt.Gem(), new Vector2(4, 4))
@@ -57,7 +56,7 @@ protected override void Load()
         .Add("hedge", GardenArt.Hedge())
         .Build(Graphics);
 
-    LoadSounds(content);
+    LoadSounds();
     Scenes.Push(new TitleScene(this));
 }
 

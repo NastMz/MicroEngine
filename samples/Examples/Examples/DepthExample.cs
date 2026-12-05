@@ -1,6 +1,5 @@
 using System.Numerics;
 using MicroEngine;
-using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Scenes;
 
@@ -29,7 +28,7 @@ public sealed class DepthExample : Scene
 
     public override void Enter()
     {
-        var sheet = new ContentFolder().Image("hero.png");
+        var sheet = Assets.Image("hero.png");
         _atlas = new SpriteAtlasBuilder().AddGrid("hero", sheet, 16, 16, origin: new Vector2(8, 16)).Build(Game.Graphics);
     }
 
