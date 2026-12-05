@@ -25,12 +25,13 @@ public sealed class Stage : IStateHashed
 {
     public const float WarningTime = 2.6f, ClearTime = 5.5f, RespawnDelay = 0.6f;
     private readonly Session _session;
-    private readonly List<(float At, Action Action)> _scheduled = [];
+    // The stage's clock and what is scheduled on it: a sum of the steps, an action due when the clock is not under its time.
+    private readonly Timers _timers = new(TimeCounting.Summed);
+    private readonly List<Action> _due = [];
     private readonly float[] _checkpoints;
     private readonly TilePhysicsWorld2D _physics = new();
     private int _nextSpawn;
     private readonly StateMachine<StagePhase> _phase = new(StagePhase.Playing);
-    private float _time;
     private float _lockLeft;
     private float _idleTime, _lingerTimer;
     /// <summary>Seconds without lingering pressure; after this, troopers keep arriving until the screen scrolls.</summary>
@@ -104,7 +105,7 @@ public sealed class Stage : IStateHashed
     public StagePhase Phase => _phase.Current;
     /// <summary>Seconds in the phase: the sum of its updates' steps, which the warning's blink and the clear sequence are timed on.</summary>
     public float PhaseTime => _phase.SummedTime;
-    public float Time => _time;
+    public float Time => _timers.Time;
     public Boss? Boss { get; private set; }
     public int CheckpointIndex { get; private set; }
     /// <summary>True once the clear sequence has finished; the scene moves on.</summary>
@@ -135,7 +136,6 @@ public sealed class Stage : IStateHashed
     {
         hash.Section("stage");
         hash.Add(_phase);
-        hash.Add(_time);
         hash.Add(_lockLeft);
         hash.Add(_idleTime);
         hash.Add(_lingerTimer);
@@ -143,8 +143,7 @@ public sealed class Stage : IStateHashed
         hash.Add(CheckpointIndex);
         hash.Add(Camera.Position);
         hash.Add(Random);
-        hash.Add(_scheduled.Count);
-        foreach (var (at, _) in _scheduled) hash.Add(at);
+        hash.Add(_timers);
         // The boss is hashed with the enemies while alive; after its defeat the clear sequence still explodes around it.
         hash.Add(Boss is not null);
         if (Boss is not null)
@@ -168,15 +167,11 @@ public sealed class Stage : IStateHashed
 
     public void Update(float dt, PlayerInput input)
     {
-        _time += dt;
         _phase.Update(dt);
-        for (int i = _scheduled.Count - 1; i >= 0; i--)
-        {
-            if (_scheduled[i].At > _time) continue;
-            var action = _scheduled[i].Action;
-            _scheduled.RemoveAt(i);
-            action();
-        }
+        // Of two actions due on one update the stage runs the one scheduled last first; timers call in the order added.
+        _timers.Update(dt);
+        for (int i = _due.Count - 1; i >= 0; i--) _due[i]();
+        _due.Clear();
         Player.Step(dt, Phase is StagePhase.Cleared or StagePhase.GameOver ? PlayerInput.None : input);
         UpdateCamera(dt);
         ActivateSpawns();
@@ -287,7 +282,7 @@ public sealed class Stage : IStateHashed
         foreach (var shot in EnemyShots) shot.Destroy();
     }
 
-    public void Schedule(float delay, Action action) => _scheduled.Add((_time + delay, action));
+    public void Schedule(float delay, Action action) => _timers.After(delay, () => _due.Add(action));
 
     private void Collide()
     {
@@ -397,7 +392,7 @@ public sealed class Stage : IStateHashed
     public void EnemyFire(Vector2 from, Vector2 velocity, bool heavy = false, float gravity = 0)
     {
         // A short grace period at the start so the first screen never kills before the player can react.
-        if (Phase is StagePhase.Cleared || _time < 2f) return;
+        if (Phase is StagePhase.Cleared || Time < 2f) return;
         Spawn(new EnemyShot(from, velocity, heavy) { Gravity = gravity });
         if (!heavy) Sound("enemy-shot", 0.3f, pan: Pan(from.X));
     }
