@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text;
 using MicroEngine.Input;
 using SDL;
 using static SDL.SDL3;
@@ -226,12 +227,33 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
         if (_platform.Unattended) return null;
         int usage = KeyUsages.Usage(key);
         if (usage == 0) return null;
-        var code = SDL_GetKeyFromScancode((SDL_Scancode)usage, SDL_Keymod.SDL_KMOD_NONE, false);
+        var unshifted = SDL_GetKeyFromScancode((SDL_Scancode)usage, SDL_Keymod.SDL_KMOD_NONE, false);
+        var shifted = SDL_GetKeyFromScancode((SDL_Scancode)usage, SDL_Keymod.SDL_KMOD_SHIFT, false);
+        return LabelOf((uint)unshifted, (uint)shifted);
+    }
+
+    /// <summary>
+    /// The label of a key from the keycodes SDL's keymap gives it without and with Shift: what it types, a letter in
+    /// upper case; null for a key that types no printable character, and for entries that contradict each other.
+    /// </summary>
+    /// <remarks>
+    /// Not SDL_GetKeyName, which names a letter by its keymap's shifted entry without checking it. On Windows SDL builds
+    /// the keymap with ToUnicode, whose dead-key state is shared with other processes reading the layout at the same
+    /// moment (games starting together): an entry then holds U+FFFD (an accent and the letter, two characters) or the
+    /// letter composed with the accent ("Ú" for U), and a prompt drew "?" or a wrong letter (seen in about 1 run in 13
+    /// with eight starting together). Such a key gets the engine's name instead.
+    /// </remarks>
+    internal static string? LabelOf(uint unshifted, uint shifted)
+    {
         // Character keys have their character as keycode; the others have the scancode mask. Space, Enter, Escape, Tab,
         // Backspace and Delete are characters too, but control ones: the engine names them.
-        if ((uint)code <= 0x20 || (uint)code == 0x7F || ((uint)code & 0x40000000u) != 0) return null;
-        var name = SDL_GetKeyName(code);
-        return string.IsNullOrEmpty(name) ? null : name;
+        if (unshifted <= 0x20 || unshifted == 0x7F || (unshifted & 0x40000000u) != 0 || unshifted == 0xFFFD
+            || !Rune.IsValid((int)unshifted) || Rune.IsControl(new Rune((int)unshifted))) return null;
+        var rune = new Rune((int)unshifted);
+        var upper = Rune.ToUpperInvariant(rune);
+        if (upper == rune) return rune.ToString();
+        // A letter: Shift must give the same letter in upper case.
+        return shifted == (uint)upper.Value || (Rune.IsValid((int)shifted) && Rune.ToLowerInvariant(new Rune((int)shifted)) == rune) ? upper.ToString() : null;
     }
 
     /// <inheritdoc/>
