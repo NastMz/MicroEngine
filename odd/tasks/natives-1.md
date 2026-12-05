@@ -1,7 +1,7 @@
 # NATIVES-1: one pipeline for native dependencies, SDL first
 
 Objective: acquire, build, generate bindings for, validate and distribute native libraries through one
-library-agnostic pipeline with no runtime layer (ADR 0083), and move SDL onto it (ADR 0082, closing #247). Issue
+library-agnostic pipeline with no runtime layer (ADR 0084), and move SDL onto it (ADR 0083, closing #247). Issue
 NastMz/MicroEngine#254; stages #258–#264. Branch `docs/sdl-1` for the evaluation and decisions; each stage gets its own
 `feat/` branch. Delivery: one pull request per stage, opened only when the owner asks. Test runner:
 `dotnet test MicroEngine.slnx -c Release`, plus the per-stage checks of NATIVES-1 §8. Evaluations:
@@ -37,7 +37,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 
 | ID | Specs | Route | Status | Evidence |
 | --- | --- | --- | --- | --- |
-| T0 | S9, S3, S6, S7 | inline | done | NATIVES-1 §4–§9, ADR 0083, ADR 0082 accepted; commit 4945e072 and the issue-number follow-up on `docs/sdl-1` |
+| T0 | S9, S3, S6, S7 | inline | done | NATIVES-1 §4–§9, ADR 0084, ADR 0083 accepted; commit 4945e072 and the issue-number follow-up on `docs/sdl-1` |
 | T1 N1 #258 | S1, S5, S7 | inline | pending | |
 | T2 N2 #259 | S2, S3, S5 | inline | pending | |
 | T3 N3 #260 | S4, S5, S8 | inline | pending | |
@@ -49,7 +49,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 ## Log
 
 - L1 (2026-12-05, owner): "Los resultados de la prueba de concepto son suficientes para aprobar la dirección
-  arquitectónica. Apruebo el ADR 0082 y la estrategia transversal planteada en NATIVES-1, con las siguientes
+  arquitectónica. Apruebo el ADR 0082 [now ADR 0083] y la estrategia transversal planteada en NATIVES-1, con las siguientes
   consideraciones: La infraestructura común debe ser de generación, compilación, adquisición, validación y
   distribución de dependencias nativas. No debe introducir una nueva capa de abstracción en tiempo de ejecución. Los
   bindings deben cubrir toda la API técnicamente representable… Documenta las funciones variádicas y cualquier otra
@@ -69,7 +69,9 @@ Quoted fragments are the owner's words, verbatim (L1).
   conviene reemplazar… Diseña la solución pensando en las necesidades generales de MicroEngine… Actualiza NATIVES-1
   y la estrategia de implementación para reflejar esta consideración."
 - L2 (2026-12-05): Box2D audited (read-only, with run history); verified that `validate.yml` never runs `box2d.yml`
-  and that ADR 0051 says layer version 3 while `ME_API_VERSION` is 7. NATIVES-1 rewritten from §4; ADR 0083 added;
-  ADR 0082 accepted. Issues #258–#264 opened and added to Project 3 (N1 Ready, the rest Backlog); #247 now points at
+  and that ADR 0051 says layer version 3 while `ME_API_VERSION` is 7. NATIVES-1 rewritten from §4; ADR 0084 added;
+  ADR 0083 accepted. Issues #258–#264 opened and added to Project 3 (N1 Ready, the rest Backlog); #247 now points at
   #261. Nothing implemented; no engine code changed.
+- L2b (2026-12-05): the SDL and pipeline ADRs were renumbered 0083 and 0084: 0082 belongs to the browser audio
+  change (PR #257). Quotes of the owner keep the number they used.
 - Next: T1 (#258) on a `feat/natives-n1` branch from `main` once `docs/sdl-1` is merged, or stacked on it.

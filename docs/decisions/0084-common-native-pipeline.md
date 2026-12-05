@@ -1,10 +1,10 @@
-# 0083 — One pipeline for native dependencies, with no runtime layer
+# 0084 — One pipeline for native dependencies, with no runtime layer
 
 Status: Accepted (2026-12-05) by the owner, on [NATIVES-1](../evaluations/natives-1.md) (issue #254), with the
 condition that the existing Box2D pipeline be audited before any of it is reused (NATIVES-1 §4). Not yet implemented:
 each stage of NATIVES-1 §8 counts as done only when its checks run on the real engine. Generalizes the per-library
 builds of [ADR 0051](0051-box2d-optional-package.md) and [ADR 0047](0047-sdl-browser-platform.md); applies first to SDL
-([ADR 0082](0082-sdl-revision-owned-by-microengine.md)).
+([ADR 0083](0083-sdl-revision-owned-by-microengine.md)).
 
 ## Context
 

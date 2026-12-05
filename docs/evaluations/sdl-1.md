@@ -332,7 +332,7 @@ Migration strategy, each stage shippable alone and reversible:
 1. **Unblock #247 now (A2):** with the owner's approval, ask ppy for a release from current `main`, then bump the
    package and `sdl.env` together as ADR 0047 says. Independent of the rest.
 2. **ADR:** record the decision: who controls the revision, the version policy, `sdl.env` as the single pin, the
-   scope principle (proposed as [ADR 0082](../decisions/0082-sdl-revision-owned-by-microengine.md)).
+   scope principle (proposed as [ADR 0083](../decisions/0083-sdl-revision-owned-by-microengine.md)).
 3. **Natives first:** package the official 3.4.x artifacts and a CI-built Linux library; consume them with
    `ExcludeAssets="native"` on ppy. Prove the platform suites (desktop conformance with `MICROENGINE_NATIVE_TESTS=1`,
    browser suites, `platforms.yml` Android and iOS runs) on the stable native. This is A4a, accepted only as a

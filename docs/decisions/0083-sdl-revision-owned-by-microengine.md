@@ -1,8 +1,8 @@
-# 0082 — MicroEngine owns the SDL revision, its bindings and its natives
+# 0083 — MicroEngine owns the SDL revision, its bindings and its natives
 
 Status: Accepted (2026-12-05) by the owner, on [SDL-1](../evaluations/sdl-1.md) and
 [NATIVES-1](../evaluations/natives-1.md) (issue #254). SDL is the first library of the shared native pipeline that
-NATIVES-1 designs; the pipeline itself is [ADR 0083](0083-common-native-pipeline.md). Not yet implemented: what this decides is verified only
+NATIVES-1 designs; the pipeline itself is [ADR 0084](0084-common-native-pipeline.md). Not yet implemented: what this decides is verified only
 when it runs on the real engine on each platform (the proof of concept of SDL-1 §6 ran its own program on Windows).
 Amends [ADR 0017](0017-sdl3-native-platform.md) (SDL comes from `ppy.SDL3-CS`) and
 [ADR 0047](0047-sdl-browser-platform.md) (the browser build follows the commit of the binding package); keeps 0047's

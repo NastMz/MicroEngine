@@ -201,7 +201,7 @@ the engine's suites for that library. The release path runs the same validation 
 
 | Library | Verdict | Why |
 | --- | --- | --- |
-| SDL | **first case** (ADR 0082, accepted) | the incident that started this; official binaries for four platforms, source builds for two, the largest API |
+| SDL | **first case** (ADR 0083, accepted) | the incident that started this; official binaries for four platforms, source builds for two, the largest API |
 | SPIRV-Cross | **second case**, chosen to prove the infrastructure is not SDL's | no official binaries (source builds only), a different C API, desktop-only and build-time: every path SDL does not exercise |
 | HarfBuzz | **keep `HarfBuzzSharp`** (owner, 2026-12-05) | Emscripten-matched browser archives and mobile builds upstream does not publish; follows upstream within weeks |
 | DXC | **keep the official package** (owner, 2026-12-05) | Microsoft's package is the official channel; update the pin |
