@@ -106,11 +106,11 @@ public sealed class PresentationTimelineTests
         AssertTimeline(events, ShrineCount, ShrineHash, ShrineLandmarks);
     }
 
-    private const int TrainerCount = 222, WildCount = 109, ShowcaseCount = 54, DefeatCount = 106, ShrineCount = 93;
-    private const uint TrainerHash = 534255765, WildHash = 1541805968, ShowcaseHash = 2959043912, DefeatHash = 1737478019, ShrineHash = 3023760486;
+    private const int TrainerCount = 222, WildCount = 109, ShowcaseCount = 55, DefeatCount = 106, ShrineCount = 93;
+    private const uint TrainerHash = 3225399355, WildHash = 298925056, ShowcaseHash = 1665666050, DefeatHash = 1040288845, ShrineHash = 4118884202;
     private static readonly string[] TrainerLandmarks = ["325 throw", "346 sendout", "375 atk:Gale", "465 menu", "595 statdown", "740 hit", "2146 faint", "2236 > PartyScene"];
-    private static readonly string[] WildLandmarks = ["56 atk:Leaf", "393 menu", "741 throw", "771 sendout", "810 land", "831 breakfree", "1121 status", "1561 heal"];
-    private static readonly string[] ShowcaseLandmarks = ["392 atk:Normal", "426 hit", "816 atk:Flame", "858 hit", "2152 atk:Volt", "2186 hit"];
+    private static readonly string[] WildLandmarks = ["55 atk:Leaf", "391 menu", "741 throw", "771 sendout", "810 land", "831 breakfree", "1121 status", "1561 heal"];
+    private static readonly string[] ShowcaseLandmarks = ["390 atk:Normal", "424 hit", "814 atk:Flame", "855 hit", "2142 atk:Volt", "2176 hit"];
     private static readonly string[] DefeatLandmarks = ["91 exclaim", "261 encounter", "330 > BattleScene", "874 faint", "1083 > OverworldScene", "1130 text"];
     private static readonly string[] ShrineLandmarks = ["342 door", "500 text", "661 jingle:heal", "820 text"];
 }
