@@ -329,6 +329,12 @@ public sealed class AudioEngine : IDisposable
     private const int ChunkFrames = 1024;
 
     private readonly IAudioSink _sink;
+    /// <summary>The sink as one whose queued audio accepts additions (<see cref="IAudioOverlaySink"/>), or null.</summary>
+    private readonly IAudioOverlaySink? _overlaySink;
+    /// <summary>Where a sound started in queued audio is mixed before it is added to it: the sink's latency, in samples.</summary>
+    private readonly float[] _overlayBuffer = [];
+    /// <summary>How far before its frame each sound of the block being drained starts (the first one's distance to the sink's reach); -1 until one does.</summary>
+    private long _overlayShift = -1;
     private readonly int _channels, _rate, _updateRate;
     private readonly Logical[] _logical;
     private readonly Voice[] _voices, _incoming;
@@ -415,6 +421,8 @@ public sealed class AudioEngine : IDisposable
         Limiter.Owner = this;
         _sentEffects.Add(Limiter);
         _sinkThread = sink.Schedule == AudioSinkSchedule.SinkThread;
+        if (sink is IAudioOverlaySink overlay && _sinkLatency > 0)
+            (_overlaySink, _overlayBuffer) = (overlay, new float[_sinkLatency * _channels]);
         sink.Start(CountedRender);
     }
 
@@ -1503,7 +1511,10 @@ public sealed class AudioEngine : IDisposable
         long skipped = Volatile.Read(ref _skipped);
         long rendered = _position, start = rendered + _skew;
         if (frames > _largestBlock) Volatile.Write(ref _largestBlock, frames);
-        Drain(start);
+        // A sink whose queue accepts additions: the first frame of the timeline a sound started now still reaches.
+        long reach = _overlaySink is null || Deterministic ? long.MaxValue : Math.Min(_overlaySink.OverlayFrom, rendered) + _skew;
+        _overlayShift = -1;
+        Drain(start, reach);
         if (skipped != _skew)
         {
             long to = start + (skipped - _skew);
@@ -1952,7 +1963,41 @@ public sealed class AudioEngine : IDisposable
         return join;
     }
 
-    private void Drain(long blockStart)
+    /// <summary>
+    /// Starts a sound in audio the sink has queued (<see cref="IAudioOverlaySink"/>) instead of after it: the first
+    /// sound of a block starts at <paramref name="reach"/>, and the others of the same block as far after it as their
+    /// frames are after the first one's, so the sounds of successive steps keep their spacing. Its frames up to the block are mixed alone and added to the queue; the block mixes the
+    /// rest. Only a sound whose way to the output is volumes alone (no bus on it mixed in a buffer of its own: effects
+    /// or a fade, none on "master", and the limiter off or not limiting) can be added afterwards; any other starts at the
+    /// block, as before. The sink keeps the sum within full scale.
+    /// A sound it replaces stops at the block, not at the new one's start.
+    /// </summary>
+    private bool OverlayStart(in Command c, ref Voice started, long blockStart, long reach)
+    {
+        if (_busDestination[c.Bus] != 0 || _busSubmix[0] || !(Limiter.Bypassed || Limiter.Failed || Limiter.Passing)) return false;
+        if (_overlayShift < 0) _overlayShift = Math.Max(0, c.Frame - reach);
+        long early = Math.Max(reach, c.Frame - _overlayShift);
+        early = Math.Max(early, blockStart - _overlayBuffer.Length / _channels);
+        if (early >= blockStart) return false;
+        started.Start = early;
+        var previous = _voices[c.Slot];
+        _voices[c.Slot] = started;
+        int total = (int)(blockStart - early);
+        var mix = _overlayBuffer.AsSpan(0, total * _channels);
+        mix.Clear();
+        for (int done = 0; done < total;)
+        {
+            int count = Math.Min(ChunkFrames, total - done);
+            Mix(c.Slot, _graph, mix.Slice(done * _channels, count * _channels), early + done, count);
+            done += count;
+        }
+        started = _voices[c.Slot];
+        _voices[c.Slot] = previous;
+        _overlaySink!.Overlay(early - _skew, mix);
+        return true;
+    }
+
+    private void Drain(long blockStart, long reach)
     {
         int tail = _tail, head = Volatile.Read(ref _head);
         while (tail != head)
@@ -1974,7 +2019,13 @@ public sealed class AudioEngine : IDisposable
                         (started.Volume, started.VolumeTarget, started.VolumeStep) = (0, c.Volume, c.Volume / c.Fade);
                         (started.VolumeLeft, started.Ramping) = ((int)Math.Min(c.Fade, int.MaxValue), true);
                     }
-                    if (_voices[c.Slot].Active && at > blockStart)
+                    if (reach < blockStart && c.Clip is not null && !_hasIncoming[c.Slot] && OverlayStart(c, ref started, blockStart, reach))
+                    {
+                        _voices[c.Slot] = started;
+                        _hasIncoming[c.Slot] = false;
+                        _incoming[c.Slot] = default;
+                    }
+                    else if (_voices[c.Slot].Active && at > blockStart)
                     {
                         _incoming[c.Slot] = started;
                         _hasIncoming[c.Slot] = true;

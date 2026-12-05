@@ -4,6 +4,16 @@ One section per SDK version, newest first. The SDK is in Alpha: a version may ch
 every such change is in the [migration notes](../migrations.md). Releases are tagged `sdk-v<version>`; the demo
 releases (`v0.1.0`, `v0.2.0`...) are separate.
 
+## Next release
+
+### Sound in browsers
+
+- **Sounds start sooner in browsers.** A sound effect no longer waits for the 100 ms of audio the page keeps queued:
+  it is added into that audio, a few milliseconds after what is playing. The queue still keeps slow frames from being
+  heard as gaps. A sound through a bus with effects, or started while the limiter is turning a loud mix down, still starts after the
+  queue.
+  `IAudioOverlaySink` is the platform contract a sink implements for this (see [Audio](../manual/audio.md)).
+
 ## 0.7.0-alpha.1
 
 ### Sprites and text a game draws every frame
