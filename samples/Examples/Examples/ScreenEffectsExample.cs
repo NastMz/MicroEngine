@@ -17,7 +17,6 @@ public sealed class ScreenEffectsExample : Scene
 {
     private readonly Crt _tube = new() { Curvature = 0.06f, Scanlines = 0.3f, Mask = 0.2f };
     private readonly Vignette _corners = new() { Strength = 0.6f };
-    private float _time;
 
     /// <summary>Whether the tube is on.</summary>
     public bool On => _tube.Enabled;
@@ -45,7 +44,6 @@ public sealed class ScreenEffectsExample : Scene
     {
         if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
         if (Input.Pressed("confirm")) _tube.Enabled = _corners.Enabled = !_tube.Enabled;
-        _time += dt;
     }
 
     public override void Draw(IRenderer r)
@@ -53,7 +51,7 @@ public sealed class ScreenEffectsExample : Scene
         r.FillGradient(new RectF(0, 0, 320, 180), Color.Hex("29366f"), Color.Hex("3b5dc9"));
         for (int i = 0; i < 8; i++)
         {
-            float x = (i * 44 + _time * 30) % 352 - 16;
+            float x = (i * 44 + Age * 30) % 352 - 16;
             r.FillRect(new RectF(x, 132 - i % 3 * 14, 20, 48 + i % 3 * 14), Color.Hex(i % 2 == 0 ? "257179" : "38b764"));
         }
         r.FillRect(new RectF(0, 172, 320, 8), Color.Hex("1a1c2c"));

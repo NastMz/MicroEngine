@@ -588,13 +588,12 @@ public override void Enter()
 public override void Update(float dt)
 {
     if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
-    _time += dt;
     int turn = Input.Axis("left", "right");
     if (turn != 0) _facingLeft = turn < 0;
     if (!Input.Pressed("confirm")) return;
 
     // Three bursts from the caster's hand: the point of the frame showing now, mirrored with the sprite.
-    var frame = _caster.Clip("caster").FrameAt(_time);
+    var frame = _caster.Clip("caster").FrameAt(Age);
     var hand = Feet + frame.Point("hand", _facingLeft) * Scale;
     var burst = _art.Clip("burst");
     Effects.Play(burst, hand);
@@ -611,16 +610,16 @@ public override void Draw(IRenderer r)
 {
     // One clip, one clock: each torch starts as many frames in as its place in the row.
     var torch = _art.Clip("torch");
-    for (int i = 0; i < 7; i++) r.Draw(torch.FrameAt(_time, frameOffset: i), new Vector2(40 + i * 40, 150));
+    for (int i = 0; i < 7; i++) r.Draw(torch.FrameAt(Age, frameOffset: i), new Vector2(40 + i * 40, 150));
 
-    var frame = _caster.Clip("caster").FrameAt(_time);
+    var frame = _caster.Clip("caster").FrameAt(Age);
     r.DrawPivoted(frame, Feet, scale: new Vector2(Scale), flipX: _facingLeft);
     Effects.Draw(r);
 
     // Numbers written where they are drawn: no string is made, whatever the values.
     Font.DrawRight(r, $"{Score}", new Vector2(312, 30), Color.White, shadow: Color.Black);
     Font.Draw(r, $"CASTS {Casts}   EFFECTS {Effects.Count}", new Vector2(8, 30), Color.White);
-    Font.DrawCentered(r, $"{(int)_time / 60}:{(int)_time % 60:00}.{(int)(_time * 10) % 10}", new Vector2(160, 34), Gold);
+    Font.DrawCentered(r, $"{(int)Age / 60}:{(int)Age % 60:00}.{(int)(Age * 10) % 10}", new Vector2(160, 34), Gold);
     // A hint is built once and kept until the player changes device.
     Font.DrawCentered(r, Game.Prompts.Cached("{confirm}: CAST   {left} {right}: TURN"), new Vector2(160, 168), Color.White);
     Heading.Draw(r, Font, "EFFECTS", "CLIPS, OFFSETS, POINTS");
