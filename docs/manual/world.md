@@ -153,7 +153,7 @@ The optional `MicroEngine.Tiled` package loads maps made in the [Tiled](https://
 infinite.
 
 ```xml
-<PackageReference Include="MicroEngine.Tiled" Version="0.6.0-alpha.1" />
+<PackageReference Include="MicroEngine.Tiled" Version="0.7.0-alpha.1" />
 ```
 
 `Assets.TiledMap(path)` reads the map and every file it names through the game's assets, so maps load from folders,

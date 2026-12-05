@@ -6,7 +6,7 @@ way, on top of searches that find the cheapest way from one place to another. It
 there", never "where to" or "why": what an agent wants and when it changes its mind are your game's rules.
 
 ```xml
-<PackageReference Include="MicroEngine.Navigation" Version="0.6.0-alpha.1" />
+<PackageReference Include="MicroEngine.Navigation" Version="0.7.0-alpha.1" />
 ```
 
 | To do this | Use |

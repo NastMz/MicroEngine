@@ -4,7 +4,7 @@ One section per SDK version, newest first. The SDK is in Alpha: a version may ch
 every such change is in the [migration notes](../migrations.md). Releases are tagged `sdk-v<version>`; the demo
 releases (`v0.1.0`, `v0.2.0`...) are separate.
 
-## Next release
+## 0.7.0-alpha.1
 
 ### Sprites and text a game draws every frame
 

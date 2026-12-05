@@ -7,7 +7,7 @@ right model for most games. The optional `MicroEngine.Ecs` package adds the othe
 components it needs, and what an object can do changes by adding and removing components while it lives.
 
 ```xml
-<PackageReference Include="MicroEngine.Ecs" Version="0.6.0-alpha.1" />
+<PackageReference Include="MicroEngine.Ecs" Version="0.7.0-alpha.1" />
 ```
 
 The package is a component store that lives in a scene. It is built on [Arch](https://github.com/genaray/Arch) (an

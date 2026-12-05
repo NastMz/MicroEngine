@@ -4,7 +4,7 @@ What changes between SDK versions and how to update a game. MicroEngine is in Al
 a version may change public APIs incompatibly, and when it does, the change is listed here with the version that makes
 it. Newest first.
 
-## Next release
+## 0.7.0-alpha.1
 
 ### `Wait.Seconds` and tweens in seconds can end one update earlier
 
