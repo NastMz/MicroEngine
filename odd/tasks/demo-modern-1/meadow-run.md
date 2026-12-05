@@ -285,3 +285,122 @@ Two more differences appeared and are the game's to write, not gaps; the shadow 
 - L8: `HashCode.Combine` seeds differ per process; the random driver's seeds are arithmetic so a run repeats.
 - L9: the question block's clip (durations 0.1, 0.1, 0.1, 0.1, 1.0) and `time % 1.4f` agree because the clip's
   running total of the durations is exactly `1.4f`.
+
+## Third pass (2026-12-04, after DEMO-GAPS-2: ADRs 0078 to 0080)
+
+Branch `feat/demo3-meadow`, base `3c63fce4`. Every row decided again with the engine as it is.
+
+### Decisions, row by row
+
+| Row | New decision |
+| --- | --- |
+| Saves | Unchanged (replaced in the first pass). Saves written by `main` load with the same result: below |
+| Animations by time, frame expressions | Unchanged. Kept: Pip's run in a level (it follows distance) and the Mole King's poses |
+| Pip's mover | **Replaced**: `Player` wraps a `CharacterController2D` on a tile physics world of the level. The private mover (accelerations, gravity phases, coyote, buffer, drop, corner nudge, the sweep against the grid) is deleted. The differential stayed until the commit that deleted the mover's copy: 0 of 841,346 steps apart |
+| Enemy and item movement over `TileMotion.Move` | Kept: a stateless move per actor; a body per actor in a world would add code and delete none |
+| Platforms as `IRideable` | **Replaced** in part: the carrying is the controller's (a kinematic shape per platform, `StandOn`). Kept: the interface the stage's platforms offer and the catch rule (2.5 px after, 0.5 px before, 1 px in from the ends), 17 lines |
+| Stage phases | **Replaced**: `StateMachine<StagePhase>` with `SummedTime`, `Go` at once, `SetTime` for the tally. `_phaseTime`, the `switch` and `UpdateVictory` are deleted |
+| The Mole King's modes | **Kept**, gap 1 below: his timer counts down and is read as an amount |
+| Hand-kept timers of the simulation | The mover's (coyote, buffer, drop, air time) are the controller's now. **Kept**: the ones drawing reads as amounts (a bump, the throw pose, a spring's compression, invulnerability) |
+| Menus | **Kept**: the cursor is already `MenuCursor`; `Ui.Menu` is 16 lines of drawing, and as widgets it is a skin of the same length plus a widget tree per scene, with the cursor's bob read from the scene's age. No private code would go. The achievements screen is new code on a widget (`AchievementList`, canvas space, `PointerInput = false`) |
+| Achievements banner and list | **Replaced**: `AchievementBanner` on `Game.Overlay` and `AchievementList` in a scene. `DrawAboveScenes`, the `Banners` field and both `DemoKit` classes are no longer used |
+| Drawing bands, `LaunchOptions`, strings in code, `DrawTime` | Kept, same reasons (gap 4) |
+
+`games/Shared` after this pass: nothing of it is used. A copy of the tree without the folder builds the game and its
+tests with 0 warnings. `games/Directory.Build.targets` (not in this pass's edit surface) still compiles it into the game.
+
+### Lines of game code
+
+| Area | `main` | Now |
+| --- | --- | --- |
+| `games/MeadowRun/**/*.cs` | 6985 | 6932 |
+| `Gameplay/Player.cs` (the mover) | 288 | 240 |
+| `Gameplay/Stage.cs` (phases, the differential's hook) | 441 | 417 |
+| `MeadowGame.cs` (banner, hook) | 203 | 198 |
+| `Scenes/TitleScene.cs` (the achievements screen is a scene of the game now) | 192 | 218 |
+| `tests/MeadowRun.Tests` | 2429 | 1635 |
+| of which the differential | 797 | 0 |
+| `games/Shared` used by the game (`AchievementBanners`, `AchievementList`) | 197 | 0 |
+
+Deleted: the mover's arithmetic (`Player.Step`, `CorrectCorner`, `Overlaps` and `HiddenBlockAbove`: 175 lines, against a step of 62 and 11 that place the platforms) and `Player.Clone`; the stage's
+`_phaseTime`, its phase `switch` and `UpdateVictory`; `DrawAboveScenes` and the banner field; the differential
+(`ControllerShadow`, `ControllerDifferentialTests`) and its two hooks. What `Player.cs` holds now: the motion record
+(22 lines of numbers), the hash, the events the stage reads, the hidden block, the platform catch rule and which block a
+head bumped. The achievements screen cost 26 lines the shared folder used to hold.
+
+### Pip on the controller
+
+The differential was inverted for one commit (`0a58e3d7`): the previous mover, copied into the tests, stepped from
+Pip's state before every step and compared exactly in position, velocity, facing, ground, skid, jump, the coyote,
+buffer and drop timers, landing impact, air time, the platform ridden, events, the block bumped and invulnerability.
+
+| Driver | Steps | Different situations | Diverged |
+| --- | --- | --- | --- |
+| Autopilot, five levels (16 attempts) | 94,860 | 6,861 | 0 |
+| The game's nine scripts, as the game runs them (10 stages) | 3,891 | 2,402 | 0 |
+| 62 rules, open loop | | | 0 |
+| Seeded random input, 40 seeds (1,080 attempts) | 841,346 | 485,924 | 0 |
+
+A changed constant (`CeilingReboundSpeed` 21 for 20) made it fail, so it does compare. The next commit deleted the
+copy and the differential.
+
+- **The hidden block** is a rule after the step, not `Solid`: `Solid` is asked with Pip where the step found him and
+  the game decides the column after the sideways move (ADR 0078 declines the other order).
+- **Air time** is the controller's (`AirTime`, 0 on the ground for the game). Checked apart, with the previous
+  mover's air time carried from step to step by its own rule and not copied from Pip: 0 of 841,346, through 672
+  changes the stage made to Pip between steps (stomps, springs, spikes). Returning the controller's value on the
+  ground too made the check fail.
+- **A zero velocity** can be -0 after the controller's arithmetic; the hash adds `Vector2.Zero` so it hashes as main's.
+
+### State traces
+
+`engine.overlay` is a new section of every trace (the banner lives on `Game.Overlay`). The play scene's section
+changes where a stage is alive: the machine hashes its state, time and step count where the stage hashed an `int`
+and a `float`, and entering `Done` starts its time again where `_phaseTime` stood. Where the achievements screen is
+open, its section has another name (`AchievementsScene` for `AchievementList`, in `engine.scenes` too) and hashes a
+widget. Nothing else differs. Proof that
+behaviour did not: with the stage's `HashState` writing main's two values for one build (the phase as `int`, the
+summed time, and the time the attempt ended at), all 48 traces equal main's line by line but for `engine.overlay`.
+
+### Engine gaps that remain
+
+1. **A machine's time only counts up.** A developer whose boss shows a countdown (the Mole King's telegraph dust is
+   `(int)(timer * 20) % 3`, his charge ends at `timer <= 0`) cannot move `timer -= dt` onto a state's time without
+   changing the numbers: `duration - SummedTime` ends on the same update and has another value on 48 of the 49
+   updates of a 0.8 s mode, and the dust would differ on 8 of them. Missing: a state's remaining time counted down
+   by subtraction. It matters to a game being moved bit for bit; a new game would write `duration - time`.
+2. **A solid that depends on where the character ends.** A block found only from under it, in its own column, is
+   12 lines after the step (`Position =`, `Launch` with no rise, the bump), because `Solid` is asked before the move.
+3. **A moving platform with reach.** A one-way platform that catches a character a few pixels late is a shape per
+   platform kept in place by the game and a loop with `StandOn` (28 lines); `CharacterMotion.LandingReach` is for
+   floors under a falling character and has no "from inside" side or margin at the ends.
+4. **The time a frame is drawn at** is still the game's three lines (`DrawTime`).
+5. **Which tile a head hit.** `HitCeiling` says a ceiling was hit; the game finds the cell (8 lines).
+
+### Evidence
+
+- Baseline: a build of `3c63fce4`. Every script plain and with its start variables (`MEADOW_START`, `MEADOW_LEVEL`,
+  `MEADOW_FORM`), on `sdl`, `raylib` and `sdl-software`: 234 captures, 48 state traces; 9 `--audio-capture` WAVs
+  recorded without `--mute`.
+- After each commit and on the final tree: 234 of 234 captures and 9 of 9 WAVs identical. Traces: 27 of 48 equal but
+  for `engine.overlay`, 21 differ in the play scene's section as said above; 48 of 48 equal but for `engine.overlay`
+  with main's two values hashed.
+- The banner and the achievements screen, which no script of the game captures: two scratch scripts (an unlock in
+  the boss level, the list with and without unlocked rows) on the three platforms, 114 captures identical to main's.
+- Saves: the achievements file `main` wrote in those runs, given with `--saves` to this build: the list's 60
+  captures identical, no banner for what was already unlocked (`PlaythroughTests` pins it too), the file unchanged;
+  this build writes the same file byte for byte. The progress file of the previous release (`SaveFormatTests`) with
+  that achievements file, `menus.script`, on the three platforms with the build of `main` and with this one: 12
+  captures identical, the traces differ only as said above (and from the run without a save: it was read), both
+  files identical after both runs.
+- Tests: 74 of 74 (78 with the differential while it existed).
+- Not looked at: what the second pass lists; the achievements screen's own traces differ from main's in
+  `engine.input` for two updates per cursor move (the list's root consumes the press), no script of the game opens it.
+
+### Log
+
+- L10 (2026-12-04): the banner on `Game.Overlay` at `Anchor.Top` with an offset of 17 px is main's banner pixel for
+  pixel, slide included.
+- L11: a state's `OnExit` is where the stage reports the attempt's outcome; the phase guards (`if (Phase !=
+  Playing) return` after `Die`) work because `Go` applies at once.
+- L12: a capture run and a build must not share the worktree: the build replaces the executable the run starts.
