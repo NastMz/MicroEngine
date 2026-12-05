@@ -10,6 +10,20 @@ the runs (function lists, header declarations, export tables) are not committed;
 ADR 0047 is not in question: every platform uses the same SDL revision. What is in question is who chooses that
 revision and how it reaches each platform.
 
+Scope principle (set by the owner on 2026-12-05, after a first draft): MicroEngine is a general-purpose engine and its
+current implementation does not bound what it may need from SDL. What the engine calls today measures the cost and
+risk of a migration, never the scope of the bindings, the natives or the update pipeline. Concretely:
+
+- Bindings cover the whole public API of the selected SDL revision. Bindings limited to the functions used today are
+  not an option.
+- Native builds keep every SDL capability the target platform supports. A capability is disabled only for a technical
+  reason (the platform cannot have it, or it conflicts with the .NET runtime there), and the reason is recorded.
+- The pipeline is not designed around today's functions, files or subsystems: adding an SDL capability to the engine
+  takes changing the revision (when needed) and regenerating, never extending an allow-list.
+- Unused code is removed by trimming, NativeAOT and the linkers, where that is technically possible, not by narrowing
+  what is shipped.
+- A stable SDL release is a choice of stability, not a permanent functional limit (§2.2).
+
 ## 1. What happened
 
 - #247 needs SDL commit `c6e0d72` (2026-11-28, libsdl-org/SDL#16844): the premultiplied alpha and premultiplied
@@ -40,9 +54,10 @@ not forwards, compatible). MicroEngine ships a prerelease and cannot upgrade pro
 (milestone 32 has no due date); 3.4.x patches ship monthly (3.4.8 on 2026-05-02 to 3.4.22 on 2026-12-01; 3.4.24 is
 due 2027-01-01). Read.
 
-### 2.2 Which SDL 3.5 APIs MicroEngine uses that 3.4 lacks
+### 2.2 Which SDL 3.5 APIs MicroEngine uses that 3.4 lacks, and what 3.5 adds beyond them
 
-**None.** Run:
+What the current implementation calls: **none of the 3.5 additions.** This proves that moving to 3.4.22 is viable for
+the engine as it is; it says nothing about what the engine will need. Run:
 
 - The engine calls 175 distinct SDL functions from 11 files under `src/` (54 SDL_GPU, 36 renderer, 30 video/window,
   22 misc, 13 events/keyboard/text/mouse/clipboard, 12 gamepad/haptics, 9 audio streams). Method: grep of `SDL_*(`
@@ -52,6 +67,31 @@ due 2027-01-01). Read.
   float viewport and clip rectangles, joystick sensors, CapSense, `SDL_LoadJPG`, form factor); MicroEngine calls none.
 - The recent APIs the ARCH-1 spike worried about (`SDL_SetRenderTextureAddressMode`, `SDL_CreateGPURenderState`,
   `SDL_GenerateMipmapsForGPUTexture`, `SDL_GetWindowSafeArea`) are all in 3.4.22.
+
+What the 3.5 series adds that a general-purpose engine may want, by area (Read: the 3.5 headers at `ea7a2da` and
+`CMakeLists.txt` on `main`):
+
+| Area | In 3.5, not in 3.4.22 | Engine direction it touches |
+| --- | --- | --- |
+| GPU in browsers | an experimental WebGPU backend for SDL_GPU, including Emscripten (`SDL_WEBGPU`, `SDL_WEBGPU_EMSCRIPTEN`, `src/gpu/webgpu`) | tier-1 graphics and 3D on the web, today impossible (SDL_GPU has no browser backend in 3.4) |
+| XR | `SDL_openxr.h`, `SDL_GPU_OPENXR` | 3D, VR/AR |
+| Input | joystick sensors, gamepad CapSense events, form factor | motion controls, new controllers, platform-adaptive UI |
+| Rendering | float viewport and clip rectangles | sub-pixel 2D presentation |
+| Platform | `SDL_notification.h` | system notifications on desktops and phones |
+| Content | `SDL_LoadJPG` | image loading without a separate decoder |
+
+So the version choice is a trade, not a free move: **3.4.x gives stability and monthly fixes; 3.5 gives WebGPU and
+OpenXR now, as a prerelease without compatibility guarantees.** Both are legitimate, and the infrastructure must make
+either one, and the later move to 3.6.0 (where these 3.5 features land as stable), the same operation: change the pin,
+regenerate the bindings, rebuild the natives, run the suites. Under that infrastructure the recommended policy is:
+
+- **Default: the latest stable patch** (3.4.22 today, 3.6.x once released), for the guarantees of §2.1.
+- **Exception, deliberate and recorded: a development commit** when a capability the engine is implementing exists
+  only in the development series (WebGPU for the browser is the likely first). SDL's condition for prereleases ("only
+  use a prerelease if you can guarantee that you will promptly upgrade") is then met by the same update automation,
+  and the ADR that takes the exception says when it returns to a stable line.
+
+Neither case touches a list of functions: the bindings already expose the whole API of whatever revision is pinned.
 
 ### 2.3 ABI compatibility between 3.4.22 and the shipped 3.5
 
@@ -68,13 +108,15 @@ compared.
   `release-3.4.22-0-g4efb4a0d9`) exports 1271 functions, including all 175. ppy's `SDL3.dll` (`SDL-3.5.0-ea7a2da`)
   exports 1316: exactly the 3.4.22 set plus the 45 new ones. Run: PE export tables parsed from both files.
 
-Consequence: moving MicroEngine to stable SDL 3.4 costs no engine change. SDL does not promise that 3.5-generated
-bindings run on a 3.4 native, so whichever binding is used should be generated from (or written for) the headers of
-the revision that ships.
+Consequence: moving the current implementation to stable SDL 3.4 costs no engine change. SDL does not promise that
+3.5-generated bindings run on a 3.4 native, so the bindings must be generated from the headers of the revision that
+ships, every time it changes.
 
 ### 2.4 How coupled MicroEngine is to ppy's bindings
 
-Read (`SdlPlatform.cs`, `SdlInput.cs`, `SdlTouchScreen.cs`, `SdlWeb.cs`, `SdlGpuDevice.cs`, the Android and iOS hosts in `MicroEngine.Cli/Hosts`):
+Read (`SdlPlatform.cs`, `SdlInput.cs`, `SdlTouchScreen.cs`, `SdlWeb.cs`, `SdlGpuDevice.cs`, the Android and iOS
+hosts in `MicroEngine.Cli/Hosts`). These counts measure what a change of binding costs the code that exists; they do
+not size the bindings or the pipeline (scope principle).
 
 - **Projects:** only `MicroEngine.Sdl` and `MicroEngine.Graphics.SdlGpu` reference the package; outside `src/`,
   `samples/Slice3D` and five files of `tests/MicroEngine.Desktop.Tests`. No game or template touches SDL.
@@ -136,16 +178,49 @@ Licence: SDL is zlib; binary redistribution has no hard obligation; the packages
 
 ### 2.7 Can bindings and binaries be generated automatically from an official revision
 
-Yes, with existing tools, and the parts are small:
+Yes, with existing tools. The design rule is that the input is an SDL revision and nothing else: no list of
+functions, headers or subsystems that the engine uses.
 
-- **Bindings:** ppy generates with ClangSharpPInvokeGenerator 17.0.1 from the SDL headers in a Docker image
-  (`generate_bindings.py`); about 710 KB of generated code plus 58 KB written by hand (macros, `Utf8String`, array
-  helpers) and a Roslyn generator for friendly overloads. Pointing that pipeline at a tag is a parameter change. Not
-  run here (needs Docker).
+- **Bindings for the whole public API:** ppy generates with ClangSharpPInvokeGenerator 17.0.1 from every public SDL
+  header in a Docker image (`generate_bindings.py`); about 710 KB of generated code plus 58 KB written by hand (macros,
+  `Utf8String`, array helpers) and a Roslyn generator for friendly overloads. Pointing that pipeline at a tag is a
+  parameter change. Not run here (needs Docker). What a generator cannot produce from headers (function-like macros,
+  ownership of returned memory, string conventions) is the hand-written layer to keep small, written per SDL concept,
+  not per engine subsystem.
+- **A coverage check instead of an allow-list:** after generation, CI compares the generated imports with the
+  functions the revision's headers declare (and with the exports of the official desktop library, as the export
+  comparison of §2.3 did); a header function without a binding fails the update. New SDL functions then arrive with
+  the revision; no one adds them by hand.
 - **Natives:** download the official assets of a tag (or run SDL's `build-release.py` on a commit), build Linux and
-  the browser in CI, check hashes, pack.
-- **The update itself:** a scheduled workflow that sees a new `release-3.4.*` tag, regenerates, rebuilds, runs the
-  conformance and browser suites and opens a pull request. The owner then reviews one pull request per SDL patch.
+  the browser in CI with every capability the platform supports (§2.8), check hashes, pack.
+- **Size is the linkers' job:** full bindings cost nothing at run time (an unused `DllImport`/`LibraryImport` is never
+  bound). NativeAOT compiles only reachable methods, so unused imports leave no stub (Read:
+  [NativeAOT](https://learn.microsoft.com/dotnet/core/deploying/native-aot/)); browser builds already trim the binding
+  assembly (`TrimmableAssembly`, ppy declares about 1300 functions today) and `wasm-ld` links only the objects of the
+  static `SDL3.a` that the remaining imports reach. Desktop and mobile natives are shared libraries and ship whole,
+  which is the point: an engine or game extension can call any SDL function without a new native build. Not run here:
+  a size measurement of a full-API binding assembly before and after trimming.
+- **The update itself:** a scheduled workflow that sees a new release tag in the selected line, regenerates, rebuilds,
+  runs the conformance and browser suites and opens a pull request. The owner then reviews one pull request per SDL
+  patch; a move to another line or to a development commit is the same workflow given a different input.
+
+### 2.8 What the native builds disable today
+
+Under the scope principle, each disabled capability needs a technical reason. The desktop and mobile natives come
+from ppy with SDL's defaults. The browser build (`src/MicroEngine.Sdl/native/build.sh`) does not meet the principle:
+its comment reads "Only what the engine uses on the web is kept". Its options, classified (Read: the script and SDL's
+`CMakeLists.txt`):
+
+| Option | Technical reason | Under the principle |
+| --- | --- | --- |
+| `SDL_THREADS=OFF`, `SDL_PTHREADS=OFF` | the .NET browser runtime is single-threaded; SDL's Emscripten audio then runs in Web Audio's callback | keep, reason recorded |
+| `SDL_VULKAN=OFF`, `SDL_RENDER_VULKAN=OFF` | no Vulkan in browsers | keep |
+| `SDL_GPU=OFF`, `SDL_RENDER_GPU=OFF` | in 3.4 SDL_GPU has no browser backend; in 3.5 the WebGPU backend exists (experimental) | technical on 3.4; to revisit with WebGPU on a 3.5/3.6 pin |
+| `SDL_CAMERA=OFF` | none: SDL has an Emscripten camera backend (`src/camera/emscripten` in 3.4.22) | remove when the build is next changed |
+| `SDL_TESTS`, `SDL_EXAMPLES`, `SDL_TEST_LIBRARY`, `SDL_INSTALL=OFF` | build products, not capabilities | keep |
+
+Whether the archive's size grows when camera is kept is for `wasm-ld` to settle: only objects reached from the
+bound imports are linked. Not changed under this evaluation.
 
 ## 3. Alternatives
 
@@ -181,33 +256,42 @@ Yes, with existing tools, and the parts are small:
 ### A4. Separate bindings from natives, with existing bindings
 
 - **A4a, ppy bindings + other natives** (`ExcludeAssets="native"` and official artifacts): bindings generated from
-  3.5 headers running on a 3.4 native. Works for the 175 functions today (proved above), but SDL promises nothing for
-  that pairing, and ppy still decides when the managed side changes. Fragile.
+  3.5 headers running on a 3.4 native. Works for the current implementation (proved above), but SDL promises nothing
+  for that pairing, the bindings would declare functions the native lacks, and ppy still decides when the managed side
+  changes. Fragile.
 - **A4b, `edwardgushchin/SDL3-CS`:** tracks stable tags (3.4.20 today), hand-written `LibraryImport`, per-platform
   native packages (Windows, Linux x64/arm64, macOS, Android, iOS, tvOS), zlib, active (release every ~14 days, last
-  push 2026-12-01). But it is another intermediary (3.4.22 not packaged yet; built from his SDL fork), hand-written
-  bindings must be checked against our 175 functions, there is no browser build, and the migration touches the 50–80
-  ppy-specific sites plus the Android `SDLActivity` binding.
-- **Verdict:** A4b is the best "someone else maintains it" option and fixes the prerelease problem, but not the
-  dependence the issue is about.
+  push 2026-12-01). But it is another intermediary (3.4.22 not packaged yet; built from his SDL fork), and its
+  bindings are written by hand: whether each new SDL function is bound depends on its maintainer writing it, which is
+  the opposite of taking new capabilities by regenerating. There is no browser build, and the migration touches the
+  50–80 ppy-specific sites plus the Android `SDLActivity` binding.
+- **Verdict:** A4b is the best "someone else maintains it" option and fixes the prerelease problem, but neither the
+  dependence the issue is about nor the full-API requirement of the scope principle.
 
 ### A5. Own bindings and own native distribution, reusing official artifacts
 
-- **Revision:** one pin (a stable tag, or a commit when a fix cannot wait) in `sdl.env`, the file the browser build
+- **Revision:** one pin (a stable tag, or a commit when a fix or a capability cannot wait) in `sdl.env`, the file the browser build
   already reads, becomes the single source of truth for every platform (ADR 0047 kept, now enforced by one file).
 - **Natives:** official release assets for Windows, macOS, iOS and Android (hash-pinned; or SDL's `build-release.py`
-  on a commit); Linux built in CI with SDL's CMake (ppy's container recipe); browser as today. Packed into
+  on a commit), built by SDL with its defaults; Linux built in CI with SDL's CMake and its defaults (ppy's container
+  recipe); browser as today minus the capabilities disabled without a technical reason (§2.8). Packed into
   `MicroEngine.Sdl` (which already ships `SDL3.a`) or a `MicroEngine.Sdl.Native` package, with the NuGet layouts of
   §2.6. MicroEngine does not maintain SDL: it builds two platforms from untouched upstream sources, as it already
   does for one.
-- **Bindings:** generated from the pinned headers with ppy's ClangSharp pipeline (MIT, attribution kept) or a smaller
-  generator limited to the functions used; compiled into `MicroEngine.Sdl` as internal code, so no binding type
-  reaches SDK consumers and no binding package is added. Flags as plain integers remove K-P4-1's shim.
-- **AOT/trim/wasm:** internal `LibraryImport` code is trimmed with the assembly; the Mono wasm AOT crash is in
-  `SDL3-CS.dll` and must be re-checked on the new assembly (not run).
+- **Bindings:** the whole public API of the pinned headers, generated with ppy's ClangSharp pipeline (MIT,
+  attribution kept), with the coverage check of §2.7 in place of any list. Published as a public assembly in its own
+  package, versioned with the SDL revision, so that engine modules, optional packages and games can call an SDL
+  capability the engine has not wrapped yet (a generalist engine's extension point), and so that adding one to the
+  engine never needs a new binding. Compiling the generated code into `MicroEngine.Sdl` as internal code was
+  considered and set aside for that reason: it hides SDL from extensions. Flags as plain integers remove K-P4-1's
+  shim.
+- **AOT/trim/wasm:** `LibraryImport` declarations are trimmed by the ILLink and NativeAOT compilers when unreached
+  (§2.7); the assembly is marked trimmable and AOT-compatible; the Mono wasm AOT crash is in `SDL3-CS.dll` and must be
+  re-checked on the new assembly (not run).
 - **Costs:** initial: generator setup, native packaging for six targets, the Android `SDLActivity` binding, migration
-  of the 50–80 ppy-specific sites, CI for Linux natives. Recurring, once automated: one pull request per SDL patch to
-  review, plus generator upkeep when SDL headers grow (handled by the generator, not by hand).
+  of the 50–80 ppy-specific sites, CI for Linux natives, one more package to publish. Recurring, once automated: one
+  pull request per SDL patch to review; the generator's hand-written layer grows only when SDL adds a new kind of
+  construct (a new macro pattern, a new ownership rule), not when it adds functions.
 - **Risks:** a game that also references another SDL binding package would load two SDL natives of the same file
   name (one wins); dmg handling needs a macOS runner; owning the Android binding of `SDLActivity`; every update is now
   MicroEngine's to run (the automation makes that a review, not a task).
@@ -220,8 +304,10 @@ Yes, with existing tools, and the parts are small:
 | SDL line | dev (`main`) | dev | stable possible | stable | stable or any commit |
 | Who picks the revision | ppy | ppy | MicroEngine | maintainer | MicroEngine |
 | Fix latency | until ppy publishes | days if asked | our CI run | ~2 weeks after tag | our CI run |
+| New SDL APIs reach the engine | when ppy regenerates | same | by regenerating | when the maintainer writes them | by regenerating |
+| Full public API bound | yes (generated) | yes | yes | depends on hand-written coverage | yes (generated, checked) |
 | Engine change | none | none | none | 50–80 sites + Android binding | 50–80 sites + Android binding |
-| SDK consumers | `ppy.SDL3-CS` transitive | same | new package transitive | new packages transitive | no binding package; one public member changes |
+| SDK consumers | `ppy.SDL3-CS` transitive | same | new package transitive | new packages transitive | the generated binding package transitive (replaces ppy's) |
 | Native builds owned | browser | browser | all | browser | Linux + browser |
 | CI added | none | none | fork CI, all RIDs | none | Linux build, artifact fetch, update workflow |
 | Licences | zlib + MIT | same | zlib + MIT | zlib | zlib (+ MIT if ppy's generator reused) |
@@ -230,23 +316,33 @@ Yes, with existing tools, and the parts are small:
 
 **A5, staged, with A2 as the immediate unblock.** It is the only option that removes the intermediary without making
 MicroEngine maintain SDL: official artifacts cover four platforms, MicroEngine already builds the browser, and Linux is
-one CMake build. The evidence that makes it affordable is §2.2–2.3: the engine needs nothing from 3.5, so it can move
-to the stable 3.4 line SDL recommends, whose monthly patches are exactly the cadence an automated update absorbs.
+one CMake build. It is also the only option where a new SDL capability reaches the engine, its packages and its games
+by regenerating, with the whole public API bound and no list to extend.
+
+On the version: the current implementation can move to stable 3.4 at no engine cost (§2.2–2.3), so the first pin is
+**3.4.22, chosen for stability**. It is not a ceiling: the 3.5 series already carries WebGPU for SDL_GPU and OpenXR
+(§2.2), and when the engine takes one of them, the pin moves to a development commit by a recorded exception, or to
+3.6.x once released, through the same pipeline.
 
 Migration strategy, each stage shippable alone and reversible:
 
 1. **Unblock #247 now (A2):** with the owner's approval, ask ppy for a release from current `main`, then bump the
    package and `sdl.env` together as ADR 0047 says. Independent of the rest.
-2. **ADR:** record the decision (who controls the revision, stable line, `sdl.env` as the single pin).
+2. **ADR:** record the decision: who controls the revision, the version policy, `sdl.env` as the single pin, the
+   scope principle (proposed as [ADR 0082](../decisions/0082-sdl-revision-owned-by-microengine.md)).
 3. **Natives first:** package the official 3.4.x artifacts and a CI-built Linux library; consume them with
    `ExcludeAssets="native"` on ppy. Prove the platform suites (desktop conformance with `MICROENGINE_NATIVE_TESTS=1`,
    browser suites, `platforms.yml` Android and iOS runs) on the stable native. This is A4a, accepted only as a
    transition.
-4. **Bindings:** generate from the same tag into `MicroEngine.Sdl` as internal code; migrate the 50–80 ppy-specific
-   sites; bind `SDLActivity` from the official AAR; make `SdlRendererDevice.Renderer` internal or `nint` (a breaking
-   change listed in the migration notes); drop the K-P4-1 shim; remove the `ppy.SDL3-CS` reference.
-5. **Automation:** a scheduled workflow that turns a new `release-3.4.*` tag into a pull request with regenerated
-   bindings, fetched and built natives, and the suites run.
+4. **Bindings:** generate the whole public API of the same tag into the binding package, with its coverage check;
+   migrate the 50–80 ppy-specific sites; bind `SDLActivity` from the official AAR; retype
+   `SdlRendererDevice.Renderer` to the new binding (a breaking change listed in the migration notes); drop the K-P4-1
+   shim; remove the `ppy.SDL3-CS` reference.
+5. **Natives without unfounded exclusions:** keep in the browser build every capability §2.8 found disabled without a
+   technical reason, and record the reason of each option that stays off.
+6. **Automation:** a scheduled workflow that turns a new release of the selected line into a pull request with
+   regenerated bindings, fetched and built natives, and the suites run; the same workflow takes a development commit or
+   a new line as input.
 
 If A5's initial cost is judged too high, A4b is the fallback: stable SDL with a maintained binding, at the price of
 keeping an intermediary.
@@ -255,7 +351,9 @@ keeping an intermediary.
 
 - ppy's binding generator on the 3.4.22 headers (needs Docker); SDL's `build-release.py`; any build of the engine
   against a 3.4 native beyond the export and header comparison.
-- The iOS slices of the official dmg were not opened; edwardgushchin's bindings were not checked function by function
-  against the engine's 175; the Mono wasm AOT crash was not re-tested on any other binding assembly.
+- The iOS slices of the official dmg were not opened; edwardgushchin's hand-written bindings were not measured for
+  coverage of the 3.4.22 headers; the Mono wasm AOT crash was not re-tested on any other binding assembly; the size
+  of a full-API binding assembly before and after trimming was not measured.
+- SDL 3.5's WebGPU backend was read in `CMakeLists.txt` and `src/gpu/webgpu`, not built or run.
 - No security advisory policy was found for SDL (no `SECURITY.md`); "security fixes" above means fixes released in
   patch versions.
