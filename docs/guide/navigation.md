@@ -111,9 +111,7 @@ An order is one call, and the scene says only what each agent wants:
 <!-- code: samples/Pathfinding/RoomScene.cs#orders -->
 ```csharp
 // A click sends the player's unit: it finds its way, walks it and stops on the point.
-var pointer = Input.Pointer;
-if (pointer.Primary && !_pointerWasDown) Player.MoveTo(pointer.Position);
-_pointerWasDown = pointer.Primary;
+if (Input.Pointer.Pressed(PointerButton.Primary)) Player.MoveTo(Input.Pointer.Position);
 
 // The chaser wants to be where the player is. Ordering it every step is free: a route is searched only when
 // the player enters another cell.

@@ -1,6 +1,7 @@
 using System.Numerics;
 using MicroEngine;
 using MicroEngine.Graphics;
+using MicroEngine.Input;
 using MicroEngine.Kernel;
 using MicroEngine.Navigation;
 using MicroEngine.Scenes;
@@ -27,7 +28,6 @@ public sealed class DefenceScene : Scene
     private readonly List<NavCell> _towers = [];
     private readonly List<NavAgent> _inRange = [];
     private float _spawnIn, _refusedFor;
-    private bool _pointerWasDown;
 
     public NavGrid Nav => _nav;
     public NavAgents Agents => _agents;
@@ -92,9 +92,7 @@ public sealed class DefenceScene : Scene
             Game.Scenes.Replace(new RoomScene());
             return;
         }
-        var pointer = Input.Pointer;
-        if (pointer.Primary && !_pointerWasDown) Toggle(_nav.CellAt(pointer.Position));
-        _pointerWasDown = pointer.Primary;
+        if (Input.Pointer.Pressed(PointerButton.Primary)) Toggle(_nav.CellAt(Input.Pointer.Position));
         _refusedFor = MathF.Max(0, _refusedFor - dt);
 
         #region wave
