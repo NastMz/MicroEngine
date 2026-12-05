@@ -54,7 +54,7 @@ internal sealed class StageView(Assets art, BitmapFont font)
         stage.Player.Render(r, art);
         foreach (var s in stage.PlayerShots) s.Render(r, art);
         foreach (var s in stage.EnemyShots) s.Render(r, art);
-        foreach (var fx in stage.Effects) fx.Render(r, art);
+        stage.Effects.Draw(r);
         r.PopCamera();
 
         DrawBackdrop(r, theme, cam.Position, stage.Time, foreground: true);

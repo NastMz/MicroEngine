@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Reflection;
 using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Scenes;
@@ -80,4 +81,27 @@ internal static class Harness
     }
 
     public static Vector2 Feet(Stage stage) => stage.Player.Position;
+
+    /// <summary>
+    /// The effects <paramref name="stage"/> is playing, in the order they were played: the clip's name in the sheet,
+    /// how large and for how many seconds. A <see cref="SpriteEffects"/> does not say what it plays (it counts and
+    /// draws), and two clips of the sheet share their frames (the pulse's spark and the muzzle's), so a drawing would
+    /// not tell them apart: this reads what it keeps.
+    /// </summary>
+    public static List<(string Clip, float Scale, float Time)> Playing(Stage stage)
+    {
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var kept = (Array)typeof(SpriteEffects).GetField("_playing", Any)!.GetValue(stage.Effects)!;
+        var item = kept.GetType().GetElementType()!;
+        FieldInfo clip = item.GetField("Clip", Any)!, scale = item.GetField("Scale", Any)!, time = item.GetField("Time", Any)!;
+        var playing = new List<(string, float, float)>();
+        for (int i = 0; i < stage.Effects.Count; i++)
+        {
+            object effect = kept.GetValue(i)!;
+            // An atlas builds a clip once per name and shares it.
+            string name = stage.Art.Animations.First(n => ReferenceEquals(stage.Art.Clip(n), clip.GetValue(effect)));
+            playing.Add((name, (float)scale.GetValue(effect)!, (float)time.GetValue(effect)!));
+        }
+        return playing;
+    }
 }

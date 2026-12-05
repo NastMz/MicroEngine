@@ -219,35 +219,3 @@ public abstract class Enemy : Actor
     /// <summary>True once the actor is far behind the scrolling screen and can be dropped silently.</summary>
     protected bool LeftBehind(float margin = 96) => Bounds.Right < Stage.Camera.View.Left - margin || Bounds.Top > Stage.Def.PixelHeight + 32;
 }
-
-/// <summary>Short-lived visual effect (explosion, muzzle spark) that plays a clip of <c>Content/sprites.sheet</c> once.</summary>
-/// <remarks>
-/// Nothing in play reads effects. Their lifetime is the clip's length (<see cref="Stage.Art"/>), never read from
-/// drawing, so how often frames are drawn changes nothing; the stage's own sections leave them out, the world hashes
-/// their entities like any other.
-/// </remarks>
-public sealed class Effect : Actor
-{
-    public Effect(string clip, Vector2 at)
-    {
-        Clip = clip;
-        Position = at;
-        Hitbox = new RectF(-2, -2, 4, 4);
-    }
-
-    /// <summary>The clip the effect plays, at the rate the sheet gives it.</summary>
-    public string Clip { get; }
-    private protected override void AttachTo(IWorld world, EntityId id) => world.Attach<Effect>(id, this);
-    public float Scale { get; init; } = 1;
-
-    public override void Update(float dt)
-    {
-        base.Update(dt);
-        var clip = Stage.Art.Clip(Clip);
-        Position += Velocity * dt;
-        if (Age * clip.FramesPerSecond >= clip.Frames.Count) Destroy();
-    }
-
-    internal override void Render(IRenderer r, Assets art)
-        => r.DrawPivoted(art.Clip(Clip).FrameAt(Age), Vector2.Round(DrawPosition), 0, new Vector2(Scale));
-}

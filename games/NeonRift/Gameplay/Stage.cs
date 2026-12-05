@@ -94,8 +94,11 @@ public sealed class Stage : IStateHashed
     public Attachments<EnemyShot> EnemyShots => World.All<EnemyShot>();
     /// <summary>Living weapon capsules, in spawn order.</summary>
     public Attachments<Capsule> Pickups => World.All<Capsule>();
-    /// <summary>Living visual effects, in spawn order.</summary>
-    public Attachments<Effect> Effects => World.All<Effect>();
+    /// <summary>
+    /// The explosions, impacts and muzzle sparks playing: clips of <c>Content/sprites.sheet</c>, each played once where
+    /// it happened, on whole pixels. Nothing in play reads them.
+    /// </summary>
+    public SpriteEffects Effects { get; } = new() { Snap = SpriteSnap.Position };
     public Session Session => _session;
     public StagePhase Phase { get; private set; } = StagePhase.Playing;
     public float PhaseTime => _phaseTime;
@@ -122,9 +125,9 @@ public sealed class Stage : IStateHashed
     /// Adds the stage's simulation state in sections named after its parts, so a divergence names the part:
     /// <c>stage</c> (phase and its timers, clock, scroll and linger timers, next spawn, checkpoint, camera position, the
     /// stage's generator, pending scheduled actions by time, the boss), <c>stage.player</c>, <c>stage.enemies</c>,
-    /// <c>stage.shots</c> (the player's, then the enemies') and <c>stage.pickups</c>. Left out: effects (nothing in play
-    /// reads them, see <see cref="Effect"/>), the camera's shake (drawing only), the session (hashed by the game) and the
-    /// stage definition (fixed). The world hashes every entity (actors, effects and the camera) in the scene's section.
+    /// <c>stage.shots</c> (the player's, then the enemies'), <c>stage.pickups</c> and <c>stage.effects</c>. Left out:
+    /// the camera's shake (drawing only), the session (hashed by the game) and the stage definition (fixed). The world
+    /// hashes every entity (actors and the camera) in the scene's section.
     /// </summary>
     public void HashState(StateHasher hash)
     {
@@ -159,6 +162,8 @@ public sealed class Stage : IStateHashed
         Actor.HashAll(hash, EnemyShots);
         hash.Section("stage.pickups");
         Actor.HashAll(hash, Pickups);
+        hash.Section("stage.effects");
+        hash.Add(Effects);
     }
 
     public void Update(float dt, PlayerInput input)
@@ -179,7 +184,7 @@ public sealed class Stage : IStateHashed
         foreach (var s in PlayerShots) s.Update(dt);
         foreach (var s in EnemyShots) s.Update(dt);
         foreach (var c in Pickups) c.Update(dt);
-        foreach (var fx in Effects) fx.Update(dt);
+        Effects.Update(dt);
         Collide();
         UpdatePhase(dt);
     }
@@ -255,7 +260,7 @@ public sealed class Stage : IStateHashed
 
     /// <summary>
     /// Adds <paramref name="actor"/> to the stage: it becomes an entity of <see cref="World"/>, attached under its kind
-    /// (enemy, player shot, enemy shot, capsule, effect or the player), at once. A walk already running does not visit
+    /// (enemy, player shot, enemy shot, capsule or the player), at once. A walk already running does not visit
     /// it; every later one does, in spawn order.
     /// </summary>
     /// <exception cref="InvalidOperationException">The actor already joined a stage.</exception>
@@ -409,19 +414,19 @@ public sealed class Stage : IStateHashed
 
     public void Explode(Vector2 at, bool big)
     {
-        Spawn(new Effect(big ? Names.Clips.ExplosionBig : Names.Clips.Explosion, at));
+        Effects.Play(Art.Clip(big ? Names.Clips.ExplosionBig : Names.Clips.Explosion), at);
         if (big) Camera.Shake(0.15f);
     }
 
     /// <summary>A shot's impact effect (<see cref="WeaponSpec.Impact"/>) at <paramref name="at"/>.</summary>
-    public void Impact(Vector2 at, ImpactSpec impact) => Spawn(new Effect(impact.Clip, at) { Scale = impact.Scale });
+    public void Impact(Vector2 at, ImpactSpec impact) => Effects.Play(Art.Clip(impact.Clip), at, scale: impact.Scale);
 
     /// <summary>The burst of sparks of a shot glancing off armour.</summary>
     public void Deflect(Vector2 at) => Impact(at, Deflection);
 
     private static readonly ImpactSpec Deflection = new(Names.Clips.Hit3, 0.5f);
 
-    public void Flash(Vector2 at) => Spawn(new Effect(Names.Clips.MuzzleFlash, at));
+    public void Flash(Vector2 at) => Effects.Play(Art.Clip(Names.Clips.MuzzleFlash), at);
 
     public float Pan(float worldX) => Math.Clamp((worldX - Camera.View.Left) / Camera.ViewWidth, 0.1f, 0.9f);
 
