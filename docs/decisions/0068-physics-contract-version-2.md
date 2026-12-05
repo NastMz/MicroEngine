@@ -4,6 +4,9 @@ Status: Accepted (2026-11-19). The SDK is in Alpha: public API changes carry no 
 [0031](0031-physics-contract.md) ("the contract has no joint API"; stepping) and
 [0051](0051-box2d-optional-package.md) (what the package declares). Evidence: [PHYS-2](../evaluations/phys-2.md).
 Issue NastMz/MicroEngine#178.
+Extended by [ADR 0075](0075-character-feel-in-one-motion.md) (2026-11-26: a character's feel is one `CharacterMotion`, a move
+says what stopped it) and by [ADR 0078](0078-a-character-acts-on-what-stopped-it.md) (2026-12-04: a character acts on what stopped
+it, the tile world touches what a box is flush with, a move takes solids of its own).
 
 ## Context
 

@@ -149,7 +149,7 @@ timer is called at most `Timers.MaxCallsPerUpdate` (1000) times in one update. `
 `ArgumentOutOfRangeException` for a negative length or delay (a negative length was taken as a very short one), and a
 tween of zero seconds ends on the next update instead of lasting a ten-thousandth of a second.
 
-### State machines: steps in the state hash, and a tolerance that grows with the time
+### State machines: steps in the state hash, and long times taken on the regular update
 
 A machine adds the updates spent in each state to the state hash, so the hash of a scene with a machine changes; no
 behaviour does. `MachineSnapshot<TState>` has a third value, `Steps` (0 when a save written before does not have it).

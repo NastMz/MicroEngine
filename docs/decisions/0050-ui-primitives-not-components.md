@@ -7,6 +7,12 @@ core) and [ADR 0006](0006-achievements.md) (the engine no longer shows achieveme
 deprecated views are removed). Evidence: [UI-1](../evaluations/ui-1.md). Task record:
 [`odd/tasks/ui-1.md`](../../odd/tasks/ui-1.md).
 
+Amended by [ADR 0077](0077-interface-on-the-canvas-skins-reveal-and-cursor.md) (2026-11-26) and by
+[ADR 0080](0080-achievements-on-screen-widgets-above-scenes-and-whole-pixel-effects.md) (2026-12-04): the rule
+stands (the UI offers primitives, designed components are examples), and behaviour without a look returns to the
+SDK: widgets on the canvas, skins, a text reveal, a list cursor, and for achievements an unlock banner and a list
+with a default drawing a skin replaces. "Achievement views become examples" no longer holds.
+
 ## Context
 
 MicroEngine is a general-purpose engine: the test of its UI is whether a developer outside the project can build any

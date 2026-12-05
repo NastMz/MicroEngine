@@ -9,6 +9,9 @@ Issue NastMz/MicroEngine#113, part of [CONSOLIDATION-1](../evaluations/consolida
 [0034](0034-content-handles-loaders-sources.md), [0052](0052-tiled-maps-optional-package.md) and
 [0064](0064-drawing-api-over-the-device-layer.md).
 
+Extended by [ADR 0076](0076-text-effects-and-frame-data-without-game-code.md) (2026-11-26): the sheet format also
+holds frame offsets in a clip and named points and boxes on frames.
+
 ## Context
 
 Loading a file was easy; producing a game's content was not. Every demo cut its sprite sheets with a table typed in

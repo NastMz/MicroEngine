@@ -3,6 +3,8 @@
 Status: Accepted (2026-11-19), under the CONSOLIDATION-1 mandate. Evidence: [SAVE-2](../evaluations/save-2.md).
 Supersedes the conclusion of SAVE-1 (NastMz/MicroEngine#123) that migrations stay in game code, and amends
 [ADR 0054](0054-saves-without-reflection.md) (decision 2: "there is no migration").
+Amended by [ADR 0073](0073-saves-of-a-run-nobody-plays.md) (2026-11-20): in a run nobody plays, `Game.Saves` is a store of
+the run's own, in memory and empty at start, unless the composition or `--saves` names a medium.
 
 ## Context
 

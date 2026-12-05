@@ -3,6 +3,8 @@
 Status: Accepted (2026-11-26). The SDK is in Alpha: public API changes carry no compatibility commitment. Extends
 [0068](0068-physics-contract-version-2.md) (character controllers over `Move`). Evidence:
 [GAPS-CHARACTER](../evaluations/gaps-character.md). Issue NastMz/MicroEngine#218, group B.
+Extended by [ADR 0078](0078-a-character-acts-on-what-stopped-it.md) (2026-12-04): the character acts on what
+`MoveContact.Stopped` names, not on what is near, and a move takes solids of its own.
 
 ## Context
 

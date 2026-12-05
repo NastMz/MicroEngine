@@ -5,6 +5,10 @@
 Accepted (2026-11-13). Evidence: [ANIM-1](../evaluations/anim-1.md). Task record:
 [`odd/tasks/anim-1.md`](../../odd/tasks/anim-1.md).
 
+Amended by [ADR 0061](0061-state-machine-in-the-core.md) (2026-11-19), which reopened "state machines stay out of the
+engine": the core has a gameplay state machine (`StateMachine<TState, TEvent>`); which animation a state plays is
+still the game's rule. Tracks, timelines and the decision on skeletal runtimes stand.
+
 ## Context
 
 The SDK animates sprite frames (`AnimationClip`, `Animator`, Aseprite tags), single values between two ends

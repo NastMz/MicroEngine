@@ -4,6 +4,9 @@ Status: Accepted (2026-11-26). The SDK is in Alpha: new public types and members
 Evidence: [GAPS-UI](../evaluations/gaps-ui.md). Issue NastMz/MicroEngine#218, group D. Record:
 [`odd/tasks/gaps-ui.md`](../../odd/tasks/gaps-ui.md). Amends [ADR 0050](0050-ui-primitives-not-components.md): its
 rule stands, and two behaviours it removed together with their looks return without one.
+Amended by [ADR 0080](0080-achievements-on-screen-widgets-above-scenes-and-whole-pixel-effects.md) (2026-12-04): two more
+behaviours return with a default drawing a skin replaces (the achievements banner and list), the game has a widget
+root above every scene (`Game.Overlay`), and a root can leave the pointer alone.
 
 ## Context
 

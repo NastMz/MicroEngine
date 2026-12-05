@@ -9,6 +9,9 @@ NastMz/MicroEngine#181, part of [CONSOLIDATION-1](../evaluations/consolidation-1
 [ADR 0057](0057-materials-on-the-2d-batcher.md): its "effects are examples, never engine features" no longer holds
 for post-processing, and "mipmap generation remains outside the contract" no longer holds.
 
+Extended by [ADR 0076](0076-text-effects-and-frame-data-without-game-code.md) (2026-11-26): `Scanlines` joins the ready
+effects.
+
 ## Context
 
 After ADR 0064 a game could build a post-processing chain from render targets and materials, and the example did:

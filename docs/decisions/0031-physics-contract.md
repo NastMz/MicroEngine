@@ -9,6 +9,11 @@ sub-stepped), §6.3 (the `MicroEngine.Physics` and `MicroEngine.Physics.Box2D` r
 ([`experiments/arch-1/p6-box2d`](../../experiments/arch-1/p6-box2d/README.md)) with architect directive 8 (the P6
 verdict and the contract revisions a-h) and directive 12 (stage 3b).
 
+Amended by [ADR 0051](0051-box2d-optional-package.md) (2026-11-11: the Box2D backend is a published optional
+package) and by [ADR 0068](0068-physics-contract-version-2.md) (2026-11-19), which reopened "the contract has no joint API": the
+contract is version 2, with joints, dynamics control, character controllers and worlds owned by their scene
+([Amendment](#amendment-2026-11-19-contract-version-2) below).
+
 ## Context
 
 The engine had no place for physics: no body, collider, query, event or step hook. Collision was `TileMotion`, a

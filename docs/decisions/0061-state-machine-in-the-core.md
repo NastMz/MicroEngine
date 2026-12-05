@@ -3,6 +3,10 @@
 Status: Accepted (2026-11-19). The SDK is in Alpha: a new public type carries no compatibility commitment. Evidence:
 [FSM-1](../evaluations/fsm-1.md). Issue NastMz/MicroEngine#171. Amends [ADR 0055](0055-animation-tracks-and-timelines.md),
 which listed state machines among game rules.
+Extended by [ADR 0074](0074-time-a-game-can-adopt.md) (2026-11-26: one rule for times in seconds, times in updates, a
+state's time can be set) and amended by [ADR 0079](0079-flow-a-game-keeps-when-it-moves.md) (2026-12-04): `Go` and `Fire`
+called from a state's update change the state before they return, and a machine also keeps the time in a state as a
+single-precision sum (`SummedTime`).
 
 ## Context
 

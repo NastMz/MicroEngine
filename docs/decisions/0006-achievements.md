@@ -1,6 +1,9 @@
 # 0006 — Engine-owned achievements, game-owned rules
 
 Status: Accepted (2026-10-30). Amended on 2026-11-03 (below): achievements are declared before the engine is composed and are an optional engine module; saves are a module assembly of their own.
+Amended by [ADR 0050](0050-ui-primitives-not-components.md) (2026-11-06: the engine's own achievement views were removed) and by
+[ADR 0080](0080-achievements-on-screen-widgets-above-scenes-and-whole-pixel-effects.md) (2026-12-04): the SDK shows
+achievements again, as an unlock banner and a list whose drawing a skin replaces; the rules stay the game's.
 
 ## Context
 
