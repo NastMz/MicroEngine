@@ -4,6 +4,8 @@ using NeonRift.Content;
 using MicroEngine;
 using MicroEngine.Graphics;
 using MicroEngine.Kernel;
+using MicroEngine.Physics;
+using MicroEngine.Physics.Tiles;
 using MicroEngine.Scenes;
 using MicroEngine.World;
 using Names = NeonRift.Art.GameContent.Sprites;
@@ -25,6 +27,7 @@ public sealed class Stage : IStateHashed
     private readonly Session _session;
     private readonly List<(float At, Action Action)> _scheduled = [];
     private readonly float[] _checkpoints;
+    private readonly TilePhysicsWorld2D _physics = new();
     private int _nextSpawn;
     private float _phaseTime, _waitTime, _time;
     private float _lockLeft;
@@ -57,6 +60,7 @@ public sealed class Stage : IStateHashed
             // Left and right edges are walls; the bottom is open so pits are deadly.
             OutsideRule = (x, y) => x < 0 || x >= def.Layer.Width ? TileFlags.Solid : TileFlags.None,
         };
+        _physics.AddTiles(_physics.CreateBody(default, BodyDescription.Static()), Grid);
         Camera = new Camera2D(480, 270) { Bounds = new RectF(0, 0, def.PixelWidth, def.PixelHeight), FollowSharpness = 0 };
         var checkpoints = _checkpoints = def.Checkpoints.ToArray();
         float startX = checkpoint > 0 && checkpoint <= checkpoints.Length ? checkpoints[checkpoint - 1] : 48;
@@ -261,6 +265,17 @@ public sealed class Stage : IStateHashed
         actor.Join(this, World);
         return actor;
     }
+
+    /// <summary>
+    /// A body that walks the stage's tiles for an actor whose position is its feet: <paramref name="box"/> is its box
+    /// from the feet, and it moves as <paramref name="motion"/> says (<see cref="Actor.Walks"/>).
+    /// </summary>
+    /// <remarks>Walkers are stopped by the tiles and never by each other.</remarks>
+    internal CharacterController2D Walker(RectF box, Vector2 feet, CharacterMotion motion)
+        => CharacterController2D.Create(_physics, default, feet + box.Position, box.Size, motion, category: 2, mask: CollisionLayers.Default, offset: box.Size / 2);
+
+    /// <summary>Takes a walker's body out of the stage's tiles, when its actor is gone.</summary>
+    internal void Release(CharacterController2D walker) => _physics.DestroyBody(walker.Body);
 
     /// <summary>Destroys every living enemy shot.</summary>
     private void ClearEnemyShots()

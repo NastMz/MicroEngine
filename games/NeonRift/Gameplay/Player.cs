@@ -3,6 +3,7 @@ using NeonRift.Art;
 using MicroEngine;
 using MicroEngine.Graphics;
 using MicroEngine.Kernel;
+using MicroEngine.Physics;
 using MicroEngine.Scenes;
 using Names = NeonRift.Art.GameContent.Sprites;
 
@@ -30,17 +31,24 @@ public sealed class Player : Actor
     public const float RespawnInvulnerability = 3f, HitInvulnerability = 1.2f, BarrierTime = 10f;
     public const int MaxHealth = 3;
     private static readonly RectF StandBox = new(-6, -40, 12, 40);
+    /// <summary>Vela's feel: a run with no inertia, one gravity, a jump cut to 45 % when the button is let go, ground a pixel under her feet is ground.</summary>
+    private static readonly CharacterMotion Feel = new()
+    {
+        MoveSpeed = RunSpeed, Gravity = Gravity, MaxFallSpeed = MaxFall,
+        JumpSpeed = JumpSpeed, JumpReleaseSpeedScale = 0.45f, JumpReleaseGravityScale = 1,
+        CoyoteTime = 0, JumpBuffer = 0, LandingReach = 1, DropThroughTime = 0.25f,
+    };
+    /// <summary>The fall of a death: nothing steers it, nothing slows it and no released jump cuts it.</summary>
+    private static readonly CharacterMotion Dead = Feel with { AirDeceleration = 0, Deceleration = 0, JumpReleaseSpeedScale = 1 };
 
-    private Body _body = new() { Box = StandBox };
     private float _cooldown, _dropTimer, _lastShot = 10, _stateTime, _runTime;
     private bool _somersault;
     private Vector2 _aim = Vector2.UnitX;
 
     public PlayerState State { get; private set; } = PlayerState.Alive;
     public int Facing { get; private set; } = 1;
-    public bool Grounded => _body.Grounded;
     public bool Crouching { get; private set; }
-    public bool Somersault => _somersault && !_body.Grounded;
+    public bool Somersault => _somersault && !Grounded;
     public Vector2 Aim => _aim;
     public float Invulnerable { get; set; }
     public int Health { get; private set; } = MaxHealth;
@@ -58,6 +66,7 @@ public sealed class Player : Actor
 
     protected override void Joined()
     {
+        Walks(StandBox, Feel);
         _standing = Stage.Art[Names.SpriteNames.HeroIdle0].Box(Names.Boxes.Hurt);
         _kneeling = Stage.Art[Names.SpriteNames.HeroCrouch0].Box(Names.Boxes.Hurt);
         _tucked = Stage.Art[Names.SpriteNames.HeroBackJump2].Box(Names.Boxes.Hurt);
@@ -86,7 +95,7 @@ public sealed class Player : Actor
         hash.Add(Facing);
         hash.Add(Crouching);
         hash.Add(_somersault);
-        hash.Add(_body.Grounded);
+        hash.Add(Grounded);
         hash.Add(_aim);
         hash.Add(Health);
         hash.Add(Invulnerable);
@@ -117,45 +126,36 @@ public sealed class Player : Actor
     {
         int move = (input.Right ? 1 : 0) - (input.Left ? 1 : 0);
         int vertical = (input.Down ? 1 : 0) - (input.Up ? 1 : 0);
-        bool planted = input.Lock && _body.Grounded;
-        Crouching = _body.Grounded && input.Down && move == 0;
+        bool wasGrounded = Grounded, planted = input.Lock && wasGrounded;
+        Crouching = wasGrounded && input.Down && move == 0;
         if (move != 0) Facing = move;
 
-        var v = Velocity;
-        v.X = Crouching || planted ? 0 : move * RunSpeed;
+        // Down and jump on a platform drops through it, starting two pixels down; any other jump from the ground is a somersault.
+        bool jump = input.Jump && wasGrounded, drop = jump && input.Down && StandingOnPlatform();
         _dropTimer = MathF.Max(0, _dropTimer - dt);
-        if (input.Jump && _body.Grounded)
+        if (drop)
         {
-            if (input.Down && StandingOnPlatform())
-            {
-                _dropTimer = 0.25f;
-                Position += new Vector2(0, 2);
-            }
-            else
-            {
-                v.Y = -JumpSpeed;
-                _somersault = true;
-                Crouching = false;
-                Stage.Sound("jump", 0.5f);
-            }
+            _dropTimer = 0.25f;
+            Position += new Vector2(0, 2);
         }
-        // Releasing jump early cuts the rise for a shorter hop.
-        if (!input.JumpHeld && v.Y < -JumpSpeed * 0.45f && _somersault) v.Y = -JumpSpeed * 0.45f;
-        bool wasGrounded = _body.Grounded;
-        var pos = Position;
-        _body.Move(ref pos, ref v, dt, Stage.Grid, Gravity, MaxFall, _dropTimer > 0);
-        Position = new Vector2(Math.Clamp(pos.X, Stage.Camera.View.Left + 8, Stage.Camera.View.Right - 8), pos.Y);
-        Velocity = v;
-        if (_body.Grounded)
+        else if (jump)
+        {
+            _somersault = true;
+            Crouching = false;
+            Stage.Sound("jump", 0.5f);
+        }
+        Walk(dt, new CharacterInput(Crouching || planted ? 0 : move, jump && !drop, input.JumpHeld, Drop: drop));
+        Position = Position with { X = Math.Clamp(Position.X, Stage.Camera.View.Left + 8, Stage.Camera.View.Right - 8) };
+        if (Grounded)
         {
             if (!wasGrounded && _somersault) Stage.Sound("land", 0.35f);
             _somersault = false;
         }
-        _runTime = _body.Grounded && v.X != 0 ? _runTime + dt : 0;
+        _runTime = Grounded && Velocity.X != 0 ? _runTime + dt : 0;
 
         // Aim: horizontal follows facing unless only up/down is held.
         int ax = move != 0 ? move : 0, ay = vertical;
-        if (_body.Grounded && ay > 0 && ax == 0) ay = 0; // kneeling shoots forward
+        if (Grounded && ay > 0 && ax == 0) ay = 0; // kneeling shoots forward
         if (ax == 0 && ay == 0) ax = Facing;
         _aim = Vector2.Normalize(new Vector2(ax, ay));
 
@@ -190,14 +190,14 @@ public sealed class Player : Actor
     /// <summary>World position where bullets appear for the current pose and aim.</summary>
     public Vector2 Muzzle()
     {
-        if (Somersault || !_body.Grounded && _aim.Y > 0.5f) return Position + new Vector2(0, -26) + _aim * 16;
+        if (Somersault || !Grounded && _aim.Y > 0.5f) return Position + new Vector2(0, -26) + _aim * 16;
         if (Crouching) return Position + new Vector2(22 * Facing, -24);
         var pose = GunPose;
         return Position + pose.Point(Names.Points.Shoulder, flipX: Facing < 0) + _aim * (pose.Point(Names.Points.Tip).X - pose.Point(Names.Points.Shoulder).X);
     }
 
     /// <summary>The frame of the sheet Vela's gun pose is drawn from: the standing shot, or the frame of the run she is in. Its points place the muzzle.</summary>
-    private Sprite GunPose => _body.Grounded && Velocity.X != 0 ? Stage.Art.Clip(Names.Clips.HeroRunShoot).Frames[RunFrame] : Stage.Art[Names.SpriteNames.HeroShoot0];
+    private Sprite GunPose => Grounded && Velocity.X != 0 ? Stage.Art.Clip(Names.Clips.HeroRunShoot).Frames[RunFrame] : Stage.Art[Names.SpriteNames.HeroShoot0];
 
     /// <summary>The frame of the run cycle (the sheet gives its length and rate).</summary>
     public int RunFrame => Stage.Art.Clip(Names.Clips.HeroRunShoot).FrameIndexAt(_runTime);
@@ -209,7 +209,7 @@ public sealed class Player : Actor
         Health--;
         if (Health <= 0) return Kill(force: true);
         Invulnerable = HitInvulnerability;
-        Velocity = new Vector2(-Facing * 60, _body.Grounded ? -140 : Velocity.Y);
+        Velocity = new Vector2(-Facing * 60, Grounded ? -140 : Velocity.Y);
         Stage.Sound("hit", 0.9f, 0.8f);
         Stage.Camera.Shake(0.2f);
         return true;
@@ -224,6 +224,7 @@ public sealed class Player : Actor
         Crouching = false;
         _somersault = false;
         Velocity = new Vector2(-Facing * 70, -260);
+        Legs.Motion = Dead;
         Stage.Sound("player-death", 0.7f);
         Stage.Camera.Shake(0.4f);
         return true;
@@ -231,12 +232,8 @@ public sealed class Player : Actor
 
     private void Fall(float dt)
     {
-        var v = Velocity;
-        var pos = Position;
-        _body.Move(ref pos, ref v, dt, Stage.Grid, Gravity, MaxFall);
-        if (_body.Grounded) v.X = 0;
-        Position = pos;
-        Velocity = v;
+        Walk(dt);
+        if (Grounded) Velocity = Velocity with { X = 0 };
         // Off the bottom of the map there is nothing left to show.
         if (_stateTime > 1.3f || Position.Y > Stage.Def.PixelHeight + 60) { State = PlayerState.Waiting; _stateTime = 0; }
     }
@@ -247,6 +244,7 @@ public sealed class Player : Actor
         Position = new Vector2(x, Stage.Camera.View.Top + 40);
         Teleport();
         Velocity = Vector2.Zero;
+        Legs.Motion = Feel;
         State = PlayerState.Alive;
         _stateTime = 0;
         Health = MaxHealth;
@@ -271,7 +269,7 @@ public sealed class Player : Actor
         }
         if (State == PlayerState.Dying)
         {
-            r.DrawPivoted(art["hero_hurt0"], feet, _body.Grounded ? -MathF.PI / 2 * Facing * 0.9f : _stateTime * -9 * Facing, flipX: flip);
+            r.DrawPivoted(art["hero_hurt0"], feet, Grounded ? -MathF.PI / 2 * Facing * 0.9f : _stateTime * -9 * Facing, flipX: flip);
             return;
         }
         if (Somersault)
@@ -279,7 +277,7 @@ public sealed class Player : Actor
             r.Draw(art.Clip(Names.Clips.HeroSomersault).FrameAt(Age), feet, flipX: flip);
             return;
         }
-        if (!_body.Grounded)
+        if (!Grounded)
         {
             var frames = art.Frames("hero_jump");
             r.Draw(frames[Velocity.Y < 0 ? 1 : 3], feet, flipX: flip);

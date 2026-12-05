@@ -3,6 +3,7 @@ using NeonRift.Art;
 using MicroEngine;
 using MicroEngine.Graphics;
 using MicroEngine.Kernel;
+using MicroEngine.Physics;
 using MicroEngine.Scenes;
 
 namespace NeonRift.Gameplay;
@@ -16,9 +17,12 @@ public sealed class Capsule : Actor
     private static readonly Color ScatterGlow = Color.Hex("ff5a7a"), LanceGlow = Color.Hex("5af0ff"), RapidGlow = Color.Hex("ffd84a"),
         BarrierGlow = Color.Hex("9a7aff"), PulseGlow = Color.Hex("7aff9a"), PodRim = Color.Hex("10101c"), PodCore = Color.Hex("1a1830");
     public const float Lifetime = 12f;
-    private Body _body = new() { Box = new RectF(-6, -6, 12, 12) };
+    private static readonly RectF Box = new(-6, -6, 12, 12);
+    /// <summary>A slow fall that nothing steers: it keeps its sideways drift until it lands.</summary>
+    private static readonly CharacterMotion Drop = new() { Gravity = 600, MaxFallSpeed = 200, Deceleration = 0, AirDeceleration = 0, CoyoteTime = 0, JumpBuffer = 0, LandingReach = 1 };
     public char Letter { get; }
     private protected override void AttachTo(IWorld world, EntityId id) => world.Attach<Capsule>(id, this);
+    protected override void Joined() => Walks(Box, Drop);
 
     public Capsule(Vector2 at, char letter)
     {
@@ -33,18 +37,14 @@ public sealed class Capsule : Actor
     {
         base.HashState(hash);
         hash.Add((int)Letter);
-        hash.Add(_body.Grounded);
+        hash.Add(Grounded);
     }
 
     public override void Update(float dt)
     {
         base.Update(dt);
-        var v = Velocity;
-        var pos = Position;
-        _body.Move(ref pos, ref v, dt, Stage.Grid, 600, 200);
-        if (_body.Grounded) v.X = 0;
-        Position = pos;
-        Velocity = v;
+        Walk(dt);
+        if (Grounded) Velocity = Velocity with { X = 0 };
         if (Age > Lifetime || Position.Y > Stage.Def.PixelHeight + 30 || Bounds.Right < Stage.Camera.View.Left) Destroy();
     }
 
