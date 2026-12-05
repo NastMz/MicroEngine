@@ -62,7 +62,7 @@ public sealed class Gunship : Boss
         Position = home + new Vector2(300, -40);
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Gunship0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Gunship0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the attack timer, the next pattern and the strafe run's time.</summary>
     public override void HashState(StateHasher hash)
@@ -147,7 +147,7 @@ public sealed class Interceptor : Boss
         Position = home + new Vector2(320, -80);
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Interceptor0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Interceptor0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the attack timer, the next pattern, the dash (time and ends) and the facing.</summary>
     public override void HashState(StateHasher hash)
@@ -238,7 +238,7 @@ public sealed class Dreadnought : Boss
     }
 
     // The ship is drawn mirrored (its file faces the other way), and so is its box.
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Dreadnought0].Box("hit", flipX: true);
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Dreadnought0].Box(Names.Boxes.Hit, flipX: true);
 
     /// <summary>Adds the enemy's state, then the attack timer, the next pattern and how many turrets were mounted (the turrets are hashed with the stage's enemies).</summary>
     public override void HashState(StateHasher hash)

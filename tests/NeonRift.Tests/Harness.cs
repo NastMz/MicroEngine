@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Reflection;
 using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Scenes;
@@ -19,9 +20,23 @@ internal static class Harness
     /// The sprites of the game's <c>Content/sprites.sheet</c>, read once without a window: the rules read hit boxes, the
     /// gun poses' points and the clips' lengths from them, as they do in the game.
     /// </summary>
-    public static SpriteAtlas Sprites { get; } = new SpriteAtlasBuilder()
-        .AddSheet(SpriteSheet.Load(Path.Combine(AppContext.BaseDirectory, "Content", "sprites.sheet")))
-        .Build(new HeadlessGraphicsDevice());
+    public static SpriteAtlas Sprites { get; } = Load();
+
+    private static SpriteAtlas Load()
+    {
+        var atlas = new SpriteAtlasBuilder()
+            .AddSheet(SpriteSheet.Load(Path.Combine(AppContext.BaseDirectory, "Content", "sprites.sheet")))
+            .Build(new HeadlessGraphicsDevice());
+        // Tests run side by side on this one atlas, and an atlas builds a clip the first time it is asked for it:
+        // every clip is built here, so the tests only read.
+        foreach (string name in atlas.Animations)
+        {
+            atlas.Clip(name);
+            atlas.Clip(name, loop: true);
+            atlas.Clip(name, loop: false);
+        }
+        return atlas;
+    }
 
     /// <summary>A flat stage of ground three tiles thick, long enough to scroll, with an arena at the end.</summary>
     public static StageDef Flat(int columns = 120, Action<StageBuilder>? extra = null)
@@ -66,4 +81,27 @@ internal static class Harness
     }
 
     public static Vector2 Feet(Stage stage) => stage.Player.Position;
+
+    /// <summary>
+    /// The effects <paramref name="stage"/> is playing, in the order they were played: the clip's name in the sheet,
+    /// how large and for how many seconds. A <see cref="SpriteEffects"/> does not say what it plays (it counts and
+    /// draws), and two clips of the sheet share their frames (the pulse's spark and the muzzle's), so a drawing would
+    /// not tell them apart: this reads what it keeps.
+    /// </summary>
+    public static List<(string Clip, float Scale, float Time)> Playing(Stage stage)
+    {
+        const BindingFlags Any = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        var kept = (Array)typeof(SpriteEffects).GetField("_playing", Any)!.GetValue(stage.Effects)!;
+        var item = kept.GetType().GetElementType()!;
+        FieldInfo clip = item.GetField("Clip", Any)!, scale = item.GetField("Scale", Any)!, time = item.GetField("Time", Any)!;
+        var playing = new List<(string, float, float)>();
+        for (int i = 0; i < stage.Effects.Count; i++)
+        {
+            object effect = kept.GetValue(i)!;
+            // An atlas builds a clip once per name and shares it.
+            string name = stage.Art.Animations.First(n => ReferenceEquals(stage.Art.Clip(n), clip.GetValue(effect)));
+            playing.Add((name, (float)scale.GetValue(effect)!, (float)time.GetValue(effect)!));
+        }
+        return playing;
+    }
 }

@@ -24,7 +24,7 @@ public sealed class ImpactAndJingleTests
         stage.Spawn(new PlayerShot(weapon, target.Center - new Vector2(4, 0), new Vector2(weapon.Speed, 0)));
         Run(stage, 2, PlayerInput.None);
 
-        Assert.IsTrue(stage.Effects.Any(e => e.Clip == clip), $"{kind}: {string.Join(", ", stage.Effects.Select(e => e.Clip))}");
+        Assert.IsTrue(Playing(stage).Any(e => e.Clip == clip), $"{kind}: {string.Join(", ", Playing(stage).Select(e => e.Clip))}");
     }
 
     [TestMethod]
@@ -36,7 +36,7 @@ public sealed class ImpactAndJingleTests
         Assert.IsTrue(pod.Hit(1, pod.Center), "armour stops the shot");
         Assert.AreEqual(12, pod.Health, "armour takes no damage");
         Run(stage, 1, PlayerInput.None);
-        Assert.IsTrue(stage.Effects.Any(e => e.Clip == "hit3"), string.Join(", ", stage.Effects.Select(e => e.Clip)));
+        Assert.IsTrue(Playing(stage).Any(e => e.Clip == "hit3"), string.Join(", ", Playing(stage).Select(e => e.Clip)));
     }
 
     [TestMethod]

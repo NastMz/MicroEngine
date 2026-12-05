@@ -3,6 +3,7 @@ using NeonRift.Art;
 using MicroEngine;
 using MicroEngine.Graphics;
 using MicroEngine.Kernel;
+using MicroEngine.World;
 using Names = NeonRift.Art.GameContent.Sprites;
 
 namespace NeonRift.Gameplay;
@@ -10,7 +11,8 @@ namespace NeonRift.Gameplay;
 /// <summary>Patrol robot: runs in one direction, fires a single shot when facing the player, drops off ledges.</summary>
 public sealed class Trooper : Enemy
 {
-    private Body _body = new() { Box = new RectF(-7, -42, 14, 42) };
+    private static readonly RectF Box = new(-7, -42, 14, 42);
+    private bool _grounded;
     private float _shotTimer;
     private float _pause;
     private int _dir;
@@ -23,7 +25,7 @@ public sealed class Trooper : Enemy
         Points = 100;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the shot timer, the firing pause, the walking direction and footing.</summary>
     public override void HashState(StateHasher hash)
@@ -32,24 +34,26 @@ public sealed class Trooper : Enemy
         hash.Add(_shotTimer);
         hash.Add(_pause);
         hash.Add(_dir);
-        hash.Add(_body.Grounded);
+        hash.Add(_grounded);
     }
 
     public override void Update(float dt)
     {
         base.Update(dt);
-        var v = Velocity;
         _pause -= dt;
-        v.X = _pause > 0 ? 0 : _dir * 92;
-        var pos = Position;
-        _body.Move(ref pos, ref v, dt, Stage.Grid);
-        Position = pos;
+        // A box moved over the tiles, and not a walker as Vela is: a trooper that arrives inside a step of the ground
+        // (it is put on the first ground of its column, and its box is wider) is freed by this move in its first update.
+        var v = new Vector2(_pause > 0 ? 0 : _dir * 92, MathF.Min(Velocity.Y + 980 * dt, 420));
+        var move = TileMotion.Move(Box.Offset(Position), v * dt, Stage.Grid);
+        Position = move.Position - Box.Position;
+        if (move.HitFloor || move.HitCeiling) v.Y = 0;
+        if (move.HitWall) (v.X, _dir) = (0, -_dir);
+        _grounded = move.HitFloor || v.Y >= 0 && TileMotion.IsOnGround(Box.Offset(Position), Stage.Grid);
         Velocity = v;
-        if (_body.Last.HitWall) _dir = -_dir;
         _shotTimer -= dt;
         var player = Stage.Player;
         bool facing = MathF.Sign(player.Position.X - Position.X) == _dir;
-        if (_shotTimer <= 0 && _body.Grounded && facing && Stage.OnScreen(Bounds) && player.State == PlayerState.Alive)
+        if (_shotTimer <= 0 && _grounded && facing && Stage.OnScreen(Bounds) && player.State == PlayerState.Alive)
         {
             _pause = 0.35f;
             _shotTimer = 99; // one shot per trooper keeps crowds readable
@@ -66,7 +70,7 @@ public sealed class Trooper : Enemy
 
     internal override void Render(IRenderer r, Assets art)
     {
-        var sprite = _pause > 0 || !_body.Grounded ? art.Frames("trooper_idle")[0] : art.Clip(Names.Clips.TrooperRun).FrameAt(Age);
+        var sprite = _pause > 0 || !_grounded ? art.Frames("trooper_idle")[0] : art.Clip(Names.Clips.TrooperRun).FrameAt(Age);
         // The robot sheets face left; mirror them when moving right.
         DrawFlashing(r, sprite, Vector2.Round(DrawPosition), _dir > 0, Flash);
     }
@@ -122,7 +126,7 @@ public sealed class Gunner : Enemy
         Points = 300;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.TrooperIdle0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the fire timer, the burst count and the facing.</summary>
     public override void HashState(StateHasher hash)
@@ -182,7 +186,7 @@ public sealed class Drone : Enemy
         Points = 200;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Drone0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Drone0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the dive (whether, and its velocity) and whether it fired; the bobbing phase and height are fixed at spawn.</summary>
     public override void HashState(StateHasher hash)
@@ -235,7 +239,7 @@ public sealed class Turret : Enemy
         Points = 400;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Turret0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Turret0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the fire timer; the recoil animation time is left out (drawing only).</summary>
     public override void HashState(StateHasher hash)
@@ -296,7 +300,7 @@ public sealed class EggPod : Enemy
         Armored = true;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.EggIdle0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.EggIdle0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the open/close cycle time.</summary>
     public override void HashState(StateHasher hash)
@@ -351,7 +355,7 @@ public sealed class Skiff : Enemy
         Points = 150;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box("hit");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box(Names.Boxes.Hit);
 
     /// <summary>Adds the enemy's state, then the fire timer; the bobbing phase and height are fixed at spawn.</summary>
     public override void HashState(StateHasher hash)
@@ -392,7 +396,7 @@ public sealed class Carrier : Enemy
         Points = 500;
     }
 
-    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box("hit_carrier");
+    protected override void Joined() => Hitbox = Stage.Art[Names.SpriteNames.Skiff0].Box(Names.Boxes.HitCarrier);
 
     public override bool Contact => false;
     public char Letter => _letter;

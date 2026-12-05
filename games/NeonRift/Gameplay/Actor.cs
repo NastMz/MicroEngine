@@ -3,6 +3,7 @@ using NeonRift.Art;
 using MicroEngine;
 using MicroEngine.Graphics;
 using MicroEngine.Kernel;
+using MicroEngine.Physics;
 using MicroEngine.Scenes;
 using MicroEngine.World;
 
@@ -106,8 +107,38 @@ public abstract class Actor : IDestroyedCallback
     void IDestroyedCallback.OnDestroyed(EntityId entity)
     {
         if (_world is not { } world) return;
+        if (Legs is not null) Stage.Release(Legs);
         _position = world.Local(entity).Position2D;
         (_world, Id, _dead) = (null, EntityId.None, true);
+    }
+
+    /// <summary>The body the actor walks the stage's tiles with (<see cref="Walks"/>): its feel, whether it stands on ground and what stopped its last step.</summary>
+    protected CharacterController2D Legs { get; private set; } = null!;
+    private Vector2 _corner;
+
+    /// <summary>Whether the actor walks and stands on ground: ground within a pixel under its feet is ground.</summary>
+    public bool Grounded => Legs is { IsGrounded: true };
+
+    /// <summary>
+    /// Makes the actor a walker, from <see cref="Joined"/>: <paramref name="box"/> is its box from its feet and
+    /// <paramref name="motion"/> its gravity, speed and jump. The body leaves the stage with the actor.
+    /// </summary>
+    protected void Walks(RectF box, CharacterMotion motion) => (_corner, Legs) = (box.Position, Stage.Walker(box, Position, motion));
+
+    /// <summary>
+    /// One step over the stage's tiles: the box is placed from the feet, moves with the actor's velocity and
+    /// <paramref name="input"/>, and the actor takes where it ended and its speed. A landing the floor did not stop
+    /// (ground within a pixel) keeps falling until the floor stops it.
+    /// </summary>
+    protected void Walk(float dt, CharacterInput input = default)
+    {
+        Legs.Position = Position + _corner;
+        Legs.Velocity = Velocity;
+        Legs.Step(dt, input);
+        if ((Legs.Events & CharacterEvents.Landed) != 0 && !Legs.LastMove.StoppedGoing(Vector2.UnitY)) Legs.Velocity = Legs.Velocity with { Y = Legs.LandingSpeed };
+        Position = Legs.Position - _corner;
+        // A speed of nothing is 0 and never -0, which the state hash tells apart.
+        Velocity = Legs.Velocity + Vector2.Zero;
     }
 
     /// <summary>Ages the actor; called once per update while it is alive.</summary>
@@ -187,55 +218,4 @@ public abstract class Enemy : Actor
 
     /// <summary>True once the actor is far behind the scrolling screen and can be dropped silently.</summary>
     protected bool LeftBehind(float margin = 96) => Bounds.Right < Stage.Camera.View.Left - margin || Bounds.Top > Stage.Def.PixelHeight + 32;
-}
-
-/// <summary>Short-lived visual effect (explosion, muzzle spark) that plays a clip of <c>Content/sprites.sheet</c> once.</summary>
-/// <remarks>
-/// Nothing in play reads effects. Their lifetime is the clip's length (<see cref="Stage.Art"/>), never read from
-/// drawing, so how often frames are drawn changes nothing; the stage's own sections leave them out, the world hashes
-/// their entities like any other.
-/// </remarks>
-public sealed class Effect : Actor
-{
-    public Effect(string clip, Vector2 at)
-    {
-        Clip = clip;
-        Position = at;
-        Hitbox = new RectF(-2, -2, 4, 4);
-    }
-
-    /// <summary>The clip the effect plays, at the rate the sheet gives it.</summary>
-    public string Clip { get; }
-    private protected override void AttachTo(IWorld world, EntityId id) => world.Attach<Effect>(id, this);
-    public float Scale { get; init; } = 1;
-
-    public override void Update(float dt)
-    {
-        base.Update(dt);
-        var clip = Stage.Art.Clip(Clip);
-        Position += Velocity * dt;
-        if (Age * clip.FramesPerSecond >= clip.Frames.Count) Destroy();
-    }
-
-    internal override void Render(IRenderer r, Assets art)
-        => r.DrawPivoted(art.Clip(Clip).FrameAt(Age), Vector2.Round(DrawPosition), 0, new Vector2(Scale));
-}
-
-/// <summary>Shared ground physics for walkers: gravity, tile collision and a grounded flag.</summary>
-public struct Body
-{
-    public RectF Box;
-    public bool Grounded;
-    public TileMoveResult Last;
-
-    public void Move(ref Vector2 position, ref Vector2 velocity, float dt, ICollisionGrid grid, float gravity = 980, float maxFall = 420, bool dropThrough = false)
-    {
-        velocity.Y = MathF.Min(velocity.Y + gravity * dt, maxFall);
-        var result = TileMotion.Move(Box.Offset(position), velocity * dt, grid, ignoreOneWay: dropThrough);
-        position = result.Position - Box.Position;
-        if (result.HitFloor || result.HitCeiling) velocity.Y = 0;
-        if (result.HitWall) velocity.X = 0;
-        Grounded = result.HitFloor || velocity.Y >= 0 && TileMotion.IsOnGround(Box.Offset(position), grid, ignoreOneWay: dropThrough);
-        Last = result;
-    }
 }

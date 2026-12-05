@@ -238,3 +238,101 @@ lines shorter; what would have shortened it more fails the identity constraint f
 - L6 `sdl-software` is not a CI reference but a platform players fall back to; the scanlines attempt passed on the
   default platform and failed there.
 - L7 The test of an effect on a stage without art (L4) went with that case: a stage always has the sheet now.
+
+## Third pass (2026-12-05, after the second round of gaps #229 to #232)
+
+Branch `feat/demo3-neon`, based on `3c63fce4`. Every row above that was kept or reported as a gap was decided again.
+Constraint: captures byte-identical to `main` on `sdl`, `raylib` and `sdl-software`, every script plain and with its
+variables; a trace may change only with proof that the game does the same things on the same updates.
+
+### Decisions
+
+| Row | Decision now | Evidence |
+| --- | --- | --- |
+| `games/Shared` (`DemoKit.AchievementBanners`, `DemoKit.AchievementList`) | **Replaced.** `Game.Overlay` holds an `AchievementBanner` (canvas space, the game's theme, anchored at the top, 22 down); the title pushes `AchievementsScene`, 26 lines around the SDK's `AchievementList` (dim, cursor sound, any menu button closes it and the press is consumed). No file of the game or its tests names `DemoKit`; a copy of the tree with `games/Shared` deleted builds and passes the 86 tests. `games/Directory.Build.targets` still compiles the folder into every game (outside this surface) | banner captures 168 of 168 and list captures 24 of 24 on the three platforms, 24 of 24 starting from a save written by `main`; the save files are left byte-identical; traces identical but for the new `engine.overlay` section |
+| Names of the sheet's points and boxes as strings | **Replaced** with `GameContent.Sprites.Points` and `Boxes` | `content names --check` up to date; 444 of 444 |
+| `Body` for Vela and the capsules; Vela's jump, hop, drop-through | **Replaced.** `Actor.Walks(box, motion)` makes an actor a `CharacterController2D` on the stage's `TilePhysicsWorld2D`; `Actor.Walk(dt, input)` is the step. Vela has two motions (`Feel`, and `Dead` for a death's fall); the drop through a platform is the controller's `DropThroughTime`. `Body` is deleted, and `ControllerDifferentialTests` with it (0 of 25,849 steps apart when it went) | `stage.player`, `stage.pickups` and every other section of the 28 traces identical in the commit that moved them; the next commit drops the game's second drop timer and hashes the controller instead, which changes `stage.player` only |
+| `Body` for troopers | **Kept, gap 1**: nine lines over `TileMotion.Move`. On the controller two of the 28 runs change: `auto1` from update 4197 and `autotour` (stage 2) from update 1043, 22 files. Stage 2, update 1042: a lingering-pressure trooper is put at (2397.43, 240), the first ground of its column (a lava tile), and its box, 14 wide, is 4.43 px inside the step beside it (tile 150, 14). `TileMotion.Move` frees it in its first update: (2423, 224), on the step, turned right. The controller leaves it inside: after the same update it is at (2395.90, 240.27) walking left | probe in the scratch folder (`probe3.txt`, `probe-main.txt`, `probe-new.txt`) |
+| Explosions, sparks, muzzle flashes | **Replaced.** The stage owns a `SpriteEffects` with `Snap = SpriteSnap.Position`, stepped where its effects were walked and drawn last under the camera; impacts pass `scale`. The `Effect` actor is deleted. Effects are no longer entities of the scene's world, so `scene[0]:PlayScene` changes and the stage hashes them in `stage.effects` | 444 of 444, 561 of 561 on the three platforms; the pins' effect column (clip, scale, frame on every update) unchanged; every other trace section identical |
+| Stage phase, Vela's life state | **Replaced.** Each is a `StateMachine` whose `SummedTime` is the float the game kept (`PhaseTime`, `StateTime`); changes are `Go`, checked where they were (a boss must arrive at the end of an update, so no declared way out). The wait before a respawn is Vela's time in `Waiting` plus this update's step: `_waitTime` is gone | 14 pinned runs; 444 of 444; `stage` and `stage.player` change (their layout), every other section identical |
+| `Stage.Schedule` | **Replaced, gap 2.** `Timers(TimeCounting.Summed)` is the stage's clock (`Stage.Time`) and decides the update of every action. The condition this pass was given, adding the pairs due on one update in the other order, cannot be met: such a pair (a hull turret's second shot, 0.2 s after its first, and one of the ten shots of the sweeping cannon, 0.09 s apart) is added on different updates. So the timers only collect what is due and the stage runs it last added first, three lines | with the reversed run: 14 pins, 444 of 444 (audio of `auto3` and `mortal3` included), `stage.shots` identical. Without it (calls in the order added): the audio captures of `auto3` and `mortal3` differ and `stage.shots` differs on 171 and 59 updates, first 2106 and 2428; the pins and the pictures do not tell |
+| Boss patterns, hull turrets, gunners, the trooper gate | **Kept.** Each is a float counted down (`_timer -= dt; if (_timer > 0) return;`) and set again in the same branch. `StepCount.CountedDown` gives the updates of each, but the same two lines would be written with an `int`, and several are set where no step is known (field initialisers, a constructor) or from a draw of the generator or the health. Nothing to delete |
+| The Hauler's strafe, the Raptor's dash | **Kept.** One float each, −1 when idle, read as a number every update of the move (`sin(_strafe / 4 * π) * 250`, `InOutQuad(_dash / 1.3)`). A two-state machine and `SummedTime` would be the same number behind more lines |
+| Egg pod cycle | **Kept.** `_cycle = (_cycle + dt) % 4.2f` keeps the remainder (253 updates the first time, 252 after) and is drawn from; a timer that repeats does not give the place in the cycle |
+| `Ui.Scanlines` | **Kept**, as this pass was told: not tried again. The second pass's measure stands (`Scene.PostProcess` on `sdl-software` changes the additive glow of the capsules: 2,268 pixels of one capture, 25 of 40 captures) |
+| Hit flash, warning band, neon glow; draw order; shots against enemies; actors as classes; music; `Ui.Menu` rows; `NumberText`; strings in code; autopilot, stage builder, weapon table | **Kept**, for the reasons of the first two passes; nothing in the second round of gaps changes them. Still in code: the boxes of shots, capsules and the hull turret (not frames of the sheet) and the movers' collision boxes |
+
+### Engine gaps that remain
+
+1. A developer whose enemies arrive by column ("put it on the first ground under x") with a box that reaches into
+   the next column has to keep `TileMotion.Move` for them: a box that starts inside the side of a step is pushed out
+   onto it by `TileMotion` and left inside by `CharacterController2D` on a `TilePhysicsWorld2D`.
+2. A developer moving a hand-written scheduler that walks its list from the end (so removing is cheap) has to
+   collect what `Timers` calls and run it in reverse: `Timers` calls the actions due on one update in the order added
+   and has no setting for the order. Three lines in this game, and a rule that is easy to miss: only a sound's pitch
+   and the order of two shots show it.
+3. A developer who tests what a `SpriteEffects` plays has to read its private fields: it has `Count`, `Busy` and
+   `IsPlaying(handle)` and nothing that says which clips are playing. Drawing into a recording renderer does not tell
+   two clips that share frames apart (`shot_hit` and `muzzle_flash` here). `Harness.Playing` reflects over `_playing`.
+4. A developer who shares one `SpriteAtlas` between tests that run side by side gets, now and then,
+   "Operations that change non-concurrent collections must have exclusive access" from `SpriteAtlas.Clip`: it builds a
+   clip the first time it is asked and keeps it in a plain dictionary. 5 of 25 runs of this test project failed that
+   way before this pass's harness built every clip first (0 of 31 after). The same code is on `main`.
+5. A developer who wants an achievements screen writes a scene around `AchievementList` (the dim, what closes it,
+   the consumed press, the sounds): 26 lines here. The list is a widget; there is no ready screen.
+6. `microengine content check` now warns that three frames of the sheet (`prop_palm` first, 63x55 anchored at
+   31.5, 55) have their anchor between two pixels. Moving the anchors would move those props by half a pixel on
+   every capture, so they stay; the warning is the only one (85 files, 0 errors, 1 warning).
+7. Unchanged from the second pass: `Scanlines` on `sdl-software` (above); a countdown set in a field initialiser has no
+   step to be counted in updates with.
+
+### Lines of game code (C#, generated file left out)
+
+| Area | Before | After |
+| --- | --- | --- |
+| `Program.cs`, `RiftGame.cs` | 203 | 201 |
+| `Art/` | 228 | 228 |
+| `Gameplay/` | 2233 | 2216 |
+| `Levels/` | 238 | 238 |
+| `Scenes/` | 723 | 746 |
+| `tests/NeonRift.Tests` | 1688 | 1458 |
+| `games/Shared` code the game runs | 197 (banners 85, list 112) | 0 |
+
+Deleted: `Body` (the private mover), the `Effect` actor, the scheduler's list, loop and hash, five floats kept beside
+a state (`_phaseTime`, `_waitTime`, `_time`, `_stateTime`, `_dropTimer`), `RiftGame.Banners` and `DrawAboveScenes`,
+`ControllerDifferentialTests` (268 lines). Added: `Actor.Walks` and `Walk` (the feet-to-box conversion of every step),
+two `CharacterMotion` values, `AchievementsScene` (26 lines), `Harness.Playing` (gap 3). The game's own folders are 4
+lines longer and stop running 197 lines of the kit; what the engine now does in their place is the walk over the
+tiles, the timing of effects, timers and states, the banner and the list.
+
+### Verification
+
+- Baseline from a build of `3c63fce4` in a scratch copy. Default platform, 28 scenarios (the seven scripts plain and
+  with their variables, the three other weapons, stages 1 and 3 on the autopilot, three mortal runs, a mortal tour,
+  the card and game over starts, a checkpoint start, the variables without a start): 416 captures and 28 audio
+  captures recorded without `--mute`, 28 traces with sections. `sdl`, `raylib` and `sdl-software`: 13 scenarios with
+  variables (561 captures) and the six scripts plain (189 captures).
+- After every commit: 444 of 444 files identical (the machines and the timers, two commits, were recorded once,
+  together). After the effects commit and after the last one: 561 of 561 on the three platforms; at the end 189 of
+  189 plain on the three platforms.
+- Traces, section by section against the baseline. Achievements: all identical, `engine.overlay` new. Controller:
+  all identical. Drop timer: `stage.player` changes. Effects: `scene[0]:PlayScene` changes, `stage.effects` new.
+  Machines and timers: `stage` and `stage.player` change. `engine.*`, `game`, `stage.enemies`, `stage.shots` and
+  `stage.pickups` are identical in all 28 traces at the end, and the 14 pinned digests are those of `main`.
+- The pin hashes what it hashed: nothing was added to it, and the engine pieces adopted (`CharacterController2D`,
+  `TilePhysicsWorld2D`, `StateMachine`, `Timers`, `SpriteEffects`) call no sine, cosine or exponential.
+- Saves: a folder written by `main` (`achievements.json`, `record.json`) loads; the title and the list are drawn as
+  `main` draws them (no banner for what was already unlocked) and the files are left byte-identical.
+- `dotnet test tests/NeonRift.Tests -c Release`: 86 passed, 0 failed.
+  `dotnet build MicroEngine.slnx -c Release`: 0 warnings. `dotnet test MicroEngine.slnx`: every project passes but
+  three asset-preloading tests of `MicroEngine.Tests` that timed out at 30 s in the full run on a busy machine and
+  pass alone.
+- Not verified: the test project in the Linux container. Docker Desktop's engine did not answer on this machine
+  (`docker version` and `wsl -d docker-desktop` hang) at any of four tries over the pass.
+
+### Log
+
+- L8 `PinnedBehaviourTests` cannot tell two enemy shots of one kind spawned on one update in the other order: run
+  with the scheduled actions in the order added, the 14 digests still pass. The audio captures and `stage.shots` tell.
+- L9 `origin/main` moved during the pass (the other demos' third passes); nothing under `src`, `games/Shared`,
+  `games/NeonRift` or `tests/NeonRift.Tests` changed in it, so the baseline holds.

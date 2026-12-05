@@ -86,10 +86,10 @@ public sealed class DrawBlendTests
     public void An_effect_plays_its_clip_once_whether_or_not_it_is_drawn()
     {
         var stage = Settled();
-        var blast = stage.Spawn(new Effect("explosion", new Vector2(200, 200)));   // the sheet: 8 frames at 18 a second, 0.44 s, 26.7 updates
+        stage.Explode(new Vector2(200, 200), big: false);   // the sheet: 8 frames at 18 a second, 0.44 s, 26.7 updates
         Run(stage, 26, PlayerInput.None);
-        Assert.IsTrue(blast.Alive, "still playing its eighth frame after 26 updates");
+        Assert.AreEqual(1, stage.Effects.Count, "still playing its eighth frame after 26 updates");
         Run(stage, 1, PlayerInput.None);
-        Assert.IsFalse(blast.Alive, "gone once its eight frames have played");
+        Assert.AreEqual(0, stage.Effects.Count, "gone once its eight frames have played");
     }
 }

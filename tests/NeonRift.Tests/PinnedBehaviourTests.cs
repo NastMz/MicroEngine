@@ -168,8 +168,8 @@ public sealed class PinnedBehaviourTests
         /// <summary>The effects the stage shows after an update: the clip, how large and which frame.</summary>
         private IEnumerable<(string Clip, float Scale, int Frame)> ShownEffects(Stage stage)
         {
-            foreach (var fx in stage.Effects)
-                yield return (fx.Clip, fx.Scale, game.Art.Clip(fx.Clip).FrameIndexAt(fx.Age));
+            foreach (var (clip, scale, time) in Harness.Playing(stage))
+                yield return (clip, scale, game.Art.Clip(clip).FrameIndexAt(time));
         }
     }
 
