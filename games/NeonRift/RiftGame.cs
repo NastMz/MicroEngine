@@ -1,3 +1,4 @@
+using System.Numerics;
 using NeonRift.Art;
 using NeonRift.Gameplay;
 using NeonRift.Scenes;
@@ -8,6 +9,7 @@ using MicroEngine.Graphics;
 using MicroEngine.Graphics.Devices;
 using MicroEngine.Input;
 using MicroEngine.Kernel;
+using MicroEngine.UI;
 
 namespace NeonRift;
 
@@ -109,21 +111,17 @@ public sealed class RiftGame(LaunchOptions? launch = null, string? contentRoot =
     };
 
     // Achievements are declared before the engine is composed, so it adds their module.
-    public override void Configure(EngineBuilder builder) => Banners.Attach(builder, TrackAchievements(RiftAchievements.Catalog));
-
-    /// <summary>The unlock banners, drawn above every scene.</summary>
-    public DemoKit.AchievementBanners Banners { get; } = new() { Theme = Ui.Theme };
-
-    /// <summary>The unlock banners stay up while scenes change.</summary>
-    protected override void DrawAboveScenes(MicroEngine.Graphics.IRenderer canvas) => Banners.Draw(canvas, Font);
-
+    public override void Configure(EngineBuilder builder) => TrackAchievements(RiftAchievements.Catalog);
 
     protected override void Load()
     {
         // The art bundle is an asset of the game's store, so Game.Assets disposes its atlas and backdrops with the game.
         Art = Assets.Scope.Acquire(new AssetKey(NeonRift.Art.Assets.Kind, "art"), _ => new Assets(Graphics, Assets) { Font = Font });
         Sounds.Register(Audio, Assets);
-        Banners.Top = 22;   // below the HUD gradient
+        // The unlock banners belong to the game, so they stay up while scenes change: on the canvas, below the HUD gradient.
+        Overlay.Space = UiSpace.Canvas;
+        Overlay.Theme = Ui.Theme;
+        Overlay.Content = new Layer().Add(new AchievementBanner(Achievements), Anchor.Top, new Vector2(0, 22));
         Achievements.Unlocked += _ => Sfx("powerup", 0.8f);
         _savedHighScore = Math.Max(0, Saves.Load(RecordSlot, RecordFormat).Value?.HighScore ?? 0);
         Session = new Session(_savedHighScore) { Weapon = _launch.Weapon };

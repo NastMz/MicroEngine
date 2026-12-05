@@ -10,6 +10,34 @@ using Names = NeonRift.Art.GameContent.Sprites;
 
 namespace NeonRift.Scenes;
 
+/// <summary>The achievements, listed over the title: up and down move the cursor, any menu button closes the list.</summary>
+internal sealed class AchievementsScene(RiftGame game) : Scene
+{
+    private static readonly string[] CloseActions = ["cancel", "pause", "confirm", "fire"];
+    public override bool IsOverlay => true;
+
+    public override void Enter()
+    {
+        var list = new AchievementList(game.Achievements);
+        list.Cursor.Moved += () => game.Sfx("menu-move", 0.6f);
+        Widgets.Space = UiSpace.Canvas;
+        Widgets.Theme = Ui.Theme;
+        Widgets.PointerInput = false;
+        Widgets.Content = list;
+    }
+
+    public override void Update(float dt)
+    {
+        // The press that closes the list is consumed, so the title does not act on it as well.
+        if (CloseActions.FirstOrDefault(Input.Pressed) is not { } close) return;
+        Input.Consume(close);
+        game.Sfx("menu-move", 0.6f);
+        Game.Scenes.Pop();
+    }
+
+    public override void Draw(IRenderer r) => r.FillRect(new RectF(0, 0, r.Width, r.Height), Color.Black.WithAlpha(0.55f));
+}
+
 /// <summary>Title: drifting skyline, neon logo, start/controls/quit.</summary>
 internal sealed class TitleScene(RiftGame game) : Scene
 {
@@ -62,12 +90,7 @@ internal sealed class TitleScene(RiftGame game) : Scene
                 Game.Scenes.Replace(new StageCardScene(game, 0), Transition.Fade(0.8f));
                 break;
             case 1: _controls = true; break;
-            case 2:
-                var list = new DemoKit.AchievementList(game.Achievements, Ui.Theme) { CloseActions = ["cancel", "pause", "confirm", "fire"] };
-                list.Moved += () => game.Sfx("menu-move", 0.6f);
-                list.Closed += () => game.Sfx("menu-move", 0.6f);
-                Game.Scenes.Push(list);
-                break;
+            case 2: Game.Scenes.Push(new AchievementsScene(game)); break;
             default: Game.Quit(); break;
         }
     }
