@@ -1,6 +1,5 @@
 using System.Numerics;
 using MicroEngine;
-using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Scenes;
 
@@ -15,8 +14,7 @@ public sealed class SpritesExample : Scene
     public override void Enter()
     {
         // Content/hero.png is a 64x16 strip of four 16x16 frames, copied next to the executable by the project file.
-        var content = new ContentFolder();
-        var sheet = content.Image("hero.png");
+        var sheet = Assets.Image("hero.png");
         _atlas = new SpriteAtlasBuilder()
             .AddGrid("hero", sheet, 16, 16, origin: new Vector2(8, 16))      // hero0..hero3, origin at the feet
             .Add("head", sheet.Crop(0, 0, 16, 9), new Vector2(8, 9))         // part of the image

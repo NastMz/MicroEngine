@@ -2,7 +2,6 @@ using System.Numerics;
 using MicroEngine;
 using MicroEngine.Audio;
 using MicroEngine.Audio.Retro;
-using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Scenes;
 using MicroEngine.UI;
@@ -19,7 +18,7 @@ public sealed class SoundExample : Scene
         if (!Audio.HasSound("laser"))
         {
             Audio.AddSound("laser", Synth.Render(new SfxParams { Wave = Wave.Saw, Frequency = 900, EndFrequency = 200, Decay = 0.25f }));
-            Audio.AddSoundFile("chime", new ContentFolder().PathOf("pickup.wav"));
+            Audio.AddSound("chime", Assets.Sound("pickup.wav"));
             Audio.AddMusic("loop", new Song(126)
                 .Track(Instrument.Lead, "A4 - C5 - E5 - C5 - | G4 - B4 - D5 - B4 -")
                 .Track(Instrument.Bass, "A2 . A2 . A2 . A2 . | G2 . G2 . G2 . G2 .")

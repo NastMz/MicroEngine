@@ -1,6 +1,7 @@
 using System.Numerics;
 using MicroEngine;
 using MicroEngine.Graphics;
+using MicroEngine.Input;
 using MicroEngine.Navigation;
 using MicroEngine.Scenes;
 
@@ -33,7 +34,6 @@ public sealed class SkirmishScene : Scene
     private NavGrid _nav = null!;
     private NavAgents _agents = null!;
     private readonly List<NavAgent> _units = [];
-    private bool _pointerWasDown;
 
     public NavGrid Nav => _nav;
     public NavAgents Agents => _agents;
@@ -75,9 +75,7 @@ public sealed class SkirmishScene : Scene
             Game.Scenes.Replace(new DefenceScene());
             return;
         }
-        var pointer = Input.Pointer;
-        if (pointer.Primary && !_pointerWasDown) Order(pointer.Position);
-        _pointerWasDown = pointer.Primary;
+        if (Input.Pointer.Pressed(PointerButton.Primary)) Order(Input.Pointer.Position);
     }
 
     public override void Draw(IRenderer r)

@@ -35,6 +35,7 @@ symbols games use: `♥ ▶ ▼ ★ ♪ → ← ↑ ↓ × © ·`. Any other cha
 | `Font.DrawShadowed(r, text, position, color, shadow)` | with a shadow |
 | `Font.DrawOutlined(r, text, position, color, outline)` | with an outline, readable on anything |
 | `Font.DrawCentered(r, text, center, color, scale, shadow)` | centred on a point (titles, menus) |
+| `Font.DrawRight(r, text, topRight, color, scale, shadow)` | ending at a point (a clock against the right edge) |
 | `Font.MeasureWidth(text)`, `Font.Measure(text, scale)` | the size of a text, to align or box it |
 | `Font.Wrap(text, maxWidth)` | lines that fit a width, split at spaces |
 

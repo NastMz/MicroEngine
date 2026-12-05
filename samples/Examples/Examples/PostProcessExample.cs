@@ -19,7 +19,6 @@ public sealed class PostProcessExample : Scene
     private AssetCache? _assets;
     private readonly Pixelate _pixelate = new() { Enabled = false };
     private string _support = "";
-    private float _time;
 
     #region chain
     public override void Enter()
@@ -47,7 +46,6 @@ public sealed class PostProcessExample : Scene
         if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
         if (Input.Pressed("confirm")) PostProcess.Enabled = !PostProcess.Enabled;
         if (Input.Pressed("action")) _pixelate.Enabled = !_pixelate.Enabled;
-        _time += dt;
     }
 
     #region draw
@@ -57,7 +55,7 @@ public sealed class PostProcessExample : Scene
         r.FillGradient(Whole, Color.Hex("1a1c2c"), Color.Hex("29366f"));
         for (int i = 0; i < 6; i++)
         {
-            var at = new Vector2(40 + i * 48, 90 + MathF.Sin(_time * 1.5f + i) * 34);
+            var at = new Vector2(40 + i * 48, 90 + MathF.Sin(Age * 1.5f + i) * 34);
             r.FillCircle(at, 7, Color.Hex(i % 2 == 0 ? "ffcd75" : "73eff7"));
         }
         r.FillRect(new RectF(0, 150, 320, 30), Color.Hex("333c57"));

@@ -22,9 +22,8 @@ Font.DrawOutlined(r, "Outlined", new Vector2(8, 44), Color.White, Color.Hex("b13
 Font.Draw(r, "x2", new Vector2(70, 40), Color.Hex("a7f070"), scale: 2);
 Font.DrawCentered(r, "CENTRED ON A POINT", new Vector2(240, 48), Color.Hex("73eff7"), shadow: Color.Black);
 
-// Measure: the size of a string, for boxes and right alignment.
-var score = $"SCORE {Game.UpdateCount}";
-Font.Draw(r, score, new Vector2(312 - Font.MeasureWidth(score), 62), Color.White);
+// DrawRight ends the text at a point. The number is written where it is drawn: no string is made.
+Font.DrawRight(r, $"SCORE {Game.UpdateCount}", new Vector2(312, 62), Color.White);
 
 // Wrap: lines that fit a width; LineHeight spaces them.
 var box = new RectF(8, 78, 180, 60);
@@ -59,16 +58,16 @@ public override void Draw(IRenderer r)
 {
     // One clip, one clock: each torch starts as many frames in as its place in the row.
     var torch = _art.Clip("torch");
-    for (int i = 0; i < 7; i++) r.Draw(torch.FrameAt(_time, frameOffset: i), new Vector2(40 + i * 40, 150));
+    for (int i = 0; i < 7; i++) r.Draw(torch.FrameAt(Age, frameOffset: i), new Vector2(40 + i * 40, 150));
 
-    var frame = _caster.Clip("caster").FrameAt(_time);
+    var frame = _caster.Clip("caster").FrameAt(Age);
     r.DrawPivoted(frame, Feet, scale: new Vector2(Scale), flipX: _facingLeft);
     Effects.Draw(r);
 
     // Numbers written where they are drawn: no string is made, whatever the values.
     Font.DrawRight(r, $"{Score}", new Vector2(312, 30), Color.White, shadow: Color.Black);
     Font.Draw(r, $"CASTS {Casts}   EFFECTS {Effects.Count}", new Vector2(8, 30), Color.White);
-    Font.DrawCentered(r, $"{(int)_time / 60}:{(int)_time % 60:00}.{(int)(_time * 10) % 10}", new Vector2(160, 34), Gold);
+    Font.DrawCentered(r, $"{(int)Age / 60}:{(int)Age % 60:00}.{(int)(Age * 10) % 10}", new Vector2(160, 34), Gold);
     // A hint is built once and kept until the player changes device.
     Font.DrawCentered(r, Game.Prompts.Cached("{confirm}: CAST   {left} {right}: TURN"), new Vector2(160, 168), Color.White);
     Heading.Draw(r, Font, "EFFECTS", "CLIPS, OFFSETS, POINTS");
@@ -132,8 +131,8 @@ player changes device or rebinds the action, and the new one on the next frame
 | `Wrap(text, maxWidth)` | the lines that fit `maxWidth` pixels, broken at spaces |
 | `LineHeight`, `CapHeight`, `Spacing`, `Advance(c)` | the font's metrics |
 
-Right-aligning a score: `new Vector2(Game.Width - 6 - Font.MeasureWidth(text), 4)`. A word longer than `maxWidth` is
-broken between characters, so no line is wider than `maxWidth`. A `Label` with `Wrap` wraps to its width for you, and `VisibleCharacters` reveals it ([UI widgets](ui.md#text-that-wraps-and-reveals)).
+A text that ends at a point needs no measuring: `Font.DrawRight(r, $"{score}", new Vector2(Game.Width - 6, 4), Color.White)`.
+A word longer than `maxWidth` is broken between characters, so no line is wider than `maxWidth`. A `Label` with `Wrap` wraps to its width for you, and `VisibleCharacters` reveals it ([UI widgets](ui.md#text-that-wraps-and-reveals)).
 
 ## Characters
 

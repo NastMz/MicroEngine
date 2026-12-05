@@ -39,7 +39,6 @@ public int BestScore { get; private set; }
 ```csharp title="MainGame.cs"
 protected override void Load()
 {
-    var content = new ContentFolder();
     Sprites = new SpriteAtlasBuilder()
         .AddSheet(Assets.Sheet("hero.sheet"))
         .Add("gem", GardenArt.Gem(), new Vector2(4, 4))
@@ -48,7 +47,7 @@ protected override void Load()
         .Add("hedge", GardenArt.Hedge())
         .Build(Graphics);
 
-    LoadSounds(content);
+    LoadSounds();
     BestScore = Saves.Load<SaveData>(SaveSlot)?.BestScore ?? 0;
     Scenes.Push(new TitleScene(this));
 }

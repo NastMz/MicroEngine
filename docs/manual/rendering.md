@@ -453,13 +453,12 @@ An impact, a puff of smoke or a sparkle is a clip played once at a point and for
 public override void Update(float dt)
 {
     if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
-    _time += dt;
     int turn = Input.Axis("left", "right");
     if (turn != 0) _facingLeft = turn < 0;
     if (!Input.Pressed("confirm")) return;
 
     // Three bursts from the caster's hand: the point of the frame showing now, mirrored with the sprite.
-    var frame = _caster.Clip("caster").FrameAt(_time);
+    var frame = _caster.Clip("caster").FrameAt(Age);
     var hand = Feet + frame.Point("hand", _facingLeft) * Scale;
     var burst = _art.Clip("burst");
     Effects.Play(burst, hand);

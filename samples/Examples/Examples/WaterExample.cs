@@ -20,7 +20,7 @@ public sealed class WaterExample : Scene
     private AssetCache? _assets;
     private Material2D? _water;
     private RenderTarget2D? _above;   // the picture, for the shader to read
-    private float _time, _amplitude = 0.006f;
+    private float _amplitude = 0.006f;
 
     #region setup
     public override void Enter()
@@ -37,7 +37,6 @@ public sealed class WaterExample : Scene
     public override void Update(float dt)
     {
         if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
-        _time += dt;
         _amplitude = Math.Clamp(_amplitude + Input.Vector("left", "right", "up", "down").X * 0.02f * dt, 0, 0.03f);
     }
 
@@ -57,7 +56,7 @@ public sealed class WaterExample : Scene
 
         // The shader's parameters, by the names they have in water.frag.hlsl.
         _water!.Set("Tint", new ColorF(0.16f, 0.30f, 0.62f, 0.45f));
-        _water.Set("Time", _time);
+        _water.Set("Time", Age);
         _water.Set("Amplitude", _amplitude);
         _water.Set("Frequency", 9f);
         _water.Set("Speed", 3f);
