@@ -88,3 +88,8 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
   (T1 to T7) was merged first. One line in `Stage.cs`. Neon Rift's tests: 86 pass. Its 13 scripts, plain and with
   their start variables, on `main` (7aa7d733) and on the branch: 130 captures, none differs, so no reference
   changes. Not looked at: effects at positions no script captures.
+- L10 (2026-12-05) T8 on the other systems. CI of #250 passes (Linux, both backends, against the references). A
+  platforms run on the branch (47532604314): macOS passes, which is also the first run of the macOS reference
+  recorded in L8; Android passes for both games; iOS passes for Meadow Run. iOS Neon Rift failed once: its `menus`
+  script did not finish in the simulator and one run had no audio device, while the reference comparison of the
+  runs that finished passed; the job passed when run again. Seen once, cause not established.
