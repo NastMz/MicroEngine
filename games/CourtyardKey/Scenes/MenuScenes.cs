@@ -276,3 +276,32 @@ public sealed class GameOverScene : Scene
         if (Age >= 0.8f) UiStyle.Menu(r, Font, Options, _menu, new Vector2(128, 112), Age, 13);
     }
 }
+
+/// <summary>The achievements, over the title: the list in the game's theme, moved with up and down; cancel, pause or confirm closes it.</summary>
+public sealed class AchievementsScene : Scene
+{
+    private static readonly string[] Close = ["cancel", "pause", "confirm"];
+
+    public override bool IsOverlay => true;
+
+    public override void Enter()
+    {
+        var list = new AchievementList(Game.Achievements);
+        list.Cursor.Moved += () => Audio.Play("menu_move");
+        Widgets.Space = UiSpace.Canvas;
+        Widgets.Theme = UiStyle.Theme;
+        Widgets.PointerInput = false;
+        Widgets.Content = list;
+    }
+
+    public override void Update(float dt)
+    {
+        // The press that closes the screen is consumed, so the title does not act on it as well.
+        if (Array.Find(Close, Input.Pressed) is not { } close) return;
+        Input.Consume(close);
+        Audio.Play("menu_back");
+        Game.Scenes.Pop();
+    }
+
+    public override void Draw(IRenderer r) => r.FillRect(new RectF(0, 0, r.Width, r.Height), Color.Black.WithAlpha(0.55f));
+}

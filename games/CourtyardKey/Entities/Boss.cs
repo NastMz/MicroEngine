@@ -23,17 +23,36 @@ public sealed class Warden : Enemy
     private static readonly string[] IdleFrames = ["boss_idle0", "boss_idle1"];
     private static readonly string[] RageFrames = ["boss_rage0", "boss_rage1"];
 
-    private float _stateTime, _boomerangCooldown;
+    private readonly StateMachine<WardenState> _phase = new(WardenState.Intro);
+    private float _boomerangCooldown;
     private Vector2 _chargeDir, _leapFrom, _leapTo;
     private int _patternIndex;
 
     public Warden(PlayScene world, Vector2 at) : base(world, at, MaxHealth)
     {
         Hitbox = new RectF(-13, -10, 26, 10);
-        State = WardenState.Intro;
+        // Every length is a time in the phase counted as the fight was tuned: a sum of the steps it has thought for.
+        _phase.State(WardenState.Intro).When(() => PhaseTime > 1.6f, WardenState.Stalk);
+        _phase.State(WardenState.Stalk).OnUpdate(Stalk);
+        _phase.State(WardenState.TellCharge).When(() => PhaseTime > (Enraged ? 0.5f : 0.7f), WardenState.Charge);
+        _phase.State(WardenState.Charge).OnEnter(() =>
+        {
+            _chargeDir = DirExtensions.FromVector(ToHero).ToVector();
+            World.Audio.Play("charge");
+        }).OnUpdate(Charge);
+        _phase.State(WardenState.Dazed).When(() => PhaseTime > (Enraged ? 1.8f : 2.4f), WardenState.Stalk);
+        _phase.State(WardenState.TellLeap).When(() => PhaseTime > 0.45f, WardenState.Leap);
+        _phase.State(WardenState.Leap).OnEnter(() =>
+        {
+            _leapFrom = Position;
+            _leapTo = World.Hero.Position;
+            World.Audio.Play("charge", 0.6f, 0.7f);
+        }).OnUpdate(Leap);
+        _phase.State(WardenState.TellVolley).OnUpdate(_ => { if (PhaseTime > 0.6f) Volley(); });
     }
 
-    public WardenState State { get; private set; }
+    public WardenState State => _phase.Current;
+    private float PhaseTime => _phase.SummedTime;
     public bool Enraged => Health.Current <= MaxHealth / 2;
     public bool Vulnerable => State == WardenState.Dazed;
     public override int ContactDamage => 2;
@@ -41,25 +60,19 @@ public sealed class Warden : Enemy
     protected override float KnockbackScale => 0;
     public override bool CountsForClear => false;
     public override RectF Hurtbox => new(Position.X - 14, Position.Y - 32, 28, 32);
-    private float Height => State == WardenState.Leap ? MathF.Sin(MathF.Min(1, _stateTime / LeapTime) * MathF.PI) * 40 : 0;
+    private float Height => State == WardenState.Leap ? MathF.Sin(MathF.Min(1, PhaseTime / LeapTime) * MathF.PI) * 40 : 0;
     private float LeapTime => Enraged ? 0.6f : 0.75f;
 
-    /// <summary>State hash: the attack state and its timer, the boomerang cooldown, charge and leap vectors, the pattern.</summary>
+    /// <summary>State hash: the attack state and its time, the boomerang cooldown, charge and leap vectors, the pattern.</summary>
     protected override void HashAiState(StateHasher hash)
     {
         hash.Add((int)State);
-        hash.Add(_stateTime);
+        hash.Add(PhaseTime);
         hash.Add(_boomerangCooldown);
         hash.Add(_chargeDir);
         hash.Add(_leapFrom);
         hash.Add(_leapTo);
         hash.Add(_patternIndex);
-    }
-
-    private void Enter(WardenState state)
-    {
-        State = state;
-        _stateTime = 0;
     }
 
     public override void Update(float dt)
@@ -68,84 +81,53 @@ public sealed class Warden : Enemy
         base.Update(dt);
     }
 
-    protected override void Think(float dt)
-    {
-        _stateTime += dt;
-        switch (State)
-        {
-            case WardenState.Intro:
-                if (_stateTime > 1.6f) Enter(WardenState.Stalk);
-                break;
-            case WardenState.Stalk:
-                var toHero = ToHero;
-                if (toHero.LengthSquared() > 1) Move(Vector2.Normalize(toHero) * (Enraged ? 34 : 24) * dt);
-                if (_stateTime > (Enraged ? 0.9f : 1.4f)) NextAttack();
-                break;
-            case WardenState.TellCharge:
-                if (_stateTime > (Enraged ? 0.5f : 0.7f))
-                {
-                    _chargeDir = DirExtensions.FromVector(ToHero).ToVector();
-                    World.Audio.Play("charge");
-                    Enter(WardenState.Charge);
-                }
-                break;
-            case WardenState.Charge:
-                var r = Move(_chargeDir * ChargeSpeed * dt);
-                if (_stateTime > 0.05f && (r.HitWall || r.HitCeiling || r.HitFloor))
-                {
-                    World.OnWardenCrash(this);
-                    Enter(WardenState.Dazed);
-                }
-                else if (_stateTime > 1.6f) Enter(WardenState.Stalk);
-                break;
-            case WardenState.Dazed:
-                if (_stateTime > (Enraged ? 1.8f : 2.4f)) Enter(WardenState.Stalk);
-                break;
-            case WardenState.TellLeap:
-                if (_stateTime > 0.45f)
-                {
-                    _leapFrom = Position;
-                    _leapTo = World.Hero.Position;
-                    World.Audio.Play("charge", 0.6f, 0.7f);
-                    Enter(WardenState.Leap);
-                }
-                break;
-            case WardenState.Leap:
-                float t = MathF.Min(1, _stateTime / LeapTime);
-                var target = Vector2.Lerp(_leapFrom, _leapTo, Ease.InOutQuad(t));
-                Move(target - Position);
-                if (t >= 1)
-                {
-                    World.OnWardenLand(this);
-                    Enter(WardenState.Stalk);
-                }
-                break;
-            case WardenState.TellVolley:
-                if (_stateTime > 0.6f)
-                {
-                    int count = 10;
-                    float offset = (float)World.Rng.NextDouble() * MathF.Tau;
-                    for (int i = 0; i < count; i++)
-                    {
-                        var dir = MathX.FromAngle(offset + i * MathF.Tau / count);
-                        new Projectile(World, Center + dir * 12, dir * 80, "orb", damage: 1);
-                    }
-                    World.Audio.Play("spit", 0.9f, 0.6f);
-                    Enter(WardenState.Stalk);
-                }
-                break;
-        }
-    }
+    protected override void Think(float dt) => _phase.Update(dt);
 
-    private void NextAttack()
+    private void Stalk(float dt)
     {
+        var toHero = ToHero;
+        if (toHero.LengthSquared() > 1) Move(Vector2.Normalize(toHero) * (Enraged ? 34 : 24) * dt);
+        if (PhaseTime <= (Enraged ? 0.9f : 1.4f)) return;
         // A fixed rotation keeps the fight learnable; enraged adds the volley.
         WardenState[] pattern = Enraged
             ? [WardenState.TellCharge, WardenState.TellVolley, WardenState.TellLeap, WardenState.TellCharge, WardenState.TellVolley]
             : [WardenState.TellCharge, WardenState.TellLeap, WardenState.TellCharge];
         var next = pattern[_patternIndex++ % pattern.Length];
         if (next == WardenState.TellCharge) World.Audio.Play("roar", 0.5f, 1.2f);
-        Enter(next);
+        _phase.Go(next);
+    }
+
+    private void Charge(float dt)
+    {
+        var r = Move(_chargeDir * ChargeSpeed * dt);
+        if (PhaseTime > 0.05f && (r.HitWall || r.HitCeiling || r.HitFloor))
+        {
+            World.OnWardenCrash(this);
+            _phase.Go(WardenState.Dazed);
+        }
+        else if (PhaseTime > 1.6f) _phase.Go(WardenState.Stalk);
+    }
+
+    private void Leap(float dt)
+    {
+        float t = MathF.Min(1, PhaseTime / LeapTime);
+        Move(Vector2.Lerp(_leapFrom, _leapTo, Ease.InOutQuad(t)) - Position);
+        if (t < 1) return;
+        World.OnWardenLand(this);
+        _phase.Go(WardenState.Stalk);
+    }
+
+    private void Volley()
+    {
+        int count = 10;
+        float offset = (float)World.Rng.NextDouble() * MathF.Tau;
+        for (int i = 0; i < count; i++)
+        {
+            var dir = MathX.FromAngle(offset + i * MathF.Tau / count);
+            new Projectile(World, Center + dir * 12, dir * 80, "orb", damage: 1);
+        }
+        World.Audio.Play("spit", 0.9f, 0.6f);
+        _phase.Go(WardenState.Stalk);
     }
 
     public override HitOutcome OnHit(in Hit hit)
@@ -156,8 +138,8 @@ public sealed class Warden : Enemy
             if (_boomerangCooldown > 0 || State == WardenState.Leap) return HitOutcome.Ignored;
             _boomerangCooldown = 4f;
             World.Audio.Play("hit", 0.8f, 0.8f);
-            Enter(WardenState.Dazed);
-            _stateTime = 0.9f; // a boomerang daze is shorter than a wall crash
+            _phase.Go(WardenState.Dazed);
+            _phase.SetTime(0.9f); // a boomerang daze is shorter than a wall crash
             return HitOutcome.Stunned;
         }
         if (!Vulnerable)
@@ -172,14 +154,14 @@ public sealed class Warden : Enemy
         {
             World.Audio.Play("roar");
             World.ShakeCamera(0.5f);
-            Enter(WardenState.TellVolley);
+            _phase.Go(WardenState.TellVolley);
         }
         return outcome;
     }
 
     protected override void Die()
     {
-        Enter(WardenState.Dying);
+        _phase.Go(WardenState.Dying);
         World.OnWardenDefeated(this);
     }
 
@@ -205,7 +187,7 @@ public sealed class Warden : Enemy
         };
         var at = DrawPosition + new Vector2(0, -Height);
         if (State is WardenState.TellCharge or WardenState.TellVolley || State == WardenState.Dying) at.X += (int)(Time * 40) % 2 * 2 - 1;
-        if (State == WardenState.Intro) at.Y += MathF.Max(0, 1.2f - _stateTime) * 20;
+        if (State == WardenState.Intro) at.Y += MathF.Max(0, 1.2f - PhaseTime) * 20;
         DrawSprite(r, Flashing(name), at);
         if (State == WardenState.Dazed) DrawStunStars(r, 50);
     }
@@ -218,7 +200,7 @@ public sealed class Warden : Enemy
     }
 
     /// <summary>Test hook: forces the dazed window.</summary>
-    internal void DazeForTest() => Enter(WardenState.Dazed);
+    internal void DazeForTest() => _phase.Go(WardenState.Dazed);
 }
 
 /// <summary>An expanding ring from the Warden's landing: jump it by being outside, or take a hit.</summary>

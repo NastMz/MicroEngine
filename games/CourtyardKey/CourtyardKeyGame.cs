@@ -6,6 +6,7 @@ using CourtyardKey.Visuals;
 using MicroEngine.Core;
 using MicroEngine.Input;
 using MicroEngine.Kernel;
+using MicroEngine.UI;
 
 namespace CourtyardKey;
 
@@ -29,17 +30,11 @@ public sealed class CourtyardKeyGame : Game
     /// </summary>
     protected override string SaveId => "CourtyardKey";
 
-    /// <summary>The unlock banners, drawn above every scene.</summary>
-    public DemoKit.AchievementBanners Banners { get; } = new() { Theme = UI.UiStyle.Theme };
+    /// <summary>The unlock banner, among the game's own widgets: it stays up while scenes change.</summary>
+    public AchievementBanner Banners { get; private set; } = null!;
 
-    /// <summary>
-    /// Declares the achievements, kept in the game's saves, before the engine is composed (so it adds their module), and
-    /// advances the banners every step.
-    /// </summary>
-    public override void Configure(EngineBuilder builder) => Banners.Attach(builder, TrackAchievements(CourtyardAchievements.Catalog));
-
-    /// <summary>The unlock banners stay up while scenes change.</summary>
-    protected override void DrawAboveScenes(MicroEngine.Graphics.IRenderer canvas) => Banners.Draw(canvas, Font);
+    /// <summary>Declares the achievements, kept in the game's saves, before the engine is composed (so it adds their module).</summary>
+    public override void Configure(EngineBuilder builder) => TrackAchievements(CourtyardAchievements.Catalog);
 
     /// <summary>The same game simulated at <paramref name="updateRate"/> updates per second (tests check that timings hold at any rate).</summary>
     internal CourtyardKeyGame(string? start, int updateRate) : this(start)
@@ -82,7 +77,9 @@ public sealed class CourtyardKeyGame : Game
         MusicBank.Register(Audio);
         // Banners stay at the top, over the HUD's edge rather than the play field (the bottom of a room is where the
         // hero enters, the middle is where bosses stand); the room name waits while one shows.
-        Banners.Top = PlayScene.HudHeight + 3;
+        Overlay.Space = UiSpace.Canvas;
+        Overlay.Theme = UI.UiStyle.Theme;
+        Overlay.Content = new Layer().Add(Banners = new AchievementBanner(Achievements), Anchor.Top, new(0, PlayScene.HudHeight + 3));
         Achievements.Unlocked += _ => Audio.Play("secret", 0.8f);
         if (_start is { Length: > 0 } name)
         {

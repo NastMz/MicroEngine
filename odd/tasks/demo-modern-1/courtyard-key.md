@@ -204,3 +204,96 @@ E. A timer cannot be paused (the heartbeat that counts only while a condition ho
    tag that waits for an achievement banner).
 F. A machine's `Go` from its own handler is deferred, so a mode that is set and read again in the same update
    cannot be a machine without reordering the game's update.
+
+## Third pass (after the second round of gaps, issue #218; ADRs 0078 to 0080)
+
+Branch `feat/demo3-courtyard`. Every row that was kept or reported as a gap was decided again. Same rule: captures
+byte-identical on `sdl`, `raylib` and `sdl-software`; a state trace may change where state moves into an engine piece.
+
+### Decisions
+
+| Row | Decision now |
+| --- | --- |
+| `DemoKit.AchievementBanners` (`games/Shared`) | **Replaced** with `AchievementBanner` in `Game.Overlay` (canvas space, the game's theme, `Anchor.Top` at the HUD's edge). No skin: the built-in look with the game's theme draws the same pixels, and the overlay's turn in the update (after the scenes) is the turn the shared banner's `PostFixed` system had. The HUD's room tag still waits on `Banners.Current` |
+| `DemoKit.AchievementList` (`games/Shared`) | **Replaced** with `AchievementsScene`, 25 lines around the SDK's `AchievementList` (canvas space, the game's theme, `PointerInput = false` because the old screen took no pointer). No row skin needed |
+| Warden's states | **Replaced** with `StateMachine<WardenState>`. The three reasons of the second pass are closed: lengths read `SummedTime` (the float sum, so 43/55/85/97/109/145 updates at 60 and the same seconds at 30 and 120), the rules that choose their target or do something on the way call `Go` from the state's update, and the leap moves by `SummedTime / LeapTime`. `Go(Dazed)` then `SetTime(0.9f)` is the short boomerang daze. The actor hashes the state and that time as before, so `play.actors` is identical on every update |
+| Opening fade (gap D) | **Replaced**: `FadeIn(0.5f, delaySteps: 1)`; the one-line `Uncover` coroutine is gone, on entering and on continuing after a fall |
+| Guards around `Children<Actor>` (gap C) | **Replaced**: `HashActors` is `Count()` and one walk |
+| Movement over `TileMotion` | **Kept: it would only move code.** `QueryFilter.Solids` closes gap A (no body per door, pot or block), and the differential stays 0 apart with the solids in the filter. What is left is the mover's own side: `MoveActor` is nine lines over `TileMotion.Move(box, delta, grid, solids)`, the SDK's function; on `TilePhysicsWorld2D` the game would add a world per collision view (walkers and fliers, rebuilt per room), a kinematic body and shape per actor kept in step with a hitbox that changes, and read the result through `StoppedGoing`. The differential test shows that code: 6 lines per move against 1. `MoverDifferentialTests` stays as the proof that the move can be made |
+| `PlayMode` | **Kept**, for the first pass's reason, which never depended on the engine: a field set from eight places (five of them coroutines) and read by one `switch`. Gap F is closed (the Warden calls `Go` from its update and reads the state back), but a machine here declares three states to replace a nine-line `switch` and has no timer and no rule to declare. Not built |
+| Heartbeat and ambience | **Kept.** Both are countdowns that start again from the period (`t -= dt; if (t <= 0) t = period`): 0.9 s is 55 updates at 60 where the exact rule gives 54, and a set counted with `TimeCounting.Summed` keeps one running clock, which the manual says may move a call by an update after a pause. The form that lands on the same updates is `EverySteps(StepCount.CountedDown(0.9f, step), ..., first: 0)` on a `Timers` of the scene's own stepped inside `UpdatePlay` (the heartbeat counts on the world's step and only in play) with `SetPaused` every update: more lines than the five it replaces. The ambience also draws from the room's generator at a fixed point of the update and changes its period on every call. Not built |
+| HUD toast, banner, room tag, flash | **Kept.** Four floats, four lines of `-= dt`, each read by its own envelope in `Draw`. A tween per message (`Paused` for the room tag, `Elapsed` for the envelope) needs a handle and an empty `apply` each and leaves the envelopes where they are; the toast is shown while its countdown is above zero, with no fade to hide an update's difference. Not built |
+| Slime, bat, spitter, knight; chase; strings; sounds; frame choice; `Effect`; the scene's own hash | Unchanged from the second pass |
+
+### Lines of code
+
+| Area | Second pass | Now |
+| --- | --- | --- |
+| `games/CourtyardKey` (C#) | 8440 | 8435 |
+| `games/Shared` compiled into the game | 4 files, 197 lines used (banner 85, list 112) | none named |
+| `Entities/Boss.cs` | 273 | 255 |
+| `Scenes/PlayScene.cs` | 322 | 314 |
+| `CourtyardKeyGame.cs` | 148 | 145 |
+| `Scenes/MenuScenes.cs` + `TitleScene.cs` | 544 | 568 (the achievements screen, 29 lines; the title's wiring of the shared list, 5, gone) |
+| `tests/CourtyardKey.Tests` (C#) | 1832 | 1921 (the Warden's phases at three rates, the scene's own fades) |
+
+### Comparisons
+
+Baseline: a build of `origin/main` (3c63fce4), every run twice, identical. Against it, the branch's last commit:
+
+| Runs | Variables | Platform | Files | Differing |
+| --- | --- | --- | --- | --- |
+| The 12 scripts, plain and with their start (22 runs: `fight` road, `boss` boss, `ending` ending, `gallery` channel, `showcase` blocks, `swing` dungeon, `shop` village and town, `gameover` ruins, `touch` road) | `COURTYARD_START` | `sdl` | 70 captures | 0 |
+| The same 22 | same | `raylib` | 70 captures | 0 |
+| The same 22 | same | `sdl-software` | 70 captures | 0 |
+| The 12 scripts with a capture every seven updates (13 runs) | their start | `sdl` | 1,022 captures | 0 |
+| Five scripts with a capture on every update (`swing`, `fight`, `gameover`, `opening`, `boss`: the banner of `boss` slides in and out here) | their start | `sdl` | 2,955 captures | 0 |
+| The 12 scripts without `--mute`, sound recorded (13 runs) | their start | `sdl` | 13 WAV, 45 captures | 0 |
+| Five fixture saves continued from the title (`--saves`) | none | `sdl` | 35 captures, 8 saves written back | 0 |
+| The achievements screen: opened, cursor to both ends, closed three ways; with nothing unlocked and with a save that has two unlocked and one in progress | none | `sdl` | 20 captures, 1 save | 0 |
+| A save with achievements already unlocked, continued (a capture every seven updates) and a fight from it (every update): no banner on load | none, road | `sdl` | 510 captures, 3 saves | 0 |
+
+State traces (111 runs): every one differs, by name of section:
+
+- `engine.overlay` is new on every update (the banner's queue is state now).
+- `scene[0]:PlayScene` (the engine's section) differs on 30 updates of each of the 70 runs that enter a play scene:
+  the opening fade is a delayed tween instead of a coroutine waiting for one.
+- The achievements screen's section is named `scene[1]:AchievementsScene`, `engine.scenes` differs while it is open
+  and `engine.input` on the 13 updates the list takes a direction press (two runs).
+- `play.progress`, `play.room`, `play.hero`, `play.actors`, `engine.random`, `engine.audio` and `engine.achievements`
+  are identical on every update of every run, the boss runs with the Warden on its machine included.
+
+Behaviour pinned against the old code first: `WardenTimingTests` (22 phase changes at 60 updates a second with the
+place the Warden stands in, and the same fight at 30 and 120) and `TimingTests.TheSceneUncoversOnTheSameUpdates`
+(updates 1 to 30 on entering, 2 to 37 on continuing). Neither hashes a value that passes through a trigonometric
+function.
+
+### `games/Shared`
+
+The game names nothing of it. Its project file never did: the four files are compiled into every game by
+`games/Directory.Build.targets`, outside this work's files, so they are still in the assembly until the integrator
+removes that item. A copy of this branch with the four files deleted builds and passes the game's tests.
+
+### Log
+
+- L9: `cmp.sh` of the second pass starts a process per file and took over three minutes on 4,500 files; `cmp.py`
+  reads both trees.
+- L10: The second pass recorded its sound with `--mute`, which records silence. This pass records without it: 13 WAV,
+  byte-identical, and not silent (197,630 non-zero bytes in the first 200,000 of the boss run).
+- L12: The Linux check in the container was not made: the Docker daemon on this machine stopped answering (`docker run`
+  and `docker ps` never returned). The new pins hash state names, update numbers, positions reached by sums, square
+  roots and linear blends, and no trigonometric value.
+- L11: No script of the game shows the achievements screen, and only the starts `boss` and `channel` raise a banner
+  (Cartographer, on entering with the nine rooms visited). The screen was compared with a script written for it.
+
+### Engine gaps that remain
+
+1. A developer whose countdowns start again from the period (`t -= dt; if (t <= 0) t = period`) and count only while a
+   condition holds has to write `EverySteps(StepCount.CountedDown(period, step), ...)` on a `Timers` of their own to
+   keep the updates, because a repeating timer in seconds has the exact rule or one running summed clock and no
+   counting that starts again at each call. For a new game nothing is missing.
+2. A developer who wants a message's envelope (in, hold, out) from the engine has to keep a tween with an empty
+   `apply` and compute the envelope from `Elapsed` and `Remaining`, because `NoticeQueue<T>` (which has `Shown`) is a
+   queue of one-at-a-time notices with one slide time, not a countdown a drawing reads. Small.
+3. A demo that stops using `games/Shared` cannot say so in its own project file: the include is in
+   `games/Directory.Build.targets`. Repository layout, not SDK.
