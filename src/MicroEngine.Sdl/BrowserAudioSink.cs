@@ -9,19 +9,23 @@ namespace MicroEngine.Sdl;
 /// The browser sink: the page plays the mixer's output through an AudioWorklet (Web Audio's own thread), and the game
 /// fills the worklet's queue up to <see cref="DefaultLatencyMilliseconds"/> ahead once per frame
 /// (<see cref="AudioSinkSchedule.HostPump"/>): .NET in the browser has one thread, so rendering happens on it, between
-/// frames. A frame longer than the queue is heard as a gap. The page creates its AudioContext inside the gesture that
+/// frames. A frame longer than the queue is heard as a gap. The queue still accepts additions
+/// (<see cref="IAudioOverlaySink"/>): a sound starts in it a few milliseconds after what the worklet is playing, not
+/// after everything queued, so the queue's length is not heard as delay. The page creates its AudioContext inside the gesture that
 /// starts the game and suspends it while the page is hidden. The page registers the "microengine" JavaScript module's
-/// <c>audio.start</c>, <c>audio.write</c>, <c>audio.buffered</c> and <c>audio.stop</c> functions; the browser host's page
+/// <c>audio.start</c>, <c>audio.write</c>, <c>audio.buffered</c>, <c>audio.reach</c>, <c>audio.add</c> and
+/// <c>audio.stop</c> functions; the browser host's page
 /// does (src/MicroEngine.Cli/Hosts/web/wwwroot/main.js and audio-worklet.js).
 /// </summary>
 [SupportedOSPlatform("browser")]
-internal sealed partial class BrowserAudioSink : IAudioSink
+internal sealed partial class BrowserAudioSink : IAudioSink, IAudioOverlaySink
 {
     /// <summary>Audio queued ahead by default: a frame shorter than about this is not heard.</summary>
     public const double DefaultLatencyMilliseconds = 100;
     private readonly int _target;
     private readonly float[] _buffer;
     private AudioRender? _render;
+    private long _written;
 
     /// <param name="latencyMilliseconds">Audio kept queued in the worklet.</param>
     /// <exception cref="JSException">The page offers no audio (no AudioContext, or the module's functions are missing).</exception>
@@ -50,7 +54,14 @@ internal sealed partial class BrowserAudioSink : IAudioSink
         var span = _buffer.AsSpan(0, frames * 2);
         _render(span);
         AudioWrite(MemoryMarshal.AsBytes(span));
+        _written += frames;
     }
+
+    /// <summary>The frames the worklet has played (on the audio clock) plus the page's margin for a message to reach it.</summary>
+    public long OverlayFrom => Math.Min(_written, (long)AudioReach());
+
+    public void Overlay(long frame, ReadOnlySpan<float> samples) =>
+        AudioAdd(frame, MemoryMarshal.CreateSpan(ref MemoryMarshal.GetReference(MemoryMarshal.AsBytes(samples)), samples.Length * sizeof(float)));
 
     public void Dispose()
     {
@@ -69,6 +80,14 @@ internal sealed partial class BrowserAudioSink : IAudioSink
     /// <summary>Frames queued and not yet played.</summary>
     [JSImport("audio.buffered", "microengine")]
     private static partial double AudioBuffered();
+
+    /// <summary>The first written frame an addition made now still reaches before it is played.</summary>
+    [JSImport("audio.reach", "microengine")]
+    private static partial double AudioReach();
+
+    /// <summary>Adds interleaved float samples into the queue from a written frame on (copied before the call returns).</summary>
+    [JSImport("audio.add", "microengine")]
+    private static partial void AudioAdd(double frame, [JSMarshalAs<JSType.MemoryView>] Span<byte> interleaved);
 
     /// <summary>Stops playing and forgets what is queued.</summary>
     [JSImport("audio.stop", "microengine")]

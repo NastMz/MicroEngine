@@ -713,7 +713,10 @@ suspended, the page shows a "Sound is blocked" button and any key or click resum
 `autostart=1` skip the gesture and stay silent. See [The browser host](../examples/embedding.md).
 
 The game renders its sound once per frame, 100 ms ahead, and the page plays it through an
-AudioWorklet. A frame longer than that is heard as a gap. A hidden page (another tab, a locked phone) suspends its
+AudioWorklet. A frame longer than that is heard as a gap. A sound that starts does not wait for those 100 ms: it is
+added into the queued audio a few milliseconds after what is playing (a sink that allows this implements
+`IAudioOverlaySink`). A sound through a bus with effects, or started while the limiter is turning a loud mix down,
+starts after the queue. A hidden page (another tab, a locked phone) suspends its
 sound and resumes it when shown again.
 
 ## Limitations
@@ -753,8 +756,10 @@ sound and resumes it when shown again.
 - A sound registered by name stays in memory until `RemoveSound`; a clip played without a name is held only while
   it plays.
 
-- Sound is not instant: it is heard after the queue that keeps pauses from being heard, 60 ms on the SDL platform
-  and 100 ms in browsers. On the SDL platform a sound reaches the device about 65 ms after the update that played it
+- Sound is not instant: it is heard after the queue that keeps pauses from being heard, 60 ms on the SDL platform.
+  In browsers the queue is 100 ms, and a sound starts inside it, about 15 ms after what is playing, unless it goes
+  through a bus with effects or starts while the limiter is turning a loud mix down (then it waits for the queue).
+  On the SDL platform a sound reaches the device about 65 ms after the update that played it
   at 60 or more frames per second and about 75 ms at 30, before the device's own buffer; a slow frame adds up to its
   catch-up updates to that for about a second.
 - A sound or a bus keeps the changes of eight updates waiting for their points in the sound, which covers a slow
