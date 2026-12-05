@@ -192,12 +192,7 @@ foreach (var o in map.Objects)
 {
     if (o.Properties.String("bodyType") is "static" or "dynamic") _solids.Add(o.TurnedBounds);
     if (o.Class == "coin") _coins.Add(o);
-    if (o.Class == "hero")
-    {
-        _heroSprite = o;
-        // The box stands where the sprite's feet are: a tile object's position is its bottom-left corner.
-        _hero = new RectF(o.Position.X + (o.Size.X - HeroBox.X) / 2, o.Position.Y - HeroBox.Y, HeroBox.X, HeroBox.Y);
-    }
+    if (o.Class == "hero") _heroSprite = o;
 }
 ```
 
@@ -224,7 +219,7 @@ foreach (var layer in map.ObjectLayers)
     else
     {
         foreach (var coin in _coins) game.Sprites.Draw(r, coin, Age);
-        var feet = new Vector2(_hero.Center.X - _heroSprite.Size.X / 2, _hero.Bottom);
+        var feet = new Vector2(Hero.Center.X - _heroSprite.Size.X / 2, Hero.Bottom);
         game.Sprites.Draw(r, _heroSprite with { Position = feet, Orientation = _facingLeft ? TileOrientation.FlipX : TileOrientation.None });
     }
 }
