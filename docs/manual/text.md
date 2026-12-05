@@ -22,9 +22,8 @@ Font.DrawOutlined(r, "Outlined", new Vector2(8, 44), Color.White, Color.Hex("b13
 Font.Draw(r, "x2", new Vector2(70, 40), Color.Hex("a7f070"), scale: 2);
 Font.DrawCentered(r, "CENTRED ON A POINT", new Vector2(240, 48), Color.Hex("73eff7"), shadow: Color.Black);
 
-// Measure: the size of a string, for boxes and right alignment.
-var score = $"SCORE {Game.UpdateCount}";
-Font.Draw(r, score, new Vector2(312 - Font.MeasureWidth(score), 62), Color.White);
+// DrawRight ends the text at a point. The number is written where it is drawn: no string is made.
+Font.DrawRight(r, $"SCORE {Game.UpdateCount}", new Vector2(312, 62), Color.White);
 
 // Wrap: lines that fit a width; LineHeight spaces them.
 var box = new RectF(8, 78, 180, 60);
@@ -132,8 +131,8 @@ player changes device or rebinds the action, and the new one on the next frame
 | `Wrap(text, maxWidth)` | the lines that fit `maxWidth` pixels, broken at spaces |
 | `LineHeight`, `CapHeight`, `Spacing`, `Advance(c)` | the font's metrics |
 
-Right-aligning a score: `new Vector2(Game.Width - 6 - Font.MeasureWidth(text), 4)`. A word longer than `maxWidth` is
-broken between characters, so no line is wider than `maxWidth`. A `Label` with `Wrap` wraps to its width for you, and `VisibleCharacters` reveals it ([UI widgets](ui.md#text-that-wraps-and-reveals)).
+A text that ends at a point needs no measuring: `Font.DrawRight(r, $"{score}", new Vector2(Game.Width - 6, 4), Color.White)`.
+A word longer than `maxWidth` is broken between characters, so no line is wider than `maxWidth`. A `Label` with `Wrap` wraps to its width for you, and `VisibleCharacters` reveals it ([UI widgets](ui.md#text-that-wraps-and-reveals)).
 
 ## Characters
 

@@ -254,7 +254,7 @@ Manual: [Audio](../manual/audio.md).
 
 ## Text
 
-The built-in pixel font: plain, shadowed, outlined, scaled, centred, measured and wrapped text. Source:
+The built-in pixel font: plain, shadowed, outlined, scaled, centred, right-aligned and wrapped text. Source:
 [`TextExample.cs`](../../samples/Examples/Examples/TextExample.cs).
 
 <!-- code: samples/Examples/Examples/TextExample.cs#text -->
@@ -265,9 +265,8 @@ Font.DrawOutlined(r, "Outlined", new Vector2(8, 44), Color.White, Color.Hex("b13
 Font.Draw(r, "x2", new Vector2(70, 40), Color.Hex("a7f070"), scale: 2);
 Font.DrawCentered(r, "CENTRED ON A POINT", new Vector2(240, 48), Color.Hex("73eff7"), shadow: Color.Black);
 
-// Measure: the size of a string, for boxes and right alignment.
-var score = $"SCORE {Game.UpdateCount}";
-Font.Draw(r, score, new Vector2(312 - Font.MeasureWidth(score), 62), Color.White);
+// DrawRight ends the text at a point. The number is written where it is drawn: no string is made.
+Font.DrawRight(r, $"SCORE {Game.UpdateCount}", new Vector2(312, 62), Color.White);
 
 // Wrap: lines that fit a width; LineHeight spaces them.
 var box = new RectF(8, 78, 180, 60);
