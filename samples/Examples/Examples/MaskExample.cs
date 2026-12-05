@@ -18,7 +18,6 @@ public sealed class MaskExample : Scene
     private AssetCache? _assets;
     private RenderTarget2D? _picture, _mask, _cover;
     private Vector2 _spot = new(230, 120);
-    private float _time;
 
     public override void Enter()
     {
@@ -35,7 +34,6 @@ public sealed class MaskExample : Scene
     {
         if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
         _spot += Input.Vector("left", "right", "up", "down") * 90 * dt;
-        _time += dt;
     }
 
     public override void Draw(IRenderer r)
@@ -46,7 +44,7 @@ public sealed class MaskExample : Scene
         r.PushTarget(_picture!);
         r.Clear(Color.Hex("ef7d57"));
         for (int i = -2; i < 12; i++)
-            r.FillRect(new RectF(i * 32 + _time * 24 % 32, 0, 16, 180), Color.Hex(i % 2 == 0 ? "ffcd75" : "a7f070"));
+            r.FillRect(new RectF(i * 32 + Age * 24 % 32, 0, 16, 180), Color.Hex(i % 2 == 0 ? "ffcd75" : "a7f070"));
         r.PopTarget();
 
         // The mask is white where the picture shows and black elsewhere; the cover is its opposite.

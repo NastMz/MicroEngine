@@ -77,8 +77,7 @@ private SpriteAtlas _atlas = null!;
 public override void Enter()
 {
     // Content/hero.png is a 64x16 strip of four 16x16 frames, copied next to the executable by the project file.
-    var content = new ContentFolder();
-    var sheet = content.Image("hero.png");
+    var sheet = Assets.Image("hero.png");
     _atlas = new SpriteAtlasBuilder()
         .AddGrid("hero", sheet, 16, 16, origin: new Vector2(8, 16))      // hero0..hero3, origin at the feet
         .Add("head", sheet.Crop(0, 0, 16, 9), new Vector2(8, 9))         // part of the image
@@ -223,7 +222,7 @@ public override void Enter()
     if (!Audio.HasSound("laser"))
     {
         Audio.AddSound("laser", Synth.Render(new SfxParams { Wave = Wave.Saw, Frequency = 900, EndFrequency = 200, Decay = 0.25f }));
-        Audio.AddSoundFile("chime", new ContentFolder().PathOf("pickup.wav"));
+        Audio.AddSound("chime", Assets.Sound("pickup.wav"));
         Audio.AddMusic("loop", new Song(126)
             .Track(Instrument.Lead, "A4 - C5 - E5 - C5 - | G4 - B4 - D5 - B4 -")
             .Track(Instrument.Bass, "A2 . A2 . A2 . A2 . | G2 . G2 . G2 . G2 .")
@@ -255,7 +254,7 @@ Manual: [Audio](../manual/audio.md).
 
 ## Text
 
-The built-in pixel font: plain, shadowed, outlined, scaled, centred, measured and wrapped text. Source:
+The built-in pixel font: plain, shadowed, outlined, scaled, centred, right-aligned and wrapped text. Source:
 [`TextExample.cs`](../../samples/Examples/Examples/TextExample.cs).
 
 <!-- code: samples/Examples/Examples/TextExample.cs#text -->
@@ -266,9 +265,8 @@ Font.DrawOutlined(r, "Outlined", new Vector2(8, 44), Color.White, Color.Hex("b13
 Font.Draw(r, "x2", new Vector2(70, 40), Color.Hex("a7f070"), scale: 2);
 Font.DrawCentered(r, "CENTRED ON A POINT", new Vector2(240, 48), Color.Hex("73eff7"), shadow: Color.Black);
 
-// Measure: the size of a string, for boxes and right alignment.
-var score = $"SCORE {Game.UpdateCount}";
-Font.Draw(r, score, new Vector2(312 - Font.MeasureWidth(score), 62), Color.White);
+// DrawRight ends the text at a point. The number is written where it is drawn: no string is made.
+Font.DrawRight(r, $"SCORE {Game.UpdateCount}", new Vector2(312, 62), Color.White);
 
 // Wrap: lines that fit a width; LineHeight spaces them.
 var box = new RectF(8, 78, 180, 60);
@@ -590,13 +588,12 @@ public override void Enter()
 public override void Update(float dt)
 {
     if (Input.Pressed("pause")) { Game.Scenes.Pop(); return; }
-    _time += dt;
     int turn = Input.Axis("left", "right");
     if (turn != 0) _facingLeft = turn < 0;
     if (!Input.Pressed("confirm")) return;
 
     // Three bursts from the caster's hand: the point of the frame showing now, mirrored with the sprite.
-    var frame = _caster.Clip("caster").FrameAt(_time);
+    var frame = _caster.Clip("caster").FrameAt(Age);
     var hand = Feet + frame.Point("hand", _facingLeft) * Scale;
     var burst = _art.Clip("burst");
     Effects.Play(burst, hand);
@@ -613,16 +610,16 @@ public override void Draw(IRenderer r)
 {
     // One clip, one clock: each torch starts as many frames in as its place in the row.
     var torch = _art.Clip("torch");
-    for (int i = 0; i < 7; i++) r.Draw(torch.FrameAt(_time, frameOffset: i), new Vector2(40 + i * 40, 150));
+    for (int i = 0; i < 7; i++) r.Draw(torch.FrameAt(Age, frameOffset: i), new Vector2(40 + i * 40, 150));
 
-    var frame = _caster.Clip("caster").FrameAt(_time);
+    var frame = _caster.Clip("caster").FrameAt(Age);
     r.DrawPivoted(frame, Feet, scale: new Vector2(Scale), flipX: _facingLeft);
     Effects.Draw(r);
 
     // Numbers written where they are drawn: no string is made, whatever the values.
     Font.DrawRight(r, $"{Score}", new Vector2(312, 30), Color.White, shadow: Color.Black);
     Font.Draw(r, $"CASTS {Casts}   EFFECTS {Effects.Count}", new Vector2(8, 30), Color.White);
-    Font.DrawCentered(r, $"{(int)_time / 60}:{(int)_time % 60:00}.{(int)(_time * 10) % 10}", new Vector2(160, 34), Gold);
+    Font.DrawCentered(r, $"{(int)Age / 60}:{(int)Age % 60:00}.{(int)(Age * 10) % 10}", new Vector2(160, 34), Gold);
     // A hint is built once and kept until the player changes device.
     Font.DrawCentered(r, Game.Prompts.Cached("{confirm}: CAST   {left} {right}: TURN"), new Vector2(160, 168), Color.White);
     Heading.Draw(r, Font, "EFFECTS", "CLIPS, OFFSETS, POINTS");
@@ -1345,6 +1342,7 @@ public override void Enter()
     Audio.Bus("sfx").Add(_room);                               // every sound effect is heard in a room
     Audio.Bus("music").Add(_muffle).Add(_duck);                // the music: muffled on demand, and under the voice
     _music = Audio.PlayMusicVoice("mix-loop", new PlayParameters { Loop = true, Bus = "music", Volume = 0.6f, FadeIn = 0.5f });
+    _chimes = Timers.Every(ChimeEvery, Chime, first: 0.5f);    // a chime every two seconds, the first after half a second
 }
 
 public override void Exit()

@@ -86,8 +86,7 @@ public sealed class ItemSlot(string name, int count) : Widget
         if (Count == 0) return;
         var at = new Vector2(Bounds.X + 3 * context.Unit, Bounds.Y + 3 * context.Unit);
         context.Font.Draw(r, Name, at, IsFocused ? theme.Accent : theme.Text);
-        string n = $"x{Count}";
-        context.Font.Draw(r, n, new Vector2(Bounds.Right - 3 * context.Unit - context.Font.MeasureWidth(n), Bounds.Bottom - 3 * context.Unit - context.Font.LineHeight), theme.Muted);
+        context.Font.DrawRight(r, $"x{Count}", new Vector2(Bounds.Right - 3 * context.Unit, Bounds.Bottom - 3 * context.Unit - context.Font.LineHeight), theme.Muted);
     }
 }
 #endregion

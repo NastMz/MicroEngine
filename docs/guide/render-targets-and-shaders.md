@@ -140,7 +140,7 @@ the opposite; add the two. Grey values in the mask give soft edges.
 r.PushTarget(_picture!);
 r.Clear(Color.Hex("ef7d57"));
 for (int i = -2; i < 12; i++)
-    r.FillRect(new RectF(i * 32 + _time * 24 % 32, 0, 16, 180), Color.Hex(i % 2 == 0 ? "ffcd75" : "a7f070"));
+    r.FillRect(new RectF(i * 32 + Age * 24 % 32, 0, 16, 180), Color.Hex(i % 2 == 0 ? "ffcd75" : "a7f070"));
 r.PopTarget();
 
 // The mask is white where the picture shows and black elsewhere; the cover is its opposite.
@@ -257,7 +257,7 @@ r.Draw(_above!.Texture, Whole, Vector2.Zero, Color.White);
 
 // The shader's parameters, by the names they have in water.frag.hlsl.
 _water!.Set("Tint", new ColorF(0.16f, 0.30f, 0.62f, 0.45f));
-_water.Set("Time", _time);
+_water.Set("Time", Age);
 _water.Set("Amplitude", _amplitude);
 _water.Set("Frequency", 9f);
 _water.Set("Speed", 3f);
@@ -352,7 +352,7 @@ public override void Draw(IRenderer r)
     r.FillGradient(Whole, Color.Hex("1a1c2c"), Color.Hex("29366f"));
     for (int i = 0; i < 6; i++)
     {
-        var at = new Vector2(40 + i * 48, 90 + MathF.Sin(_time * 1.5f + i) * 34);
+        var at = new Vector2(40 + i * 48, 90 + MathF.Sin(Age * 1.5f + i) * 34);
         r.FillCircle(at, 7, Color.Hex(i % 2 == 0 ? "ffcd75" : "73eff7"));
     }
     r.FillRect(new RectF(0, 150, 320, 30), Color.Hex("333c57"));

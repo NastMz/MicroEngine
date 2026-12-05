@@ -1,6 +1,7 @@
 using System.Numerics;
 using MicroEngine;
 using MicroEngine.Graphics;
+using MicroEngine.Input;
 using MicroEngine.Navigation;
 using MicroEngine.Scenes;
 using MicroEngine.World;
@@ -91,7 +92,6 @@ public sealed class RoomScene : Scene
 
     private readonly List<NavAgent> _swarm = [];
     private int _post, _fieldGoal = -1;
-    private bool _pointerWasDown;
 
     public NavGrid Nav => _nav;
     public TileGrid Tiles => _tiles;
@@ -135,9 +135,7 @@ public sealed class RoomScene : Scene
 
         #region orders
         // A click sends the player's unit: it finds its way, walks it and stops on the point.
-        var pointer = Input.Pointer;
-        if (pointer.Primary && !_pointerWasDown) Player.MoveTo(pointer.Position);
-        _pointerWasDown = pointer.Primary;
+        if (Input.Pointer.Pressed(PointerButton.Primary)) Player.MoveTo(Input.Pointer.Position);
 
         // The chaser wants to be where the player is. Ordering it every step is free: a route is searched only when
         // the player enters another cell.

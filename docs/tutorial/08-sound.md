@@ -10,10 +10,10 @@ Download [`pickup.wav`](../../samples/GemGarden/part3-garden/Content/pickup.wav)
 
 <!-- code: samples/GemGarden/part3-garden/MainGame.cs#sounds -->
 ```csharp title="MainGame.cs"
-private void LoadSounds(ContentFolder content)
+private void LoadSounds()
 {
     // A sound file from Content, and sounds and music made in code.
-    Audio.AddSoundFile("pickup", content.PathOf("pickup.wav"));
+    Audio.AddSound("pickup", Assets.Sound("pickup.wav"));
     Audio.AddSound("hit", Synth.Render(new SfxParams { Wave = Wave.Noise, Frequency = 600, EndFrequency = 120, Sustain = 0.05f, Decay = 0.2f }));
     Audio.AddSound("select", Synth.Render(new SfxParams { Wave = Wave.Square, Frequency = 660, Sustain = 0.03f, Decay = 0.08f, Volume = 0.5f }));
     Audio.AddMusic("garden", new Song(112)
@@ -32,12 +32,12 @@ moment, so it belongs in `Load`, never in `Update`.
 
 | Call | Registers |
 | --- | --- |
-| `AddSoundFile(name, path)` | a WAV file (PCM, 8, 16 or 24-bit, mono or stereo) as a sound effect |
+| `AddSound(name, Assets.Sound(path))` | a WAV, OGG or MP3 file from `Content` as a sound effect |
 | `AddSound(name, clip)` | a sound made in code: `Synth.Render(new SfxParams { ... })` |
 | `AddMusic(name, clip)` | music made in code: `new Song(bpm).Track(...).Render()` |
-| `AddMusicFile(name, path)` | a music file: WAV, OGG or MP3, on every platform |
+| `AddMusic(name, Assets.Music(path))` | a music file from `Content`: WAV, OGG or MP3, on every platform |
 
-`content.PathOf("pickup.wav")` gives the full path of a file in `Content`, and fails clearly if it is missing.
+`Assets.Sound("pickup.wav")` decodes a file of `Content`, and fails clearly, naming the file, if it is missing.
 
 ## Sounds made in code
 

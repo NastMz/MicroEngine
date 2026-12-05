@@ -38,7 +38,7 @@ it by) comes from the second group of the project file. For the release, set the
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Asset files, copied next to the executable (ContentFolder reads them there). -->
+    <!-- Asset files, copied next to the executable (the game reads them there through Assets). -->
     <None Include="Content/**" CopyToOutputDirectory="PreserveNewest" LinkBase="Content" />
   </ItemGroup>
 </Project>

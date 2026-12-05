@@ -128,9 +128,8 @@ public sealed class PlayScene : Scene
         r.Draw(_game.Sprites["gem"], new Vector2(9, 6));
         Font.DrawShadowed(r, $"{Gems}/{TotalGems}", new Vector2(17, 3), Color.White, Color.Black);
 
-        var clock = $"TIME {MathF.Ceiling(_timeLeft)}";
         var color = _timeLeft < 10 ? Color.Hex("ef7d57") : Color.White;
-        Font.DrawShadowed(r, clock, new Vector2(Game.Width - 6 - Font.MeasureWidth(clock), 3), color, Color.Black);
+        Font.DrawRight(r, $"TIME {MathF.Ceiling(_timeLeft)}", new Vector2(Game.Width - 6, 3), color, shadow: Color.Black);
     }
     #endregion
 }

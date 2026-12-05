@@ -1,6 +1,5 @@
 using System.Numerics;
 using MicroEngine;
-using MicroEngine.Core;
 using MicroEngine.Graphics;
 using MicroEngine.Scenes;
 using MicroEngine.UI;
@@ -13,8 +12,6 @@ namespace Examples;
 /// </summary>
 public sealed class SkinExample : Scene
 {
-    private Texture _frames = null!;
-
     /// <summary>The panel behind the menu, for tests.</summary>
     public Panel Menu { get; private set; } = null!;
     /// <summary>The last button pressed, for tests.</summary>
@@ -24,9 +21,9 @@ public sealed class SkinExample : Scene
     public override void Enter()
     {
         // Content/frames.png holds two 12x12 frames side by side, each with a 4-pixel border: wood, then parchment.
-        _frames = Game.Graphics.CreateTexture(new ContentFolder().Image("frames.png"), TextureFilter.Nearest);
-        var wood = new NineSlice(_frames, new RectF(0, 0, 12, 12), 4);
-        var parchment = new NineSlice(_frames, new RectF(12, 0, 12, 12), 4);
+        var frames = Assets.Texture("frames.png", TextureFilter.Nearest);
+        var wood = new NineSlice(frames, new RectF(0, 0, 12, 12), 4);
+        var parchment = new NineSlice(frames, new RectF(12, 0, 12, 12), 4);
 
         // The theme's panel is what buttons draw: here the wooden frame, its text light on the dark wood.
         var theme = UiTheme.Default with { Accent = Color.Hex("ffd66b"), Text = Color.Hex("f4e4c1") };
@@ -44,8 +41,6 @@ public sealed class SkinExample : Scene
         };
         Widgets.Content = Menu;
     }
-
-    public override void Exit() => _frames.Dispose();
     #endregion
 
     public override void Update(float dt)

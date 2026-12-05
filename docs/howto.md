@@ -86,8 +86,7 @@ private SpriteAtlas _atlas = null!;
 public override void Enter()
 {
     // Content/hero.png is a 64x16 strip of four 16x16 frames, copied next to the executable by the project file.
-    var content = new ContentFolder();
-    var sheet = content.Image("hero.png");
+    var sheet = Assets.Image("hero.png");
     _atlas = new SpriteAtlasBuilder()
         .AddGrid("hero", sheet, 16, 16, origin: new Vector2(8, 16))      // hero0..hero3, origin at the feet
         .Add("head", sheet.Crop(0, 0, 16, 9), new Vector2(8, 9))         // part of the image
@@ -187,7 +186,7 @@ public override void Enter()
     if (!Audio.HasSound("laser"))
     {
         Audio.AddSound("laser", Synth.Render(new SfxParams { Wave = Wave.Saw, Frequency = 900, EndFrequency = 200, Decay = 0.25f }));
-        Audio.AddSoundFile("chime", new ContentFolder().PathOf("pickup.wav"));
+        Audio.AddSound("chime", Assets.Sound("pickup.wav"));
         Audio.AddMusic("loop", new Song(126)
             .Track(Instrument.Lead, "A4 - C5 - E5 - C5 - | G4 - B4 - D5 - B4 -")
             .Track(Instrument.Bass, "A2 . A2 . A2 . A2 . | G2 . G2 . G2 . G2 .")
@@ -230,9 +229,8 @@ Font.DrawOutlined(r, "Outlined", new Vector2(8, 44), Color.White, Color.Hex("b13
 Font.Draw(r, "x2", new Vector2(70, 40), Color.Hex("a7f070"), scale: 2);
 Font.DrawCentered(r, "CENTRED ON A POINT", new Vector2(240, 48), Color.Hex("73eff7"), shadow: Color.Black);
 
-// Measure: the size of a string, for boxes and right alignment.
-var score = $"SCORE {Game.UpdateCount}";
-Font.Draw(r, score, new Vector2(312 - Font.MeasureWidth(score), 62), Color.White);
+// DrawRight ends the text at a point. The number is written where it is drawn: no string is made.
+Font.DrawRight(r, $"SCORE {Game.UpdateCount}", new Vector2(312, 62), Color.White);
 
 // Wrap: lines that fit a width; LineHeight spaces them.
 var box = new RectF(8, 78, 180, 60);

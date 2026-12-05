@@ -606,8 +606,7 @@ public sealed class ItemSlot(string name, int count) : Widget
         if (Count == 0) return;
         var at = new Vector2(Bounds.X + 3 * context.Unit, Bounds.Y + 3 * context.Unit);
         context.Font.Draw(r, Name, at, IsFocused ? theme.Accent : theme.Text);
-        string n = $"x{Count}";
-        context.Font.Draw(r, n, new Vector2(Bounds.Right - 3 * context.Unit - context.Font.MeasureWidth(n), Bounds.Bottom - 3 * context.Unit - context.Font.LineHeight), theme.Muted);
+        context.Font.DrawRight(r, $"x{Count}", new Vector2(Bounds.Right - 3 * context.Unit, Bounds.Bottom - 3 * context.Unit - context.Font.LineHeight), theme.Muted);
     }
 }
 ```
@@ -727,9 +726,9 @@ parchment, both from one image:
 public override void Enter()
 {
     // Content/frames.png holds two 12x12 frames side by side, each with a 4-pixel border: wood, then parchment.
-    _frames = Game.Graphics.CreateTexture(new ContentFolder().Image("frames.png"), TextureFilter.Nearest);
-    var wood = new NineSlice(_frames, new RectF(0, 0, 12, 12), 4);
-    var parchment = new NineSlice(_frames, new RectF(12, 0, 12, 12), 4);
+    var frames = Assets.Texture("frames.png", TextureFilter.Nearest);
+    var wood = new NineSlice(frames, new RectF(0, 0, 12, 12), 4);
+    var parchment = new NineSlice(frames, new RectF(12, 0, 12, 12), 4);
 
     // The theme's panel is what buttons draw: here the wooden frame, its text light on the dark wood.
     var theme = UiTheme.Default with { Accent = Color.Hex("ffd66b"), Text = Color.Hex("f4e4c1") };
@@ -747,8 +746,6 @@ public override void Enter()
     };
     Widgets.Content = Menu;
 }
-
-public override void Exit() => _frames.Dispose();
 ```
 
 A button with an image shows its state by tinting it: with the theme's accent while it has the focus, darker while it
