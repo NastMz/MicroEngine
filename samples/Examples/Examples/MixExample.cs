@@ -15,12 +15,12 @@ namespace Examples;
 /// </summary>
 public sealed class MixExample : Scene
 {
-    private const float Width = 320, ChimeSeconds = 0.9f;
+    private const float Width = 320, ChimeSeconds = 0.9f, ChimeEvery = 2f;
     private readonly Reverb _room = new() { RoomSize = 0.7f, Wet = 0.35f };
     private readonly LowPass _muffle = new() { Cutoff = 600, Bypass = true };
     private readonly Compressor _duck = Compressor.Duck("voice");
     private VoiceHandle _music, _line;
-    private float _chimeIn = 0.5f, _chimeAge = ChimeSeconds;
+    private TimerHandle _chimes;
 
     /// <summary>Whether the game counts as paused: the music is muffled and the sound effects are turned down.</summary>
     public bool Paused { get; private set; }
@@ -38,6 +38,7 @@ public sealed class MixExample : Scene
         Audio.Bus("sfx").Add(_room);                               // every sound effect is heard in a room
         Audio.Bus("music").Add(_muffle).Add(_duck);                // the music: muffled on demand, and under the voice
         _music = Audio.PlayMusicVoice("mix-loop", new PlayParameters { Loop = true, Bus = "music", Volume = 0.6f, FadeIn = 0.5f });
+        _chimes = Timers.Every(ChimeEvery, Chime, first: 0.5f);    // a chime every two seconds, the first after half a second
     }
 
     public override void Exit()
@@ -62,19 +63,16 @@ public sealed class MixExample : Scene
         if (Input.Pressed("action") && !Audio.IsPlaying(_line))
             _line = Audio.PlayVoice("mix-line", new PlayParameters { Bus = "voice", Volume = 0.8f });
         #endregion
-
-        #region mix-chime
-        _chimeAge += dt;
-        _chimeIn -= dt;
-        if (_chimeIn <= 0)
-        {
-            (_chimeIn, _chimeAge) = (2f, 0);
-            // It starts on the left and the mixer moves it to the right over its length, frame by frame.
-            var chime = Audio.PlayVoice("mix-chime", new PlayParameters { Pan = 0, Volume = 0.7f });
-            Audio.Set(chime, pan: 1, seconds: ChimeSeconds);
-        }
-        #endregion
     }
+
+    #region mix-chime
+    private void Chime()
+    {
+        // It starts on the left and the mixer moves it to the right over its length, frame by frame.
+        var chime = Audio.PlayVoice("mix-chime", new PlayParameters { Pan = 0, Volume = 0.7f });
+        Audio.Set(chime, pan: 1, seconds: ChimeSeconds);
+    }
+    #endregion
 
     #region mix-pause
     private void SetPaused(bool paused)
@@ -91,9 +89,10 @@ public sealed class MixExample : Scene
         Font.Draw(r, "SFX BUS: REVERB   MUSIC BUS: LOW-PASS + DUCKING", new Vector2(16, 30), Color.White);
         Font.Draw(r, "ACTION: A VOICE LINE (THE MUSIC DROPS UNDER IT)", new Vector2(16, 44), Color.White);
         Font.Draw(r, "DOWN / UP: PAUSE ON / OFF (MUFFLED MUSIC)", new Vector2(16, 58), Color.White);
-        float t = Math.Clamp(_chimeAge / ChimeSeconds, 0, 1);
+        // The timer tells how long ago the last chime began: the dot crosses with the sound.
+        float age = ChimeEvery - Timers.Remaining(_chimes);
         r.FillRect(new RectF(20, 100, Width - 40, 1), theme.Muted);
-        if (_chimeAge < ChimeSeconds) r.FillCircle(new Vector2(20 + (Width - 40) * t, 100), 5, theme.Accent);
+        if (age < ChimeSeconds) r.FillCircle(new Vector2(20 + (Width - 40) * age / ChimeSeconds, 100), 5, theme.Accent);
         Font.Draw(r, "A CHIME CROSSES FROM LEFT TO RIGHT", new Vector2(16, 112), theme.Muted);
         Font.Draw(r, $"MUSIC: {(Paused ? "MUFFLED (PAUSED)" : "CLEAR")}", new Vector2(16, 132), Paused ? theme.Accent : theme.Muted);
         Font.Draw(r, $"VOICE LINE: {(Audio.IsPlaying(_line) ? "SPEAKING, MUSIC DUCKED" : "SILENT")}", new Vector2(16, 146), Audio.IsPlaying(_line) ? theme.Accent : theme.Muted);

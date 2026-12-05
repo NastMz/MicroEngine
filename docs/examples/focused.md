@@ -1342,6 +1342,7 @@ public override void Enter()
     Audio.Bus("sfx").Add(_room);                               // every sound effect is heard in a room
     Audio.Bus("music").Add(_muffle).Add(_duck);                // the music: muffled on demand, and under the voice
     _music = Audio.PlayMusicVoice("mix-loop", new PlayParameters { Loop = true, Bus = "music", Volume = 0.6f, FadeIn = 0.5f });
+    _chimes = Timers.Every(ChimeEvery, Chime, first: 0.5f);    // a chime every two seconds, the first after half a second
 }
 
 public override void Exit()
