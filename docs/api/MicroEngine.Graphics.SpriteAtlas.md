@@ -136,7 +136,7 @@ No sprite has that name.
 
 The clip named <code class="paramref">name</code> in the atlas's data (an Aseprite frame tag, a clip of a sheet description),
 with its timing (a duration per frame or a rate) and its direction (forward, reverse, ping-pong) applied. Built
-once per name and loop setting, then shared.
+once per name and loop setting, then shared; it may be asked for from several threads at once.
 
 ```csharp
 public AnimationClip Clip(string name, bool? loop = null)
@@ -278,7 +278,7 @@ public void Dispose()
 
 The "name0".."nameN" frames added through [AddFrames](MicroEngine.Graphics.SpriteAtlasBuilder.md#MicroEngine_Graphics_SpriteAtlasBuilder_AddFrames_System_String_System_Collections_Generic_IEnumerable_MicroEngine_Graphics_PixelImage__System_Nullable_System_Numerics_Vector2__), in order; a numbering that
 starts at 1 ("walk1", "walk2"... as in many packs) works too. Collected once per name and shared, read-only: it can
-be called every frame.
+be called every frame, and from several threads at once.
 
 ```csharp
 public IReadOnlyList<Sprite> Frames(string name)
