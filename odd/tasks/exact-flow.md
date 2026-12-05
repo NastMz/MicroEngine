@@ -21,6 +21,8 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
   visual references of each system (`web/tests/reference/*.json`).
 - S5 Documentation states one rule: the manual, the limits page, the comments, the release notes and the migration
   notes; a decision record for the change of ADR 0074 and 0079.
+- S6 (L9) "Si, pásalo": Neon Rift moves from `SpriteSnap.Position` to `SpriteSnap.Corner` too, and is recorded again
+  where a capture changes.
 
 ## Tasks
 
@@ -33,6 +35,7 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
 | T5 | Documentation and ADR | S5 | inline | done | ADR 0081; first commit |
 | T6 | References of Windows recorded here | S4 | inline | done | L7; second commit |
 | T7 | References of Linux, macOS, iOS and Android from CI runs | S4 | inline | done | L8; third and fourth commits |
+| T8 | Neon Rift on corner snapping | S6 | inline | done | L9 |
 
 ## Log
 
@@ -81,3 +84,12 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
   a second one). In each, the 24 entries that change on Windows were replaced and nothing else; each reference then
   passes against those captures, 138 of 138. iOS and Android passed unchanged in the platforms run: they play
   Meadow Run and Neon Rift, which do not change.
+- L9 (2026-12-05) The owner, asked whether Neon Rift should move to corner snapping as well: "Si, pásalo". PRs #249
+  (T1 to T7) was merged first. One line in `Stage.cs`. Neon Rift's tests: 86 pass. Its 13 scripts, plain and with
+  their start variables, on `main` (7aa7d733) and on the branch: 130 captures, none differs, so no reference
+  changes. Not looked at: effects at positions no script captures.
+- L10 (2026-12-05) T8 on the other systems. CI of #250 passes (Linux, both backends, against the references). A
+  platforms run on the branch (47532604314): macOS passes, which is also the first run of the macOS reference
+  recorded in L8; Android passes for both games; iOS passes for Meadow Run. iOS Neon Rift failed once: its `menus`
+  script did not finish in the simulator and one run had no audio device, while the reference comparison of the
+  runs that finished passed; the job passed when run again. Seen once, cause not established.
