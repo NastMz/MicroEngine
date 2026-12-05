@@ -22,6 +22,10 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **Clips a game drives.** `AnimationClip.FrameAt(time, frameOffset)` and `FrameIndexAt` give each instance of a clip
   its own start frame, and `SpriteAtlasBuilder.AddFrames(name, frames, framesPerSecond)` makes a strip drawn in code a
   clip. A negative time no longer fails.
+- **An atlas read from several threads.** `SpriteAtlas.Clip` and `SpriteAtlas.Frames` may be called from several
+  threads at once (tests that share one atlas, a loading thread beside the game): each clip and each list of frames is
+  made once and shared. Before, two first calls at the same moment could fail. A clip asked for again by its name makes no
+  garbage, the one that plays once included; `Clip(name, framesPerSecond, loop)` builds a clip of its own each time.
 - **Points and boxes on frames.** A `.sheet` file names points and boxes of its frames (`"points"`, `"boxes"`), the
   slices of an Aseprite file and of Aseprite's exported JSON become boxes and points, and `Sprite.Point` and
   `Sprite.Box` give them from the anchor, mirrored with the sprite. Sheets written before read the same. See

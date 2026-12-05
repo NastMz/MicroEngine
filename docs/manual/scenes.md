@@ -520,6 +520,13 @@ update anything happens on:
   `After`, `Every`, pausing, `Remaining` and the state hash work as on any `Timers`; timers in updates count the
   same either way. A scheduler that called the last added of two actions due on one update first adds those two in
   the other order.
+  A repeating timer of such a set is the time of its next call moved on by the interval at every call
+  (`at += interval`) and called while that time is not above the clock (`while (at <= time)`): one call for every
+  interval that passed. A scheduler that looks once an update (`if (at <= time)`) calls on the same updates for any
+  interval that is not shorter than the step; with a shorter one it falls behind and calls once on every update
+  (`Every(0.016f, ...)` at 60 updates a second: 20,000 calls in 20,000 updates, where the timer makes 20,830), and
+  that one is `EverySteps(1, ...)`. A scheduler that gathers time and takes intervals away from it
+  (`t += dt; while (t >= interval) t -= interval`) rounds differently and is not this clock.
 
 `TimeCounting.Summed` and `SummedTime` drift as any single-precision sum does (a tenth of a second after ten minutes
 at 60 updates a second), which is why they are not the default.

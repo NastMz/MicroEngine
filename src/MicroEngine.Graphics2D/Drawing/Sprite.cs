@@ -304,14 +304,24 @@ public sealed class SpriteAtlasBuilder
 public sealed class SpriteAtlas : IDisposable
 {
     private readonly Dictionary<string, Sprite> _sprites;
-    private readonly Dictionary<string, Sprite[]> _frames = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, AnimationClip> _clips = new(StringComparer.Ordinal);
+    // Filled the first time a name is asked for, which may be from several threads at once (tests that share an atlas,
+    // a loading thread): finding a name that is there takes no lock and makes no garbage.
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, Sprite[]> _frames = new(StringComparer.Ordinal);
+    // Written only while the atlas is made.
     private readonly Dictionary<string, Tag> _tags = new(StringComparer.Ordinal);
     private readonly List<string> _tagNames = [];
     private readonly bool _ownsTexture = true;
 
     /// <summary>An animation as the atlas's data gives it: frames in playing order, a duration each or one rate, and whether it repeats.</summary>
-    private sealed record Tag(Sprite[] Frames, float[]? Durations, float FramesPerSecond, bool Loop);
+    private sealed class Tag(Sprite[] frames, float[]? durations, float framesPerSecond, bool loop)
+    {
+        public Sprite[] Frames => frames;
+        public float[]? Durations => durations;
+        public float FramesPerSecond => framesPerSecond;
+        public bool Loop => loop;
+        /// <summary>The clip that repeats and the one that plays once, each made the first time it is asked for.</summary>
+        public AnimationClip? Looping, Once;
+    }
     /// <summary>The packed texture shared by every sprite of the atlas.</summary>
     public Texture Texture { get; }
     internal SpriteAtlas(Texture texture, Dictionary<string, Sprite> sprites, IReadOnlyList<SheetClip>? clips = null)
@@ -429,7 +439,7 @@ public sealed class SpriteAtlas : IDisposable
     /// <summary>
     /// The clip named <paramref name="name"/> in the atlas's data (an Aseprite frame tag, a clip of a sheet description),
     /// with its timing (a duration per frame or a rate) and its direction (forward, reverse, ping-pong) applied. Built
-    /// once per name and loop setting, then shared.
+    /// once per name and loop setting, then shared; it may be asked for from several threads at once.
     /// </summary>
     /// <param name="name">The clip's name (<see cref="Animations"/>).</param>
     /// <param name="loop">Whether it repeats; null for what the data says (a tag loops unless it says it plays a number of times).</param>
@@ -440,9 +450,11 @@ public sealed class SpriteAtlas : IDisposable
         if (!_tags.TryGetValue(name, out var tag))
             throw new KeyNotFoundException($"The atlas has no animation '{name}' (it has: {(_tags.Count == 0 ? "none" : string.Join(", ", _tagNames))}).");
         bool repeats = loop ?? tag.Loop;
-        string key = repeats ? name : name + "\0once";
-        if (_clips.TryGetValue(key, out var clip)) return clip;
-        return _clips[key] = tag.Durations is { } durations ? new AnimationClip(tag.Frames, durations, repeats) : new AnimationClip(tag.Frames, tag.FramesPerSecond, repeats);
+        ref AnimationClip? kept = ref repeats ? ref tag.Looping : ref tag.Once;
+        if (Volatile.Read(ref kept) is { } clip) return clip;
+        var made = tag.Durations is { } durations ? new AnimationClip(tag.Frames, durations, repeats) : new AnimationClip(tag.Frames, tag.FramesPerSecond, repeats);
+        // Two threads may both make it: the first one kept is the one every caller gets.
+        return Interlocked.CompareExchange(ref kept, made, null) ?? made;
     }
 
     /// <summary>
@@ -504,7 +516,7 @@ public sealed class SpriteAtlas : IDisposable
     /// <summary>
     /// The "name0".."nameN" frames added through <see cref="SpriteAtlasBuilder.AddFrames(string, IEnumerable{PixelImage}, Vector2?)"/>, in order; a numbering that
     /// starts at 1 ("walk1", "walk2"... as in many packs) works too. Collected once per name and shared, read-only: it can
-    /// be called every frame.
+    /// be called every frame, and from several threads at once.
     /// </summary>
     /// <exception cref="KeyNotFoundException">No sprite is named <paramref name="name"/> followed by 0 or 1.</exception>
     public IReadOnlyList<Sprite> Frames(string name)
@@ -515,7 +527,7 @@ public sealed class SpriteAtlas : IDisposable
         int first = _sprites.ContainsKey(name + "0") ? 0 : 1;
         for (int i = first; _sprites.TryGetValue(name + i, out var s); i++) list.Add(s);
         if (list.Count == 0) throw new KeyNotFoundException($"No frames named '{name}N'.");
-        return _frames[name] = list.ToArray();
+        return _frames.GetOrAdd(name, list.ToArray());
     }
 
     /// <summary>Disposes the texture (unless the atlas was created with <c>ownsTexture: false</c>); sprites of this atlas must not be drawn afterwards.</summary>
