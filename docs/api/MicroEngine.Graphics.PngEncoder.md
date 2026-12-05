@@ -17,6 +17,14 @@ public static class PngEncoder
 [object](https://learn.microsoft.com/dotnet/api/system.object) ← 
 [PngEncoder](MicroEngine.Graphics.PngEncoder.md)
 
+## Remarks
+
+The file depends only on the pixels: the encoder compresses with code of its own (one block of the fixed codes of
+the deflate format, repeats of the pixel to the left, the row above and earlier bytes of the same hash), never with
+the runtime's compression library, whose output can change with its version, the processor and, in browsers,
+from one run to the next. So the same frame is the same file on every run and platform, and scripted captures can
+be compared byte for byte.
+
 ## Methods
 
 ### <a id="MicroEngine_Graphics_PngEncoder_Encode_System_ReadOnlySpan_System_Byte__System_Int32_System_Int32_System_Int32_"></a> Encode\(ReadOnlySpan<byte\>, int, int, int\)

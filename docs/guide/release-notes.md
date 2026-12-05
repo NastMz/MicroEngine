@@ -6,13 +6,21 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 
 ## Next release
 
+### Captures: the same frame is the same file
+
+- **PNG files that depend on the pixels alone.** `PngEncoder`, which writes every capture, screenshot and packed sheet
+  the engine saves, compresses with code of its own instead of the runtime's compression library. A frame's file is
+  now the same on every run, platform and browser: in a browser the runtime's library now and then wrote a different
+  file for the same pixels, so a byte-for-byte comparison of two scripted runs failed with nothing changed on screen.
+  The files decode to the same pixels as before and are about half the size.
+
 ### Sound in browsers
 
 - **Sounds start sooner in browsers.** A sound effect no longer waits for the 100 ms of audio the page keeps queued:
   it is added into that audio, a few milliseconds after what is playing. The queue still keeps slow frames from being
-  heard as gaps. A sound through a bus with effects, or started while the limiter is turning a loud mix down, still starts after the
-  queue.
-  `IAudioOverlaySink` is the platform contract a sink implements for this (see [Audio](../manual/audio.md)).
+  heard as gaps. A sound through a bus with effects, or started while the limiter is turning a loud mix down, still
+  starts after the queue. `IAudioOverlaySink` is the platform contract a sink implements for this (see
+  [Audio](../manual/audio.md)).
 
 ## 0.7.0-alpha.1
 
