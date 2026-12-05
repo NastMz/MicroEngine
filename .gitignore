@@ -9,6 +9,8 @@
 
 ## Build results
 
+# dotnet test results, and the sequence files the blame collector leaves when a test host aborts
+[Tt]est[Rr]esults/
 [Dd]ebug/
 [Dd]ebugPublic/
 [Rr]elease/

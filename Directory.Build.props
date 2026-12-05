@@ -11,6 +11,9 @@
          Engine assemblies carry it and every demo package records it. Games set their own <Version>. -->
     <MicroEngineVersion>0.7.0-alpha.1</MicroEngineVersion>
     <Version>$(MicroEngineVersion)</Version>
+    <!-- dotnet test runs with VSTest's blame collector: when a test host aborts, the run names the test that was
+         running instead of ending with "0 failed" and no test named (issue #243). -->
+    <VSTestBlame>true</VSTestBlame>
   </PropertyGroup>
   <!-- Browser packages are published (web/build.sh passes MicroEngineWebPackage=true): the engine and games they
        contain are compiled without debug information, so no build-machine path (.pdb location) ends up in them, and
