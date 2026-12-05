@@ -92,18 +92,28 @@ public abstract class SdlDeviceConformance(string? driver) : DeviceConformance
     protected override ITestSurface CreateSurface(int width, int height)
     {
         if (OperatingSystem.IsMacOS()) Assert.Inconclusive("windows can only be opened on the main thread on macOS; see web/tests/desktop.mjs");
+        // A driver this system does not have is skipped before a window is opened (issue #196).
+        SkipAbsentDriver();
         try { return new SdlTestSurface(width, height); }
         catch (InvalidOperationException e)
         {
-            Native.Require(false, e.Message);
+            // Only the classes this job requires fail when the window cannot open; the others are skipped, as they are
+            // when their device cannot start.
+            if (Required) Native.Require(false, e.Message);
+            Assert.Inconclusive(e.Message);
             throw;
         }
     }
 
-    protected override IGraphicsDevice CreateDevice(ITestSurface surface)
+    private void SkipAbsentDriver()
     {
         if (driver is not null && !SdlPlatform.RenderDrivers.Contains(driver))
             Assert.Inconclusive($"SDL has no '{driver}' render driver here ({string.Join(", ", SdlPlatform.RenderDrivers)})");
+    }
+
+    protected override IGraphicsDevice CreateDevice(ITestSurface surface)
+    {
+        SkipAbsentDriver();
         try { return new SdlRendererBackendFactory().Create(surface, new GraphicsDeviceOptions(Api: driver)); }
         catch (InvalidOperationException e)
         {

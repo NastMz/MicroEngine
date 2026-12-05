@@ -228,15 +228,12 @@ public sealed class AssetCacheTests
         assets.Texture("items/blueGem.png");
         assets.Playing = true;
         assets.SlowLoadMilliseconds = 0.000001;
-        var error = Console.Error;
+        // The cache's own log, not a redirected Console.Error: the console is process-wide and this assembly runs its
+        // tests in parallel, so another test's output could land here or this report go elsewhere (issue #244).
         var captured = new StringWriter();
-        Console.SetError(captured);
-        try
-        {
-            assets.Texture("backgrounds/set1_hills.png");
-            assets.Texture("backgrounds/set1_hills.png");
-        }
-        finally { Console.SetError(error); }
+        assets.Log = new MicroEngine.Kernel.ConsoleLog(captured);
+        assets.Texture("backgrounds/set1_hills.png");
+        assets.Texture("backgrounds/set1_hills.png");
         Assert.AreEqual(1, assets.Statistics.LoadsDuringPlay);
         Assert.IsFalse(assets.Loaded.Single(a => a.Path == "items/blueGem.png").DuringPlay);
         Assert.IsTrue(assets.Loaded.Single(a => a.Path == "backgrounds/set1_hills.png").DuringPlay);
