@@ -17,7 +17,7 @@
     <Description>A chain, a rope and a cart on wheel joints, on the Box2D physics backend.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MicroEngine.Desktop" Version="0.6.0-alpha.1" />
-    <PackageReference Include="MicroEngine.Physics.Box2D" Version="0.6.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Desktop" Version="0.7.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Physics.Box2D" Version="0.7.0-alpha.1" />
   </ItemGroup>
 </Project>

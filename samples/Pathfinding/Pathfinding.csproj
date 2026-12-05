@@ -16,7 +16,7 @@
     <Description>Agents that find their way, keep apart and go around what is built in their way, with MicroEngine.Navigation.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MicroEngine.Desktop" Version="0.6.0-alpha.1" />
-    <PackageReference Include="MicroEngine.Navigation" Version="0.6.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Desktop" Version="0.7.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Navigation" Version="0.7.0-alpha.1" />
   </ItemGroup>
 </Project>

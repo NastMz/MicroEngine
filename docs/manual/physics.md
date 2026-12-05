@@ -49,7 +49,7 @@ PhysicsBackend = () => new Box2DPhysicsWorld2D(new Box2DWorldOptions { UnitsPerM
 ```
 
 ```xml
-<PackageReference Include="MicroEngine.Physics.Box2D" Version="0.6.0-alpha.1" />
+<PackageReference Include="MicroEngine.Physics.Box2D" Version="0.7.0-alpha.1" />
 ```
 
 A scene that needs its own world adds the system itself before reading `Physics`:

@@ -17,8 +17,8 @@
     <Description>A swarm in a component store, beside the objects of a MicroEngine scene.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MicroEngine.Desktop" Version="0.6.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Desktop" Version="0.7.0-alpha.1" />
     <!-- The component store: optional, and it brings the Arch library with it. -->
-    <PackageReference Include="MicroEngine.Ecs" Version="0.6.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Ecs" Version="0.7.0-alpha.1" />
   </ItemGroup>
 </Project>

@@ -15,7 +15,7 @@
     <Description>A platformer level made in the Tiled editor, loaded with MicroEngine.Tiled.</Description>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MicroEngine.Desktop" Version="0.6.0-alpha.1" />
-    <PackageReference Include="MicroEngine.Tiled" Version="0.6.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Desktop" Version="0.7.0-alpha.1" />
+    <PackageReference Include="MicroEngine.Tiled" Version="0.7.0-alpha.1" />
   </ItemGroup>
 </Project>
