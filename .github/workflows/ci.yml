@@ -10,6 +10,8 @@
 #              (.github/workflows/sdk.yml), when a package input changed; never published from here
 #   box2d      the Box2D natives built for every runtime identifier, self-tested and compared
 #              (.github/workflows/box2d.yml), when the native layer, the physics or their tests changed
+#   natives    the native dependencies of natives/ acquired or built for every runtime, verified and packed
+#              (.github/workflows/natives.yml), when a manifest, a toolchain, the driver or the web toolchain changed
 #   deploy     a preview for pull requests that change the site or a demo; production when main changes the
 #              published site, always with the latest released demos: merging never publishes a demo. While
 #              .github/phase-freeze exists, main deploys nothing (publication freeze, .github/scripts/freeze.mjs)
@@ -51,6 +53,7 @@ jobs:
       native: ${{ steps.decide.outputs.native }}
       sdk: ${{ steps.decide.outputs.sdk }}
       box2d: ${{ steps.decide.outputs.box2d }}
+      natives: ${{ steps.decide.outputs.natives }}
       macos: ${{ steps.decide.outputs.macos }}
       tests: ${{ steps.changes.outputs.tests }}
       games: ${{ steps.changes.outputs.games }}
@@ -114,6 +117,7 @@ jobs:
           NATIVE: ${{ steps.changes.outputs.native }}
           SDK: ${{ steps.changes.outputs.sdk }}
           BOX2D: ${{ steps.changes.outputs.box2d }}
+          NATIVES: ${{ steps.changes.outputs.natives }}
           MACOS: ${{ steps.changes.outputs.macos }}
           PUBLIC_RUNNERS: ${{ vars.PUBLIC_RUNNERS }}
           MACOS_RUNNERS: ${{ vars.MACOS_RUNNERS }}
@@ -132,7 +136,7 @@ jobs:
           # The browser engine suites' games: the changed games, or every game of the scenarios.
           [ "$WEB_GAMES" = all ] && WEB_GAMES=$(node -e "console.log([...new Set(require('./web/tests/scenarios.json').scenarios.map(s => s.game))].join(','))")
           evidence=$(mktemp)
-          GITHUB_OUTPUT="$evidence" node .github/scripts/evidence.mjs plan --checks dotnet,windows,macos,native,site,sdk,web,box2d \
+          GITHUB_OUTPUT="$evidence" node .github/scripts/evidence.mjs plan --checks dotnet,windows,macos,native,site,sdk,web,box2d,natives \
             --extra "dotnet=tests=$TESTS" --extra "windows=tests=$TESTS" --extra "macos=tests=$TESTS" --extra "native=games=$GAMES" \
             --extra "web=games=$WEB_GAMES" --site-extra "suites=$suites $PACKAGES" --github-output | tee -a "$GITHUB_STEP_SUMMARY"
           get() { grep "^$1=" "$evidence" | cut -d= -f2-; }
@@ -149,15 +153,16 @@ jobs:
             echo "native=$(run "$NATIVE" native)"
             echo "sdk=$(run "$SDK" sdk)"
             echo "box2d=$(run "$BOX2D" box2d)"
+            echo "natives=$(run "$NATIVES" natives)"
             echo "macos=$(run "$wants_macos" macos)"
             echo "site=$(run "$site" site)"
             echo "suites=$suites"
             echo "web-games=$([ "$(run "$WEB" web)" = true ] && node -e "console.log(JSON.stringify(process.argv[1].split(',').filter(Boolean)))" "$WEB_GAMES" || echo '[]')"
             echo "deploy=$deploy"
-            echo "keys={\"dotnet\":\"$(get key_dotnet)\",\"windows\":\"$(get key_windows)\",\"macos\":\"$(get key_macos)\",\"native\":\"$(get key_native)\",\"site\":\"$(get key_site)\",\"sdk\":\"$(get key_sdk)\",\"web\":\"$(get key_web)\",\"box2d\":\"$(get key_box2d)\"}"
-            echo "reused={\"dotnet\":\"$(get reused_dotnet)\",\"windows\":\"$(get reused_windows)\",\"macos\":\"$(get reused_macos)\",\"native\":\"$(get reused_native)\",\"site\":\"$(get reused_site)\",\"sdk\":\"$(get reused_sdk)\",\"web\":\"$(get reused_web)\",\"box2d\":\"$(get reused_box2d)\"}"
+            echo "keys={\"dotnet\":\"$(get key_dotnet)\",\"windows\":\"$(get key_windows)\",\"macos\":\"$(get key_macos)\",\"native\":\"$(get key_native)\",\"site\":\"$(get key_site)\",\"sdk\":\"$(get key_sdk)\",\"web\":\"$(get key_web)\",\"box2d\":\"$(get key_box2d)\",\"natives\":\"$(get key_natives)\"}"
+            echo "reused={\"dotnet\":\"$(get reused_dotnet)\",\"windows\":\"$(get reused_windows)\",\"macos\":\"$(get reused_macos)\",\"native\":\"$(get reused_native)\",\"site\":\"$(get reused_site)\",\"sdk\":\"$(get reused_sdk)\",\"web\":\"$(get reused_web)\",\"box2d\":\"$(get reused_box2d)\",\"natives\":\"$(get reused_natives)\"}"
             # macos: wanted (informative); the CI result never gates on it.
-            echo "needed={\"dotnet\":$DOTNET,\"windows\":$WINDOWS,\"macos\":$wants_macos,\"native\":$NATIVE,\"site\":$site,\"sdk\":$SDK,\"web\":$WEB,\"box2d\":$BOX2D}"
+            echo "needed={\"dotnet\":$DOTNET,\"windows\":$WINDOWS,\"macos\":$wants_macos,\"native\":$NATIVE,\"site\":$site,\"sdk\":$SDK,\"web\":$WEB,\"box2d\":$BOX2D,\"natives\":$NATIVES}"
           } >> "$GITHUB_OUTPUT"
           echo "Deployment: $deploy" >> "$GITHUB_STEP_SUMMARY"
 
@@ -212,6 +217,17 @@ jobs:
       evidence: ${{ needs.plan.outputs.fork != 'true' }}
       key: ${{ fromJSON(needs.plan.outputs.keys).box2d }}
 
+  # The native dependencies (ADR 0084): every runtime of every library in natives/, made, verified and packed.
+  natives:
+    name: Natives
+    needs: plan
+    if: needs.plan.outputs.natives == 'true'
+    uses: ./.github/workflows/natives.yml
+    with:
+      ref: ${{ github.sha }}
+      evidence: ${{ needs.plan.outputs.fork != 'true' }}
+      key: ${{ fromJSON(needs.plan.outputs.keys).natives }}
+
   deploy:
     name: Site
     needs: [plan, checks]
@@ -235,7 +251,7 @@ jobs:
   # identical inputs, and the deployment (if any) succeeded.
   result:
     name: CI result
-    needs: [plan, checks, sdk, box2d, deploy]
+    needs: [plan, checks, sdk, box2d, natives, deploy]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -248,6 +264,7 @@ jobs:
           CHECKS: ${{ needs.checks.result }}
           SDK: ${{ needs.sdk.result }}
           BOX2D: ${{ needs.box2d.result }}
+          NATIVES: ${{ needs.natives.result }}
           DEPLOY: ${{ needs.deploy.result }}
           WANTED: ${{ needs.plan.outputs.deploy }}
           NEEDED: ${{ needs.plan.outputs.needed }}
@@ -260,11 +277,11 @@ jobs:
           {
             echo "### CI result"; echo
             echo "| Check | Needed | Outcome |"; echo "| --- | --- | --- |"
-            for check in dotnet windows native site sdk web box2d; do
+            for check in dotnet windows native site sdk web box2d natives; do
               is_needed=$(echo "$NEEDED" | jq -r ".$check // false"); proof=$(echo "$REUSED" | jq -r ".$check // \"\"")
               if [ "$is_needed" != true ]; then outcome="not needed for this change"
               elif [ -n "$proof" ]; then outcome="already passed for identical inputs in [run $proof]($RUN_URL/$proof)"
-              else outcome="ran here: $(case $check in sdk) echo "sdk $SDK" ;; box2d) echo "box2d $BOX2D" ;; *) echo "checks $CHECKS" ;; esac)"; fi
+              else outcome="ran here: $(case $check in sdk) echo "sdk $SDK" ;; box2d) echo "box2d $BOX2D" ;; natives) echo "natives $NATIVES" ;; *) echo "checks $CHECKS" ;; esac)"; fi
               echo "| $check | $is_needed | $outcome |"
             done
             echo; echo "Deployment: $WANTED ($DEPLOY). .NET tests: $TESTS; native captures: ${GAMES:-none}."
@@ -280,6 +297,7 @@ jobs:
           [ "$CHECKS" = success ] || [ "$CHECKS" = skipped ] || { echo "::error::Checks $CHECKS."; exit 1; }
           [ "$SDK" = success ] || [ "$SDK" = skipped ] || { echo "::error::SDK $SDK."; exit 1; }
           [ "$BOX2D" = success ] || [ "$BOX2D" = skipped ] || { echo "::error::Box2D $BOX2D."; exit 1; }
+          [ "$NATIVES" = success ] || [ "$NATIVES" = skipped ] || { echo "::error::Natives $NATIVES."; exit 1; }
           if [ "$WANTED" != none ] && [ "$DEPLOY" != success ]; then echo "::error::Deployment $DEPLOY."; exit 1; fi
       - uses: actions/checkout@v4
         if: always()

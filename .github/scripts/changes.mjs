@@ -24,6 +24,8 @@
 //   box2d      the Box2D natives (box2d.yml): Box2D and the me_box2d layer built for every runtime identifier, self-tested
 //              where the runner can execute them, checksums and the cross-runtime determinism hash; for the native
 //              layer, the Box2D backend, the physics contract and what it builds on, their tests, the web toolchain
+//   natives    the native dependencies (natives.yml): every runtime of every natives/<library>/native.json acquired or
+//              built, verified and packed; for the manifests, the toolchains, the driver and the web toolchain
 //   web        the browser engine suites (web/tests/run.mjs) on development packages in Chrome: loading, real key
 //              events, frame rate, audio level, the scripts replayed (frames compared with the desktop build and
 //              reported), and for the SDL web backend also Firefox, repeated scripts, an emulated gamepad and emulated
@@ -40,13 +42,13 @@ import { fileURLToPath } from 'node:url';
 import { readGraph, affectedScope, scopeText } from './projects.mjs';
 
 const levels = ['none', 'layout', 'full'];
-export const everything = Object.freeze({ dotnet: true, windows: true, native: true, browser: 'full', workflows: true, sdk: true, macos: true, mobile: true, web: true, box2d: true });
-const nothing = () => ({ dotnet: false, windows: false, native: false, browser: 'none', workflows: false, sdk: false, macos: false, mobile: false, web: false, box2d: false });
+export const everything = Object.freeze({ dotnet: true, windows: true, native: true, browser: 'full', workflows: true, sdk: true, macos: true, mobile: true, web: true, box2d: true, natives: true });
+const nothing = () => ({ dotnet: false, windows: false, native: false, browser: 'none', workflows: false, sdk: false, macos: false, mobile: false, web: false, box2d: false, natives: false });
 
 // First matching rule wins. `checks` lists what the path needs; 'all' means everything.
 const build = /^(Directory\.Build\.(props|targets)|global\.json|NuGet\.config|MicroEngine\.slnx|\.editorconfig|\.gitattributes)$/;
 export const rules = [
-  { pattern: /^\.github\/(workflows\/(ci|checks|deploy-site|sdk|box2d|box2d-natives|sdl-web)\.yml|scripts\/)/, checks: 'all', why: 'daily CI itself' },
+  { pattern: /^\.github\/(workflows\/(ci|checks|deploy-site|sdk|box2d|box2d-natives|sdl-web|natives)\.yml|scripts\/)/, checks: 'all', why: 'daily CI itself' },
   { pattern: build, checks: 'all', why: 'build settings' },
   { pattern: /^\.github\/workflows\/platforms\.yml$/, checks: ['workflows', 'mobile'], why: 'platform workflow' },
   { pattern: /^\.github\/workflows\//, checks: ['workflows'], why: 'manual workflow' },
@@ -85,8 +87,10 @@ export const rules = [
   { pattern: /^samples\/PhysicsPlayground\//, checks: ['dotnet', 'box2d'], why: 'physics playground sample (joints and dynamics on Box2D)' },
   // sdk/tests/external.mjs copies the asset gallery and plays its tour from the packages (evidence.mjs: sdkSamples).
   { pattern: /^samples\/AssetGallery\//, checks: ['dotnet', 'sdk'], why: 'asset gallery (played by the SDK external project test)' },
+  { pattern: /^natives\/.*\.md$/i, checks: [], why: 'native pipeline documentation (not published)' },
+  { pattern: /^natives\//, checks: ['dotnet', 'natives'], why: 'native dependencies (natives.yml) and their driver (its tests)' },
   { pattern: /^(tests|samples)\//, checks: ['dotnet'], why: 'game tests and samples' },
-  { pattern: /^web\/(toolchain\.env|setup\.sh)$/, checks: ['full', 'sdk', 'web', 'box2d'], why: 'web toolchain (MicroEngine.Sdl carries SDL for the web; the Box2D browser library)' },
+  { pattern: /^web\/(toolchain\.env|setup\.sh)$/, checks: ['full', 'sdk', 'web', 'box2d', 'natives'], why: 'web toolchain (MicroEngine.Sdl carries SDL for the web; the Box2D browser library; browser natives)' },
   { pattern: /^web\/tests\/package(-lock)?\.json$/, checks: ['native', 'sdk', 'web'], why: 'browser driver (desktop captures, browser suites, the SDK test plays its web package)' },
   { pattern: /^web\/tests\/(run|mobile|measure)\.mjs$/, checks: ['web'], why: 'browser engine suites' },
   // The scenarios and the desktop runner serve both: the browser suites compare their frames with the desktop's.

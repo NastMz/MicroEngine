@@ -74,6 +74,15 @@ test('inputs: the Box2D check reads its natives, the physics it implements, its 
     assert.equal(isInput('box2d', file), false, file);
 });
 
+test('inputs: the natives check reads the manifests, the driver, the web toolchain and the build settings', () => {
+  for (const file of ['natives/sdl/native.json', 'natives/toolchains.json', 'natives/MicroEngine.Natives/Program.cs', 'web/toolchain.env',
+    'web/setup.sh', 'Directory.Build.props', 'global.json', '.github/workflows/natives.yml', 'newfolder/tool.cs'])
+    assert.equal(isInput('natives', file), true, file);
+  for (const file of ['natives/README.md', 'src/MicroEngine.Sdl/A.cs', 'tests/MicroEngine.Natives.Tests/A.cs', 'games/Alpha/Game.cs',
+    'web/build.sh', 'docs/guide.md', 'site/src/page.astro', 'odd/tasks/x.md'])
+    assert.equal(isInput('natives', file), false, file);
+});
+
 test('inputs: the browser engine suites read what a development web package and the suites read', () => {
   for (const file of ['src/Engine.cs', 'src/MicroEngine.Raylib/A.cs', 'src/MicroEngine.Cli/Hosts/web/wwwroot/main.js', 'games/Alpha/Game.cs',
     'games/Alpha/Content/notes.md', 'games/Alpha/scripts/smoke.script', 'web/build.sh', 'web/tests/run.mjs', 'web/tests/reference/linux-x64.json',

@@ -19,7 +19,7 @@ a release path that runs fewer tests than pull requests, actions pinned by tag.
 - **Scope.** One infrastructure acquires, builds, generates bindings for, validates and distributes native libraries.
   It adds **no runtime abstraction**: a game receives the library's own binary and generated declarations of its own
   API, nothing in between.
-- **A library is data.** Each library is a manifest (`natives/<library>/native.json`, schema-checked): the upstream
+- **A library is data.** Each library is a manifest (`natives/<library>/native.json`, validated by the driver): the upstream
   commit and its tag, hash-pinned sources and official artifacts, per runtime either an official artifact or a CMake
   build with each disabled option and its technical reason, the bindings configuration, optional companion sources and
   the library's tests. No part of the mechanism names a library; a new library or version changes a manifest only.

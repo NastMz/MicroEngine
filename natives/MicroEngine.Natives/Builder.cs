@@ -1,0 +1,239 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace MicroEngine.Natives;
+
+/// <summary>
+/// Produces artifacts/natives/&lt;library&gt;/&lt;rid&gt;: the runtime's files (taken from an official artifact or built from
+/// the pinned sources), the library's licence, SHA256SUMS and build.json (key, revision, toolchain).
+/// </summary>
+internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher fetcher, string work)
+{
+    public const string Record = "build.json";
+
+    /// <summary>
+    /// The cache key of one runtime: every input that decides its bytes (the driver's sources, the pinned revision and
+    /// archives, the runtime's recipe, the toolchain's identity). CI reuses a cached runtime exactly when it is equal.
+    /// </summary>
+    public string Key(string rid)
+    {
+        var entry = manifest.Runtime(rid);
+        var inputs = new
+        {
+            driver = Hashing.Driver(),
+            library = manifest.Name,
+            commit = manifest.Upstream.Commit,
+            source = entry.Build is null ? null : manifest.Upstream.Source.Sha256,
+            license = manifest.Upstream.License,
+            rid,
+            entry,
+            toolchain = entry.Build is { } build ? toolchains.Describe(build.Toolchain) : null,
+        };
+        return $"{manifest.Name}-{rid}-{manifest.Upstream.Commit[..12]}-{Hashing.Sha256(JsonText.Canonical(inputs))[..16]}";
+    }
+
+    /// <summary>Makes the runtime's output unless it is already there with the same key and intact files.</summary>
+    public string Make(string rid, bool force = false)
+    {
+        var entry = manifest.Runtime(rid);
+        var key = Key(rid);
+        var output = Repository.Output(manifest.Name, rid);
+        if (!force && IsCurrent(output, key))
+        {
+            Console.Error.WriteLine($"{manifest.Name} {rid}: up to date ({key}).");
+            return output;
+        }
+        var stage = output + ".tmp";
+        if (Directory.Exists(stage)) Directory.Delete(stage, recursive: true);
+        Directory.CreateDirectory(stage);
+        string? toolchain = null;
+        List<string>? packages = null;
+        if (entry.Official is { } official) Acquire(official, stage);
+        else
+        {
+            var build = entry.Build!;
+            toolchain = toolchains.Describe(build.Toolchain);
+            packages = Compile(rid, build, stage);
+        }
+        if (!File.Exists(Path.Combine(stage, "LICENSE.txt"))) File.Copy(Path.Combine(Sources(), manifest.Upstream.License), Path.Combine(stage, "LICENSE.txt"));
+        CheckGlibc(stage);
+        var sums = Checksums.Write(stage);
+        var record = new BuildRecord(key, manifest.Name, manifest.Upstream.Version, manifest.Upstream.Tag, manifest.Upstream.Commit, rid,
+            entry.Official is not null ? "official" : "build", entry.Official?.Url, toolchain, packages, sums);
+        File.WriteAllText(Path.Combine(stage, Record), JsonText.Write(record));
+        if (Directory.Exists(output)) Directory.Delete(output, recursive: true);
+        Directory.Move(stage, output);
+        Console.Error.WriteLine($"{manifest.Name} {rid}: {output} ({key}).");
+        return output;
+    }
+
+    public static bool IsCurrent(string output, string key)
+    {
+        var path = Path.Combine(output, Record);
+        if (!File.Exists(path)) return false;
+        var record = System.Text.Json.JsonSerializer.Deserialize<BuildRecord>(File.ReadAllText(path), Manifest.Json);
+        return record?.Key == key && Checksums.Verify(output).Count == 0;
+    }
+
+    void Acquire(OfficialArtifact official, string stage)
+    {
+        var extracted = fetcher.Extract(fetcher.Download(official));
+        foreach (var (name, source) in official.Files) Fetcher.Copy(fetcher.Resolve(extracted, source), Path.Combine(stage, name));
+        if (official.License is { } license) Fetcher.Copy(fetcher.Resolve(extracted, license), Path.Combine(stage, "LICENSE.txt"));
+    }
+
+    /// <summary>The pinned sources, extracted, with their commit checked when the archive records it.</summary>
+    public string Sources()
+    {
+        var source = manifest.Upstream.Source;
+        var extracted = fetcher.Extract(fetcher.Download(source));
+        var root = source.Root is null ? extracted : Path.Combine(extracted, source.Root);
+        if (source.CommitFile is { } commitFile)
+        {
+            var recorded = File.ReadAllText(Path.Combine(root, commitFile)).Trim();
+            if (recorded != manifest.Upstream.Commit)
+                throw new NativesException($"the sources record commit {recorded}; the manifest pins {manifest.Upstream.Commit}.");
+        }
+        return root;
+    }
+
+    List<string>? Compile(string rid, BuildRecipe build, string stage)
+    {
+        var sources = Sources();
+        var tree = Path.Combine(work, "build", manifest.Name, rid);
+        if (Directory.Exists(tree)) Directory.Delete(tree, recursive: true);
+        Directory.CreateDirectory(tree);
+        var defines = CacheEntries(build);
+        switch (build.Toolchain)
+        {
+            case "emscripten":
+                BuildEmscripten(sources, tree, build, defines);
+                foreach (var (name, path) in build.Outputs) Fetcher.Copy(Path.Combine(tree, path), Path.Combine(stage, name));
+                return null;
+            case "linux-container":
+                return BuildInContainer(sources, tree, build, defines, stage);
+            default:
+                throw new NativesException($"toolchain {build.Toolchain} cannot build here.");
+        }
+    }
+
+    /// <summary>-D settings: the recipe's options, then every disabled capability as OFF.</summary>
+    internal static List<string> CacheEntries(BuildRecipe build) =>
+        [.. build.Options.Select(o => $"-D{o.Key}={o.Value}"), .. build.Disabled.Select(d => $"-D{d.Option}=OFF")];
+
+    void BuildEmscripten(string sources, string tree, BuildRecipe build, List<string> defines)
+    {
+        var (sdk, node, python, cache) = toolchains.Emscripten.Packs();
+        var exe = OperatingSystem.IsWindows() ? ".exe" : "";
+        var env = new Dictionary<string, string?>
+        {
+            ["DOTNET_EMSCRIPTEN_LLVM_ROOT"] = Path.Combine(sdk, "bin"),
+            ["DOTNET_EMSCRIPTEN_BINARYEN_ROOT"] = sdk,
+            ["DOTNET_EMSCRIPTEN_NODE_JS"] = Path.Combine(node, "bin", "node" + exe),
+            ["EM_CACHE"] = Path.Combine(cache, "emscripten", "cache"),
+            ["EM_FROZEN_CACHE"] = "1",
+            ["PYTHONUTF8"] = "1",
+            ["PATH"] = string.Join(Path.PathSeparator, Path.Combine(sdk, "bin"), Path.Combine(sdk, "emscripten"), Environment.GetEnvironmentVariable("PATH")),
+        };
+        if (python is not null)
+        {
+            env["EMSDK_PYTHON"] = Path.Combine(python, "python" + exe);
+            env["PYTHONPATH"] = python;
+            env["PYTHONHOME"] = null;
+        }
+        var cmake = Tools.CMake();
+        Shell.Run(cmake, [
+            "-S", Slash(sources), "-B", Slash(tree), "-G", "Ninja", $"-DCMAKE_MAKE_PROGRAM={Slash(Tools.Ninja())}",
+            $"-DCMAKE_TOOLCHAIN_FILE={Slash(Path.Combine(sdk, "emscripten", "cmake", "Modules", "Platform", "Emscripten.cmake"))}",
+            $"-DCMAKE_BUILD_TYPE={build.BuildType}", $"-DCMAKE_C_FLAGS={PrefixMap(Slash(sources))}", $"-DCMAKE_CXX_FLAGS={PrefixMap(Slash(sources))}",
+            .. defines], env: env);
+        Shell.Run(cmake, ["--build", Slash(tree)], env: env);
+    }
+
+    List<string> BuildInContainer(string sources, string tree, BuildRecipe build, List<string> defines, string stage)
+    {
+        var container = toolchains.LinuxContainer;
+        var script = new List<string>(container.Setup);
+        if (build.Packages.Count > 0) script.Add(container.Install.Replace("{packages}", string.Join(' ', build.Packages.Select(Sh))));
+        script.Add(string.Join(' ', new[] { "cmake", "-S", "/src", "-B", "/build", "-G", "Ninja", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
+            $"-DCMAKE_C_FLAGS={PrefixMap("/src")}", $"-DCMAKE_CXX_FLAGS={PrefixMap("/src")}" }.Concat(defines).Select(Sh)));
+        script.Add("cmake --build /build");
+        // Copied inside the container with links followed: a library's versioned name and its links become one file.
+        foreach (var (name, path) in build.Outputs) script.Add($"cp -RL {Sh("/build/" + path)} {Sh("/out/" + name)}");
+        script.Add($"{container.PackageList} > /out/.packages");
+        if (!OperatingSystem.IsWindows()) script.Add($"chown -R {Shell.Run("id", ["-u"], capture: true).Trim()}:{Shell.Run("id", ["-g"], capture: true).Trim()} /out /build");
+        Shell.Run(Tools.Docker(), ["run", "--rm", "-v", $"{sources}:/src:ro", "-v", $"{tree}:/build", "-v", $"{stage}:/out",
+            container.Image, "bash", "-euo", "pipefail", "-c", string.Join(" && ", script)]);
+        var list = Path.Combine(stage, ".packages");
+        var packages = File.ReadAllLines(list).Where(l => l.Length > 0).Order(StringComparer.Ordinal).ToList();
+        File.Delete(list);
+        return packages;
+    }
+
+    string PrefixMap(string sources) => $"-ffile-prefix-map={sources}={manifest.Name}";
+
+    /// <summary>Linux libraries must not need a newer C library than the oldest MicroEngine supports.</summary>
+    void CheckGlibc(string stage)
+    {
+        var floor = Version.Parse(toolchains.LinuxContainer.GlibcFloor);
+        foreach (var file in Directory.EnumerateFiles(stage, "*", SearchOption.AllDirectories))
+            if (RequiredGlibc(file) is { } needed && needed > floor)
+                throw new NativesException($"{Path.GetFileName(file)} needs glibc {needed}; MicroEngine supports glibc {floor} and later.");
+    }
+
+    /// <summary>The newest GLIBC_x.y version an ELF file references, or null when it is not ELF or references none.</summary>
+    internal static Version? RequiredGlibc(string file)
+    {
+        var bytes = File.ReadAllBytes(file);
+        if (bytes.Length < 4 || bytes[0] != 0x7F || bytes[1] != (byte)'E' || bytes[2] != (byte)'L' || bytes[3] != (byte)'F') return null;
+        return Regex.Matches(Encoding.Latin1.GetString(bytes), @"GLIBC_(\d+\.\d+(?:\.\d+)?)").Select(m => Version.Parse(m.Groups[1].Value)).DefaultIfEmpty().Max();
+    }
+
+    static string Slash(string path) => path.Replace('\\', '/');
+    static string Sh(string s) => Regex.IsMatch(s, @"^[A-Za-z0-9_./=:+,-]+$") ? s : "'" + s.Replace("'", "'\\''") + "'";
+}
+
+internal sealed record BuildRecord(string Key, string Library, string Version, string Tag, string Commit, string Rid, string Kind,
+    string? Artifact, string? Toolchain, List<string>? Packages, SortedDictionary<string, string> Files);
+
+/// <summary>SHA256SUMS of a runtime's files, in the format sha256sum -c reads.</summary>
+internal static class Checksums
+{
+    public const string File = "SHA256SUMS";
+
+    public static SortedDictionary<string, string> Write(string dir)
+    {
+        var sums = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(dir, file).Replace('\\', '/');
+            if (relative is File or Builder.Record) continue;
+            sums[relative] = Hashing.Sha256File(file);
+        }
+        System.IO.File.WriteAllText(Path.Combine(dir, File), string.Concat(sums.Select(s => $"{s.Value}  {s.Key}\n")));
+        return sums;
+    }
+
+    /// <summary>The files that are missing, changed or unlisted; empty when the folder matches its SHA256SUMS.</summary>
+    public static List<string> Verify(string dir)
+    {
+        var path = Path.Combine(dir, File);
+        if (!System.IO.File.Exists(path)) return [File];
+        var problems = new List<string>();
+        var listed = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var line in System.IO.File.ReadAllLines(path).Where(l => l.Length > 0))
+        {
+            var hash = line[..64];
+            var name = line[66..];
+            listed.Add(name);
+            var file = Path.Combine(dir, name);
+            if (!System.IO.File.Exists(file) || Hashing.Sha256File(file) != hash) problems.Add(name);
+        }
+        foreach (var file in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
+        {
+            var relative = Path.GetRelativePath(dir, file).Replace('\\', '/');
+            if (relative is not (File or Builder.Record) && !listed.Contains(relative)) problems.Add(relative);
+        }
+        return problems;
+    }
+}

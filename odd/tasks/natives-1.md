@@ -38,7 +38,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | ID | Specs | Route | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | T0 | S9, S3, S6, S7 | inline | done | NATIVES-1 §4–§9, ADR 0084, ADR 0083 accepted; commit 4945e072 and the issue-number follow-up on `docs/sdl-1` |
-| T1 N1 #258 | S1, S5, S7 | inline | pending | |
+| T1 N1 #258 | S1, S5, S7 | inline | done locally; CI not run | branch `feat/natives-n1` (stacked on `docs/sdl-1`); see L3 |
 | T2 N2 #259 | S2, S3, S5 | inline | pending | |
 | T3 N3 #260 | S4, S5, S8 | inline | pending | |
 | T4 S1 #261 | S2, S4, S8 | inline | pending | |
@@ -74,4 +74,22 @@ Quoted fragments are the owner's words, verbatim (L1).
   #261. Nothing implemented; no engine code changed.
 - L2b (2026-12-05): the SDL and pipeline ADRs were renumbered 0083 and 0084: 0082 belongs to the browser audio
   change (PR #257). Quotes of the owner keep the number they used.
-- Next: T1 (#258) on a `feat/natives-n1` branch from `main` once `docs/sdl-1` is merged, or stacked on it.
+- L3 (2026-12-05, owner): "Start N1 stacked". T1 on `feat/natives-n1`, stacked on `docs/sdl-1`.
+  Built: `natives/` with the driver `natives/MicroEngine.Natives` (check, list, fetch, build, key, verify, pack,
+  outdated), `toolchains.json` (AlmaLinux 9 image pinned by digest, glibc 2.34; the .NET workload's Emscripten) and
+  `sdl/native.json` (SDL 3.4.22, commit 4efb4a0d, every hash from the GitHub release's asset digests);
+  `tests/MicroEngine.Natives.Tests` (15 tests, one seen failing when the reason check was removed);
+  `.github/workflows/natives.yml`, called by `ci.yml` through a new planner check `natives` and by `validate.yml`.
+  Run on this Windows machine: every SDL runtime made — win-x64, osx-arm64, ios-arm64, iossimulator-arm64,
+  android-arm64, android-x64 from the official artifacts (the dmg read with 7-Zip; the source tarball's `.git-hash`
+  matches the pin); browser-wasm built with Emscripten 3.1.56 from the workload (camera on, symbols present, no build
+  path in the archive); linux-x64 built in Docker (every video and audio backend on, newest glibc symbol 2.34, no build
+  path); `natives verify sdl` ok on all eight; `natives pack sdl` made the Desktop, Browser, Android and iOS packages,
+  contents read. Planner tests (`node --test .github/scripts/*.test.mjs`) pass; `actionlint` clean;
+  `dotnet build MicroEngine.slnx -c Release` 0 warnings. No engine code changed and nothing uses these natives yet.
+  Not run: `natives.yml` on GitHub (needs a push or a pull request, the owner's call); the dmg read with the
+  runner's 7-Zip; loading any of these binaries in the engine on any platform (S1, #261); the packages consumed by
+  a .NET Android, iOS or browser build (S1).
+  Open for later stages: Android `libSDL3.so` from the AAR is unstripped (about 12 MB); the iOS framework carries
+  headers and CMake files; actions are still pinned by tag (U1, #263); dnf packages are recorded, not pinned.
+- Next: T2 (#259), bindings generation.

@@ -1,0 +1,163 @@
+# Native dependencies (ADR 0084, natives/README.md): every runtime of every library described by
+# natives/<library>/native.json, made by the driver natives/MicroEngine.Natives the same way developers run it.
+# ci.yml calls it when the planner's natives check is needed (.github/scripts/changes.mjs); it is also started by hand.
+#   plan      the runtimes to make (`natives list --json`), one job each
+#   runtime   official artifacts downloaded and extracted, the rest built (Linux in the pinned container, the browser
+#             with the .NET workload's Emscripten); every download hash-checked; cached by `natives key` (every input of
+#             the runtime's bytes), a cache hit verified against SHA256SUMS and its key; uploaded as natives-<lib>-<rid>
+#   pack      one NuGet package per platform family and library, from runtimes whose SHA256SUMS still hold; kept as the
+#             workflow artifact natives-packages (7 days), never pushed anywhere; records the evidence of the check
+# All runtimes are made on Linux runners: official Apple artifacts are read with 7-Zip, nothing is compiled for Apple.
+# Nothing here publishes anything: the artifacts expire and no package is pushed.
+name: natives
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to check out
+        type: string
+        required: true
+      evidence:
+        description: Upload evidence of the passed check
+        type: boolean
+        default: false
+      key:
+        description: The evidence key of the natives check (.github/scripts/evidence.mjs)
+        type: string
+        default: ''
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Native runtimes
+    runs-on: ubuntu-latest
+    outputs:
+      runtimes: ${{ steps.list.outputs.runtimes }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Manifests
+        id: list
+        run: |
+          dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
+          dotnet "$RUNNER_TEMP/natives/natives.dll" check | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "runtimes=$(dotnet "$RUNNER_TEMP/natives/natives.dll" list --json)" >> "$GITHUB_OUTPUT"
+
+  runtime:
+    name: ${{ matrix.library }} ${{ matrix.rid }}
+    needs: plan
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.runtimes) }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Driver
+        run: |
+          dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
+          echo "MICROENGINE_NATIVES_WORK=$RUNNER_TEMP/natives-work" >> "$GITHUB_ENV"
+          echo "MICROENGINE_WEB_TOOLS=$RUNNER_TEMP/web-tools" >> "$GITHUB_ENV"
+      # The browser toolchain is the .NET workload's Emscripten, installed by web/setup.sh (cached like the web jobs).
+      - uses: actions/cache@v4
+        if: matrix.toolchain == 'emscripten'
+        with:
+          path: ${{ runner.temp }}/web-tools
+          key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
+      - name: Web toolchain
+        if: matrix.toolchain == 'emscripten'
+        run: bash web/setup.sh --no-sdl
+      - name: Cache key
+        id: key
+        run: |
+          key=$(dotnet "$RUNNER_TEMP/natives/natives.dll" key "${{ matrix.library }}" "${{ matrix.rid }}")
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "Cache key: \`$key\`" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}
+          key: natives-${{ steps.key.outputs.key }}
+      - name: Make
+        run: dotnet "$RUNNER_TEMP/natives/natives.dll" build "${{ matrix.library }}" "${{ matrix.rid }}"
+      - name: Verify
+        run: |
+          dotnet "$RUNNER_TEMP/natives/natives.dll" verify "${{ matrix.library }}" "${{ matrix.rid }}"
+          cd "artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}"
+          sha256sum -c SHA256SUMS > /dev/null
+          {
+            echo "### ${{ matrix.library }} ${{ matrix.rid }} $([ '${{ steps.cache.outputs.cache-hit }}' = true ] && echo '(cached)')"; echo
+            echo '```'; cat build.json; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: natives-${{ matrix.library }}-${{ matrix.rid }}
+          path: artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}
+          retention-days: 7
+
+  pack:
+    name: Native packages
+    needs: [plan, runtime]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: natives-*
+          path: ${{ runner.temp }}/runtimes
+      - name: Verify and pack
+        env:
+          RUNTIMES: ${{ needs.plan.outputs.runtimes }}
+          RESULT: ${{ needs.runtime.result }}
+        run: |
+          [ "$RESULT" = success ] || { echo "::error::A runtime was not made ($RESULT)."; exit 1; }
+          dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
+          natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
+          for row in $(echo "$RUNTIMES" | jq -r '.[] | "\(.library)/\(.rid)"'); do
+            mkdir -p "artifacts/natives/$(dirname "$row")"
+            mv "$RUNNER_TEMP/runtimes/natives-${row/\//-}" "artifacts/natives/$row"
+          done
+          { echo "### Native packages"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          for library in $(echo "$RUNTIMES" | jq -r '.[].library' | sort -u); do
+            natives pack "$library" --out "$RUNNER_TEMP/packages" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: natives-packages
+          path: ${{ runner.temp }}/packages
+          retention-days: 7
+      - if: inputs.evidence
+        run: node .github/scripts/evidence.mjs record natives "${{ inputs.key }}" evidence.json
+      - if: inputs.evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: evidence-natives-${{ inputs.key }}
+          path: evidence.json
+          retention-days: 30
+          overwrite: true

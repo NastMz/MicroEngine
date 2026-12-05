@@ -64,6 +64,9 @@ sufficient without previous chats or agent memory.
   folder and the SDK. The samples had a pass of their own
   ([`odd/tasks/demo-modern-1/samples.md`](odd/tasks/demo-modern-1/samples.md)). DEMO-5, DEMO-6 and DEMO-7 (issues
   #114 to #116) are the next games and are not started.
+- Native dependencies ([`natives/`](natives/README.md), ADR 0084): libraries consumed from upstream are described
+  as data (`natives/<library>/native.json`) and made by one driver; SDL 3.4.22 is the first (ADR 0083), not yet used
+  by the engine. The record is [`odd/tasks/natives-1.md`](odd/tasks/natives-1.md) (issues #254, #258–#264).
 - CI ([docs/ci.md](docs/ci.md), ADR 0013): `ci.yml` runs the checks a change needs, once per content (evidence),
   the SDK check included; `validate.yml` runs everything on demand; `platforms.yml` holds the monthly and manual
   macOS, Android and iOS experiments of [`platforms/`](platforms/README.md), which are not supported platforms. Demos
