@@ -9,7 +9,7 @@ Test runner: `dotnet test tests/Samples.Tests -c Release`.
 ## Result
 
 Six replacements in 19 source files (four project files change one comment), 75 lines added and 103 removed under
-`samples/`. Five of the six change no picture; the sixth (the Tiled level's hero) changes one capture of three. Three
+`samples/`. Five of the six change no picture; the sixth (the Tiled level's hero) changes one capture of three. Two
 engine gaps are listed at the end.
 
 ## Decisions
@@ -29,7 +29,7 @@ Lines are the file's line count before and after.
 | PhysicsPlayground: sparks, dust and flash kept as lists of structs | **Kept, not verifiable here.** `ParticleSystem` could hold them, but the sample needs the Box2D native library, which this machine does not have, so no capture could prove the change | - |
 | Examples, `LayerExample` banner | **Kept**: it teaches a layer's offset and opacity driven by tweens | - |
 | Examples, `SettingsExample` (slider, toggle, choice) and `InventoryExample` (`ItemSlot`) | **Kept**: they teach writing a widget. Gap 2 | - |
-| Examples, `RebindExample`, `GamepadExample`, `MouseActionsExample`: the list of an action's controls built by hand | **Kept.** `Prompts` names the control of the device in use, not all of them. Gap 3 | - |
+| Examples, `RebindExample`, `GamepadExample`, `MouseActionsExample`: the list of an action's controls built by hand | **Kept, and not a gap** (corrected at the closure, 2026-12-05): `Prompts.TextAll(action, separator, device)` and `Prompts.All(action, device)` give every control bound to an action on one device, the mouse's with the keyboard's ([Showing controls](../../../docs/manual/input.md#showing-controls-to-the-player)). These three examples print the bindings as data (`GetBindings`), which is what a page about bindings teaches; a rebinding screen that shows names can call `TextAll` once per device | - |
 | Examples, `MenuExample`, `PixelMenuExample`: focus moved to the widget under the pointer by comparing the hovered one each step | **Kept.** Gap 1 | - |
 | Examples: invariant-culture number formatting (`MusicTime`, `MouseActions`, `StateMachine`) | **Kept**: the examples show fractions; the engine's fonts take the text as given | - |
 | GemGarden: `_timeLeft` of a round, the hero's hurt time, the slime's clock; `PlatformerExample` coin bob | **Kept**: game rules on plain objects that have no scene clock of their own | - |
@@ -70,5 +70,6 @@ HUD pages, `docs/manual/text.md` and `docs/examples/focused.md`.
    move the focus to it, because a `UiRoot` has no option that makes focus follow the pointer.
 2. A developer making a settings screen has to write the slider, the toggle and the choice between values, because the
    engine's widgets are labels, buttons, panels, stacks, grids, scroll views and text fields.
-3. A developer making a rebinding screen has to build the text of every control bound to an action, because the
-   prompts name only the control of the device in use.
+
+A third gap was listed here and was wrong: "the text of every control bound to an action". `Prompts.TextAll` gives it
+per device (see the row of `RebindExample` above); what a game writes is one call per device it wants to show.
