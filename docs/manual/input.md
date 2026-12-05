@@ -869,7 +869,9 @@ simulation step has read it (see `RaylibInput.CollectTaps` in
 [`SdlInput.cs`](../../src/MicroEngine.Sdl/SdlInput.cs)); touch taps are kept the same way. A press
 shorter than a frame (a key, a gamepad button or a touch control) is down in exactly one step, the first that reads it,
 and released in the next, even when the frame catches up with several steps; a press still held stays down in every
-step. The engine's loop calls `VirtualControls.EndUpdate()` after each step for the touch controls; code that samples
+step. Several presses of one control between two steps (a held key released and pressed again, two quick taps, gathered
+by a slow frame) are each read by a step of their own: a press waits until a step has read its control up, and the
+events after it wait with it, in order. The engine's loop calls `VirtualControls.EndUpdate()` after each step for the touch controls; code that samples
 `VirtualControls` itself calls it after each of its steps.
 
 ## Scripted input

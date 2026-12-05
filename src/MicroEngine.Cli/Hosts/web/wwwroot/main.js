@@ -361,6 +361,7 @@ window.microengine = {
   captures: () => exports?.WebHost.Captures() ?? [],
   capture: name => exports?.WebHost.CaptureData(name) ?? '',
   controls: () => exports?.WebHost.Controls() ?? '',
+  presses: () => exports?.WebHost.Presses() ?? '',
 };
 
 async function load() {

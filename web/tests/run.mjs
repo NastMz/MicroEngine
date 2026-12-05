@@ -4,7 +4,8 @@
 //
 // Suites (default: platform scripts):
 //   platform  per game: loading, start by gesture, audio under a blocking autoplay policy, 60 updates/s, held,
-//             released and very short key presses (also read by a frame that catches up with several updates), focus loss, browser keys, saves across reload, corrupt and
+//             released and very short key presses (also read by a frame that catches up with several updates), a held key released and
+//             pressed again within one frame, focus loss, browser keys, saves across reload, corrupt and
 //             blocked storage, end and restart without reloading (the storage checks use Neon Rift's and Meadow
 //             Run's saves and run only when --games includes them)
 //   scripts   replays the games' own input scripts (scenarios.json) and stores their captures in --out, to
@@ -217,6 +218,25 @@ async function platform(browser, label, game) {
   check(`${name}: a press shorter than a frame is seen when its frame catches up with several updates`,
     slowFrames.some(e => actionsIn(e).includes('right')),
     `${waitedSlow}; ${slowFrames.length} frames traced${slowFrames.length ? `, first: ${slowFrames[0]}` : ''}`);
+
+  // A held key released and pressed again with no frame between them (a stalled page gathers both): the game must see
+  // a second press, not a key that never moved. The two events are dispatched in one task, so no frame runs between
+  // them; the page's key handlers read the code, as they do for the browser's own events.
+  const pressesOf = async action => Number((await page.evaluate(() => window.microengine.presses()))
+    .split(',').find(p => p.startsWith(`${action}:`))?.split(':')[1] ?? 0);
+  await page.keyboard.down('ArrowRight');
+  await sleep(300);
+  const pressedBefore = await pressesOf('right'), countersAgain = await stats(page);
+  await page.evaluate(() => {
+    const key = type => window.dispatchEvent(new KeyboardEvent(type, { key: 'ArrowRight', code: 'ArrowRight', keyCode: 39, bubbles: true, cancelable: true }));
+    key('keyup');
+    key('keydown');
+  });
+  const waitedAgain = await progress(page, countersAgain, 6);
+  const pressedAgain = await pressesOf('right') - pressedBefore;
+  await page.keyboard.up('ArrowRight');
+  check(`${name}: a held key released and pressed again within one frame is pressed again`, pressedAgain === 1,
+    `${pressedAgain} new presses; ${waitedAgain}`);
 
   await page.keyboard.down('ArrowUp');
   await sleep(300);
