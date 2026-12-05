@@ -101,7 +101,8 @@ Delimited:
 
 - `Wait.Seconds` and tween lengths count in single precision and can last one update more than a timer or a state
   of the same length. Unifying them would move 35 waits and 2 tweens of the demos; it was kept as two named rules
-  (L29, L35). It is an inconsistency a developer can meet, stated in the limitations page.
+  (L29, L35). It is an inconsistency a developer can meet, stated in the limitations page. After this review the
+  owner chose one rule and the recordings were made again: `odd/tasks/exact-flow.md`, ADR 0081.
 - The scene's built-in coroutines, tweens, world and widgets stay fixed members and are not scene systems
   (ADR 0060, L5).
 - No blanket interface over the façade services (L4): the seams are below the façades.
@@ -183,6 +184,7 @@ Delimited:
 - `samples/PhysicsPlayground` could not be captured on the machine of the samples pass (no Box2D native library);
   its particles were left as they were.
 - Trail Duel asks for the older position rule of pixel snapping in one line, so that its CI references stand (L35).
+  After this review it moved to the corner rule and was recorded again (`odd/tasks/exact-flow.md`).
 
 ## 8. No known regression is left untreated or undocumented
 
@@ -289,7 +291,8 @@ None of these has an issue at the time of writing. In the order a developer woul
 3. Reload of assets while developing.
 4. A character pushed out of a solid it starts in; one-way moving platforms with reach; which tile was hit.
 5. Platform variants of a file; multi-page atlases; compressed textures.
-6. One rule for `Wait.Seconds` and tween lengths, when the demos' references can be recorded again.
+6. One rule for `Wait.Seconds` and tween lengths, when the demos' references can be recorded again. Done after
+   this review (`odd/tasks/exact-flow.md`, ADR 0081).
 7. Antialiased shapes on HD canvases; the shader tool on Linux and macOS.
 
 ## The three demos

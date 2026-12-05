@@ -157,10 +157,9 @@ Source: [`games/CourtyardKey/Scenes/TitleScene.cs`](../../games/CourtyardKey/Sce
 
 Any other value throws `InvalidOperationException`. When the scene is popped, its coroutines are stopped.
 
-`Wait.Seconds` counts down in single precision, as a loop written by hand does: at R updates a second it lasts
-`seconds x R` updates, or one more when the steps add up to a hair under the time (at 60 updates a second 0.5 s is 30
-updates and 1 s is 61). A wait that must last an exact number of updates is `Wait.Steps`; a call that must happen on an
-exact update of a time in seconds is a timer ([When a timer is called](#when-a-timer-is-called)).
+`Wait.Seconds` follows the rule timers follow ([When a timer is called](#when-a-timer-is-called)): at R updates a
+second it lasts `seconds x R` updates when that is a whole number and the next whole number when it is not (at 60
+updates a second 0.5 s is 30 updates and 1 s is 60). A wait given in updates is `Wait.Steps`.
 
 Courtyard Key's item-get sequence shows a typical cutscene:
 
@@ -231,10 +230,10 @@ and clear them all; a tween added there advances from the next update.
 ### The time a tween has played
 
 `Elapsed` and `Remaining` give what a tween has played and has left, in seconds (in updates for one added with
-`AddSteps`). `Elapsed` is the exact one; `Remaining` is the length minus `Elapsed` rounded to single precision, so in
-seconds the two may add up to the length's last digit more or less. `Elapsed` is the steps added one at a time in single precision, the number the loop
-`for (t = 0; t < seconds; t += EngineStep)` holds on the same update, so a drawing that works from seconds (a bob, a
-blink, a glow fed to a sine) reads the tween instead of keeping such a loop:
+`AddSteps`). `Elapsed` is the time played as the engine counts it, updates times the step and not a running sum;
+`Remaining` is the length minus `Elapsed` rounded to single precision, so in seconds the two may add up to the
+length's last digit more or less. A drawing that works from seconds (a bob, a blink, a glow fed to a sine) reads the
+tween instead of keeping a clock of its own:
 
 ```csharp
 private Tween? _bubble;
@@ -274,17 +273,11 @@ that stop together are a `Tweener` of their own, which advances only when its `U
   systems (timers, machines) and its `Update`. A tween added anywhere in an update (by a coroutine, a timer or
   `Update`) advances for the first time in the next one, so its values do not depend on where it was added, and the
   coroutine that waits for it goes on in the very update the final value is applied.
-- **Like the loop it replaces.** A tween adds each update's step to its time in single precision and applies
-  `ease(time / duration)`, exactly as this loop does, value for value on every update:
-
-  ```csharp
-  for (float t = 0; t < seconds; t += EngineStep) { apply(ease(t / seconds)); yield return null; }
-  apply(1);
-  ```
-
-  so `yield return Tweens.Add(seconds, apply, ease)` replaces it without moving anything. At R updates a second a
-  tween lasts `seconds x R` updates, or one more when the steps add up to a hair under the length (at 60 updates a
-  second 0.5 s is 30 updates; 0.9 s is 55, the value on the 54th being a hair under 1).
+- **By the rule timers follow.** A tween counts its length, and its delay, as a timer counts a time: at R updates a
+  second it lasts `seconds x R` updates when that is a whole number and the next whole number when it is not (at 60
+  updates a second 0.5 s is 30 updates and 0.9 s is 54), applies `ease(played / seconds)` on each and `ease(1)` on
+  the last. A loop written by hand, `for (t = 0; t < seconds; t += EngineStep)`, adds the steps in single precision
+  and can take one update more (55 for 0.9 s): moving it onto a tween may end it an update earlier.
 - **In updates, when it must be exact.** `Tweens.AddSteps(steps, apply, ease?, done?, delaySteps?)` lasts exactly
   `steps` updates and applies `ease(1 / steps)`, `ease(2 / steps)`... It counts updates, not time: its length in
   seconds changes with the update rate. A tween in seconds takes a delay in updates too
@@ -472,34 +465,33 @@ public override void HashState(StateHasher hash) => hash.Add(_field);
 
 ## How seconds are counted
 
-Every piece that takes a time in seconds counts it one of two ways, and every one of them also takes a time in
+Every piece that takes a time in seconds counts it by one rule, and every one of them also takes a time in
 updates:
 
 | Piece | Counts seconds | At 60 updates a second, 0.9 s and 1 s last | In updates |
 | --- | --- | --- | --- |
 | `Timers.After`, `Timers.Every` | the exact rule: `seconds x R` updates | 54 and 60 | `AfterSteps`, `EverySteps` |
 | A state machine's `After` | the exact rule | 54 and 60 | `AfterSteps` |
-| A tween's length (`Tweens.Add`) | a single-precision sum that reaches the length: `t += step` until `t >= seconds` | 55 and 61 | `AddSteps` |
-| `Wait.Seconds` | a single-precision countdown: `t -= step` until `t <= 0` | 55 and 61 | `Wait.Steps` |
+| A tween's length and delay (`Tweens.Add`) | the exact rule | 54 and 60 | `AddSteps` |
+| `Wait.Seconds` | the exact rule | 54 and 60 | `Wait.Steps` |
 
-The exact rule is the one to write new rules on: its updates can be worked out before running anything
-([When a timer is called](#when-a-timer-is-called)). Tweens and waits keep the arithmetic of the loops they replace
-in a cutscene, so a sequence written as loops moves onto them without moving a frame; they can last one update more
-than the rule when the steps add up to a hair under the time.
+Its updates can be worked out before running anything ([When a timer is called](#when-a-timer-is-called)). A loop
+written by hand adds or subtracts the steps in single precision instead, and can last one update more when they add
+up to a hair under the time.
 
-`StepCount` turns seconds into updates by each of those ways, at a step that stays the same, so any piece can be
-given the count of any other and a length stays written in seconds:
+`StepCount` turns seconds into updates by the rule and by each of those loops, at a step that stays the same, so a
+piece that takes updates can be given the count of a loop it replaces and a length stays written in seconds:
 
 | `StepCount` | The loop it counts | Who counts that way |
 | --- | --- | --- |
-| `Exact(seconds, step)` | none: `seconds / step`, rounded up | timers, a machine's `After` |
-| `SummedTo(seconds, step)` | `t += step; if (t >= seconds)` from 0 | a tween's length |
+| `Exact(seconds, step)` | none: `seconds / step`, rounded up | timers, a machine's `After`, tweens, `Wait.Seconds` |
+| `SummedTo(seconds, step)` | `t += step; if (t >= seconds)` from 0 | an ease loop kept by hand |
 | `SummedPast(seconds, step)` | `t += step; if (t > seconds)` from 0 | a timer kept by hand with `>` |
-| `CountedDown(seconds, step)` | `t -= step; if (t <= 0)` from `seconds` | `Wait.Seconds`, a countdown kept by hand |
+| `CountedDown(seconds, step)` | `t -= step; if (t <= 0)` from `seconds` | a countdown kept by hand |
 
 ```csharp
-yield return Wait.Steps(StepCount.Exact(1f, EngineStep));                     // 60 updates at 60 a second, not 61
-Tweens.AddSteps(StepCount.Exact(0.9f, EngineStep), t => _fade = t);           // 54, where Tweens.Add(0.9f, ...) is 55
+yield return Wait.Steps(StepCount.CountedDown(1f, EngineStep));               // 61 updates at 60 a second: the countdown this wait replaces
+Tweens.AddSteps(StepCount.SummedTo(0.9f, EngineStep), t => _fade = t);        // 55: the ease loop this tween replaces
 Timers.EverySteps(StepCount.CountedDown(0.9f, EngineStep), Beat);             // 55: the countdown this timer replaces
 ```
 

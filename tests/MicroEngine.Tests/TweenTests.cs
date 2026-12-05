@@ -330,19 +330,7 @@ public sealed class TweenTests
         Assert.AreEqual(1f, scaled);
     }
 
-    /// <summary>Trail Duel's tween, as its battle scene writes it: an ease loop a cutscene waits for.</summary>
-    private static IEnumerator HandWrittenTween(float seconds, Action<float> apply, Func<float, float>? ease, float engineStep)
-    {
-        ease ??= Ease.OutQuad;
-        for (float t = 0; t < seconds; t += engineStep)
-        {
-            apply(ease(Math.Clamp(t / seconds, 0, 1)));
-            yield return null;
-        }
-        apply(1);
-    }
-
-    /// <summary>The lengths and easings of the 24 tweens of Trail Duel's battle, and the fades of Courtyard Key.</summary>
+    /// <summary>Lengths and easings a game's cutscenes use: battle effects, fades, slides.</summary>
     private static readonly (float Seconds, Func<float, float>? Ease)[] DemoTweens =
     [
         (0.09f, Ease.InQuad), (0.12f, null), (0.12f, null), (0.15f, null), (0.16f, null), (0.22f, null), (0.25f, Ease.InQuad),
@@ -353,44 +341,40 @@ public sealed class TweenTests
     ];
 
     [TestMethod]
-    public void A_yielded_tween_replaces_trail_duels_ease_loop_value_for_value_on_every_update()
+    public void A_yielded_tween_applies_one_value_an_update_for_the_updates_of_the_exact_rule_and_the_cutscene_goes_on()
     {
         foreach (int rate in new[] { 60, 50, 144 })
         {
             float step = (float)(1.0 / rate);
             foreach (var (seconds, ease) in DemoTweens)
             {
-                // The cutscene as the game writes it, and as one line on the engine's tween; then a marker for the
-                // update each goes on in.
-                var byHand = new List<string>();
-                var byEngine = new List<string>();
-                int update = 0;
-                var handRunner = new CoroutineRunner();
-                var engineRunner = new CoroutineRunner();
+                var applied = new List<(int Update, float Value)>();
+                int update = 0, wentOn = 0;
+                var runner = new CoroutineRunner();
                 var tweener = new Tweener();
-                IEnumerator Hand()
+                IEnumerator Cutscene()
                 {
                     yield return Wait.Steps(2);
-                    yield return HandWrittenTween(seconds, t => byHand.Add($"{update}:{BitConverter.SingleToInt32Bits(t):x8}"), ease, step);
-                    byHand.Add($"{update}:on");
+                    yield return tweener.Add(seconds, t => applied.Add((update, t)), ease);
+                    wentOn = update;
                 }
-                IEnumerator Engine()
-                {
-                    yield return Wait.Steps(2);
-                    yield return tweener.Add(seconds, t => byEngine.Add($"{update}:{BitConverter.SingleToInt32Bits(t):x8}"), ease);
-                    byEngine.Add($"{update}:on");
-                }
-                handRunner.Start(Hand());
-                engineRunner.Start(Engine());
+                runner.Start(Cutscene());
                 for (update = 1; update <= rate * 3; update++)
                 {
-                    handRunner.Update(step);
                     tweener.Update(step);
-                    engineRunner.Update(step);
+                    runner.Update(step);
                 }
-                Assert.AreEqual(0, engineRunner.Count);
-                Assert.IsTrue(byHand.Count > 3);
-                CollectionAssert.AreEqual(byHand, byEngine, $"{seconds} s at {rate} updates a second");
+                string at = $"{seconds} s at {rate} updates a second";
+                int length = StepCount.Exact(seconds, step);
+                var curve = ease ?? Ease.OutQuad;
+                // Added on update 3 with its starting value, then one value on each of the next `length` updates.
+                Assert.AreEqual(1 + length, applied.Count, at);
+                Assert.AreEqual((3, curve(0f)), applied[0], at);
+                for (int k = 1; k < length; k++)
+                    Assert.AreEqual((3 + k, curve((float)(k / (double)rate) / seconds)), applied[k], $"{at}, value {k}");
+                Assert.AreEqual((3 + length, curve(1f)), applied[^1], at);
+                Assert.AreEqual(3 + length, wentOn, $"{at}: the line after the tween runs on the update of its final value");
+                Assert.AreEqual(0, runner.Count);
             }
         }
     }

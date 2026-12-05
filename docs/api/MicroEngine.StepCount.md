@@ -25,8 +25,8 @@ public static class StepCount
 ```csharp
 // The heartbeat was: if ((_beat -= dt) <= 0) { _beat = 0.9f; Beat(); }      55 updates at 60 a second
 Timers.EverySteps(StepCount.CountedDown(0.9f, EngineStep), Beat);
-// A wait that follows the exact rule instead of counting down:              60 updates, not 61
-yield return Wait.Steps(StepCount.Exact(1f, EngineStep));
+// The pause was: for (t = 1f; t > 0; t -= dt) yield return null;            61 updates at 60 a second
+yield return Wait.Steps(StepCount.CountedDown(1f, EngineStep));
 ```
 
 ## Remarks
@@ -42,8 +42,8 @@ a number, a step of zero) and a count that an <code>int</code> does not hold or 
 are `ArgumentOutOfRangeException`, so a step read from a corrupt file cannot stall a game here.
 </p>
 <p>
-Which piece counts how: timers and a machine's <code>After</code> follow [Exact](MicroEngine.StepCount.md#MicroEngine_StepCount_Exact_System_Single_System_Single_); a tween's length follows
-[SummedTo](MicroEngine.StepCount.md#MicroEngine_StepCount_SummedTo_System_Single_System_Single_); <code>Wait.Seconds</code> follows [CountedDown](MicroEngine.StepCount.md#MicroEngine_StepCount_CountedDown_System_Single_System_Single_).
+Which piece counts how: timers, a machine's <code>After</code>, a tween's length and delay and <code>Wait.Seconds</code> all
+follow [Exact](MicroEngine.StepCount.md#MicroEngine_StepCount_Exact_System_Single_System_Single_). The other three count loops a game writes by hand.
 </p>
 
 ## Methods
@@ -51,7 +51,7 @@ Which piece counts how: timers and a machine's <code>After</code> follow [Exact]
 ### <a id="MicroEngine_StepCount_CountedDown_System_Single_System_Single_"></a> CountedDown\(float, float\)
 
 The loop <code>t -= step; if (t &lt;= 0)</code> from <code>t = seconds</code>, in single precision: the update on which a
-countdown runs out. It is how long <code>Wait.Seconds(seconds)</code> lasts.
+countdown runs out.
 
 ```csharp
 public static int CountedDown(float seconds, float step)
@@ -79,8 +79,9 @@ An argument is not a finite number in its range, or the countdown never runs out
 
 ### <a id="MicroEngine_StepCount_Exact_System_Single_System_Single_"></a> Exact\(float, float\)
 
-The engine's rule, which timers and a state machine's <code>After</code> follow: <code>seconds / step</code> updates when that
-is a whole number, the next whole number when it is not; zero seconds is one update.
+The engine's rule, which timers, a state machine's <code>After</code>, tweens and <code>Wait.Seconds</code> follow:
+<code>seconds / step</code> updates when that is a whole number, the next whole number when it is not; zero seconds is
+one update.
 
 ```csharp
 public static int Exact(float seconds, float step)
@@ -138,7 +139,7 @@ An argument is not a finite number in its range, or the sum never gets there in 
 ### <a id="MicroEngine_StepCount_SummedTo_System_Single_System_Single_"></a> SummedTo\(float, float\)
 
 The loop <code>t += step; if (t &gt;= seconds)</code> from <code>t = 0</code>, in single precision: the update on which the sum
-first reaches the time. It is how long a tween of <code class="paramref">seconds</code> lasts after it is added.
+first reaches the time: an ease loop kept by hand.
 
 ```csharp
 public static int SummedTo(float seconds, float step)

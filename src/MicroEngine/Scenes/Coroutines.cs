@@ -7,10 +7,10 @@ namespace MicroEngine.Scenes;
 public static class Wait
 {
     /// <summary>
-    /// Pauses the coroutine for <paramref name="seconds"/> of update time. The wait counts down in single precision, as
-    /// a loop written by hand does: at R updates a second it lasts <c>seconds x R</c> updates, or one more when the
-    /// steps add up to a hair under the time (0.5 seconds at 60 is 30 updates, 1 second is 61). For a wait of an exact
-    /// number of updates use <see cref="Steps"/>.
+    /// Pauses the coroutine for <paramref name="seconds"/> of update time, by the rule timers and state machines
+    /// follow (<see cref="StepCount.Exact"/>): at R updates a second it lasts <c>seconds x R</c> updates when that is a
+    /// whole number and the next whole number when it is not (0.5 seconds at 60 is 30 updates, 1 second is 60). Zero
+    /// seconds is the next update. For a wait given in updates use <see cref="Steps"/>.
     /// </summary>
     public static WaitSeconds Seconds(float seconds) => new(seconds);
     /// <summary>Pauses the coroutine until <paramref name="condition"/> returns true; checked once per update.</summary>
@@ -45,7 +45,9 @@ public sealed class CoroutineRunner : IStateHashed
     private sealed class Routine(IEnumerator root)
     {
         public readonly Stack<IEnumerator> Stack = new([root]);
-        public float Wait;
+        public bool Waiting;     // for WaitFor seconds, counted from WaitFrom on the runner's clock
+        public double WaitFrom;
+        public double WaitFor;
         public int Steps;
         public Func<bool>? Until;
         public Tween? Tween;
@@ -54,6 +56,7 @@ public sealed class CoroutineRunner : IStateHashed
 
     private readonly List<Routine> _routines = [];
     private readonly List<Routine> _added = [];
+    private StepClock _clock;
 
     /// <summary>Number of coroutines that are running or waiting to start.</summary>
     public int Count => _routines.Count(r => !r.Cancelled) + _added.Count;
@@ -79,16 +82,25 @@ public sealed class CoroutineRunner : IStateHashed
     }
 
     /// <summary>Advances every coroutine by one step. A scene calls this for its own <see cref="Scene.Coroutines"/>; call it yourself only for a runner you created.</summary>
-    /// <param name="dt">Elapsed time in seconds, consumed by <see cref="Wait.Seconds"/>.</param>
+    /// <param name="dt">
+    /// Elapsed time in seconds, counted by <see cref="Wait.Seconds"/>. A step that is no time (zero, negative, infinite,
+    /// not a number) counts nothing: a coroutine that waits for seconds goes on waiting.
+    /// </param>
     /// <exception cref="InvalidOperationException">A coroutine yielded a value other than null, a wait instruction, a tween or an <see cref="IEnumerator"/>.</exception>
     public void Update(float dt)
     {
         _routines.AddRange(_added);
         _added.Clear();
+        bool timed = _clock.Advance(dt);
         foreach (var r in _routines)
         {
             if (r.Cancelled) continue;
-            if (r.Wait > 0) { r.Wait -= dt; if (r.Wait > 0) continue; }
+            if (r.Waiting)
+            {
+                // The comparison a timer makes: reached within the clock's reach, never an update early.
+                if (!timed || _clock.Now - r.WaitFrom < r.WaitFor - _clock.Reach(r.WaitFor)) continue;
+                r.Waiting = false;
+            }
             if (r.Steps > 0 && --r.Steps > 0) continue;
             if (r.Until is not null) { if (!r.Until()) continue; r.Until = null; }
             if (r.Tween is not null) { if (!r.Tween.IsFinished) continue; r.Tween = null; }
@@ -99,7 +111,14 @@ public sealed class CoroutineRunner : IStateHashed
                 switch (top.Current)
                 {
                     case null: break;
-                    case WaitSeconds w: r.Wait = w.Seconds; break;
+                    case WaitSeconds w:
+                        if (w.Seconds > 0)
+                        {
+                            r.Waiting = true;
+                            r.WaitFrom = _clock.Now;
+                            r.WaitFor = StepClock.Meant(w.Seconds);
+                        }
+                        break;
                     case WaitSteps s: if (s.Steps > 0) r.Steps = s.Steps; else continue; break;
                     case WaitUntil u: if (!u.Condition()) r.Until = u.Condition; else continue; break;
                     case Tween tween: if (!tween.IsFinished) r.Tween = tween; else continue; break;
@@ -125,7 +144,7 @@ public sealed class CoroutineRunner : IStateHashed
         {
             if (r.Cancelled) continue;
             hash.Add(r.Stack.Count);
-            hash.Add(r.Wait);
+            hash.Add(r.Waiting ? (float)(r.WaitFor - (_clock.Now - r.WaitFrom)) : 0f);
             hash.Add(r.Steps);
             hash.Add(r.Until is not null);
             hash.Add(r.Tween is not null);
@@ -166,6 +185,8 @@ public sealed class Tween
     internal float Time;
     internal float Delay;
     internal int DelaySteps;  // updates of delay left, for a tween in seconds
+    internal StepClock Clock; // the time a tween in seconds was stepped, its delay included
+    internal double StartedAt; // on Clock, when the delay ended
     internal bool Held;
     internal bool InSteps;
     internal bool Scaled;
@@ -187,10 +208,9 @@ public sealed class Tween
     /// <summary>
     /// What the tween has played, in the unit of its length: seconds for one added with <see cref="Tweener.Add"/>,
     /// updates for one added with <see cref="Tweener.AddSteps"/>; 0 while it waits for its delay, its length once it
-    /// reached its end. In seconds it is the steps added one at a time in single precision, the number a loop
-    /// <c>for (t = 0; t &lt; seconds; t += step)</c> holds on the same update: what a drawing that works from seconds
-    /// (a bob, a blink, a sine) reads instead of keeping such a loop. Of this and <see cref="Remaining"/> it is the
-    /// exact one: bit for bit that loop's number.
+    /// reached its end. In seconds it is the time played as the engine counts it (updates times the step, not a
+    /// running single-precision sum): what a drawing that works from seconds (a bob, a blink, a sine) reads instead of
+    /// keeping a clock of its own.
     /// </summary>
     public float Elapsed => Time;
 
@@ -270,11 +290,11 @@ public sealed class Tween
 /// clear them all.
 /// </para>
 /// <para>
-/// A tween in seconds adds each update's step to its time in single precision, exactly as the loop
-/// <c>for (t = 0; t &lt; seconds; t += step)</c> does, and applies <c>ease(t / seconds)</c>: it replaces such a loop value
-/// for value. At R updates a second it lasts <c>seconds x R</c> updates, or one more when the steps add up to a hair
-/// under the length (0.5 seconds at 60 is 30 updates; 0.9 is 55, the 54th value being a hair under 1). A tween in steps
-/// (<see cref="AddSteps"/>) lasts exactly its number of updates.
+/// A tween in seconds counts its length, and its delay, by the rule timers and state machines follow
+/// (<see cref="StepCount.Exact"/>): at R updates a second it lasts <c>seconds x R</c> updates when that is a whole
+/// number and the next whole number when it is not (0.5 seconds at 60 is 30 updates, 0.9 is 54), and applies
+/// <c>ease(played / seconds)</c> on each. A tween in steps (<see cref="AddSteps"/>) lasts exactly its number of
+/// updates.
 /// </para>
 /// </remarks>
 public sealed class Tweener : IStateHashed
@@ -379,18 +399,38 @@ public sealed class Tweener : IStateHashed
                 if (t.Ended || !(t.Scaled ? scaledMoved : moved)) continue;
                 if (t.LostEntity()) { t.Ended = true; continue; }
                 if (t.Held) continue;
-                float step = t.InSteps ? 1 : t.Scaled ? scaledDt : dt;
-                if (!t.Started)
+                bool last;
+                if (t.InSteps)
                 {
-                    if (t.Delay > 0) t.Delay -= step;
-                    if (t.DelaySteps > 0) t.DelaySteps--;
-                    if (t.Delay > 0 || t.DelaySteps > 0) continue;
-                    t.Started = true;
-                    t.Apply(t.Ease(0f));
-                    continue;
+                    if (!t.Started)
+                    {
+                        if (t.Delay > 0) t.Delay -= 1;
+                        if (t.Delay > 0) continue;
+                        t.Started = true;
+                        t.Apply(t.Ease(0f));
+                        continue;
+                    }
+                    t.Time = MathF.Min(t.Time + 1, t.Duration);
+                    last = t.Time >= t.Duration;
                 }
-                t.Time = MathF.Min(t.Time + step, t.Duration);
-                bool last = t.Time >= t.Duration;
+                else
+                {
+                    // Seconds follow the comparison a timer makes: reached within the clock's reach, never an update early.
+                    t.Clock.Advance(t.Scaled ? scaledDt : dt);
+                    if (!t.Started)
+                    {
+                        if (t.DelaySteps > 0) t.DelaySteps--;
+                        double delay = StepClock.Meant(t.Delay);
+                        if ((t.Delay > 0 && t.Clock.Now < delay - t.Clock.Reach(delay)) || t.DelaySteps > 0) continue;
+                        t.Started = true;
+                        t.StartedAt = t.Clock.Now;
+                        t.Apply(t.Ease(0f));
+                        continue;
+                    }
+                    double length = StepClock.Meant(t.Duration), played = t.Clock.Now - t.StartedAt;
+                    last = played >= length - t.Clock.Reach(length);
+                    t.Time = last ? t.Duration : MathF.Min((float)played, t.Duration);
+                }
                 if (last) t.Reached = true;
                 t.Apply(t.Ease(last ? 1f : t.Time / t.Duration));
                 if (last && !t.Ended)
@@ -424,6 +464,7 @@ public sealed class Tweener : IStateHashed
             hash.Add(t.Duration);
             hash.Add(t.Time);
             hash.Add(t.Delay);
+            hash.Add((float)t.Clock.Now);
             hash.Add(t.DelaySteps);
             hash.Add(t.Held);
             hash.Add(t.Started);

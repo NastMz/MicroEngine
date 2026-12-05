@@ -56,12 +56,12 @@ public sealed class TimingTests
     public void TheSceneUncoversOnTheSameUpdates()
     {
         using var h = new Harness("road");
-        Assert.AreEqual("1..30 263364942", Fade(h, 45), "entering");
+        Assert.AreEqual("1..30 263373390", Fade(h, 45), "entering");
         h.Play.Hero.TakeDamage(99, h.Play.Hero.Position);
         h.WaitUntil(() => h.Game.Scenes.Current is GameOverScene, 400, "game over");
         h.Step(60);
         h.Platform.Keys.Set(MicroEngine.Input.Key.Z, true);
-        Assert.AreEqual("2..37 354612654", Fade(h, 60), "continuing");
+        Assert.AreEqual("2..37 354624160", Fade(h, 60), "continuing");
     }
 
     private static string Fade(Harness h, int updates)

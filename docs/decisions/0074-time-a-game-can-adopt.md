@@ -6,6 +6,7 @@ Evidence: [GAPS-TIME](../evaluations/gaps-time.md). Issue NastMz/MicroEngine#218
 Amended by [ADR 0079](0079-flow-a-game-keeps-when-it-moves.md) (2026-12-04): the alternative declined here, time counted as a
 hand-kept float clock, exists as a choice (`SummedTime` on machines, `TimeCounting.Summed` on timers), `StepCount`
 names the ways seconds become updates, and timers and tweens pause.
+Amended by [ADR 0081](0081-one-rule-for-seconds.md) (2026-12-05): `Wait.Seconds` and tweens follow the exact rule.
 
 ## Context
 

@@ -148,7 +148,8 @@ public sealed class DungeonRunTests
         int maxBefore = play.Hero.Health.Max;
         var container = play.Actors.OfType<Pickup>().First(p => p.Kind == PickupKind.HeartContainer);
         h.Step(30);
-        h.WalkTo(container.Position, 600, 3f);
+        // The hero may already stand on it when it appears: it is then taken during the steps above.
+        if (container.Alive) h.WalkTo(container.Position, 600, 3f);
         h.WaitUntil(() => h.DialogueOpen || play.Hero.Health.Max > maxBefore, 300, "the heart container");
         h.ClearDialogue();
         Assert.AreEqual(maxBefore + 2, play.Hero.Health.Max);

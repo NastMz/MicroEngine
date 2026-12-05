@@ -6,6 +6,23 @@ it. Newest first.
 
 ## Next release
 
+### `Wait.Seconds` and tweens in seconds can end one update earlier
+
+`Wait.Seconds`, and the length and the delay of `Tweens.Add`, count by the rule `Timers.After` follows: `seconds x R`
+updates at R updates a second, rounded up. They counted in single precision, as a loop written by hand, and took one
+update more whenever the steps added up to a hair under the time. What a game sees:
+
+- At 60 updates a second, `Wait.Seconds(1)` lasts 60 updates (it was 61), `Wait.Seconds(0.15f)` 9 (it was 10); a
+  tween of 0.9 s lasts 54 (it was 55). Times such as 0.5 s (30) do not change.
+- `Tween.Elapsed` is updates times the step: on the fifth update at 60 a second, `(float)(5 / 60.0)`, where it was the
+  single-precision sum of five steps. The two differ in the last digits.
+- A cutscene made of many waits is shorter by the updates its waits lose, so a recorded input script that presses or
+  captures on a fixed update may find the game a few updates further on. Record such scripts and their reference
+  captures again.
+
+To keep the earlier length of one wait or tween, give it in updates: `Wait.Steps(StepCount.CountedDown(seconds,
+EngineStep))` and `Tweens.AddSteps(StepCount.SummedTo(seconds, EngineStep), ...)`.
+
 ### Effects drawn with `SnapToPixels`: the corner is rounded, not the position
 
 `SpriteEffects.SnapToPixels = true` rounds the frame's top-left corner once, a half going up

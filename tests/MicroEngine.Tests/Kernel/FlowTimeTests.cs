@@ -165,7 +165,7 @@ public sealed class FlowTimeTests
     }
 
     [TestMethod]
-    public void A_wait_lasts_the_countdown_and_a_tween_the_sum()
+    public void A_wait_and_a_tween_last_what_the_exact_rule_says()
     {
         foreach (int rate in Rates)
         {
@@ -183,20 +183,20 @@ public sealed class FlowTimeTests
                 runner.Start(Routine());
                 runner.Update(dt);          // the coroutine starts and yields the wait
                 for (update = 1; resumed == 0; update++) runner.Update(dt);
-                Assert.AreEqual(StepCount.CountedDown(s, dt), resumed, $"Wait.Seconds({s}) at {rate}");
+                Assert.AreEqual(StepCount.Exact(s, dt), resumed, $"Wait.Seconds({s}) at {rate}");
 
                 // A tween: the updates after it is added until its final value.
                 var tweens = new Tweener();
                 int ended = 0;
                 tweens.Add(s, _ => { }, done: () => ended = update);
                 for (update = 1; ended == 0; update++) tweens.Update(dt);
-                Assert.AreEqual(StepCount.SummedTo(s, dt), ended, $"a tween of {s} s at {rate}");
+                Assert.AreEqual(StepCount.Exact(s, dt), ended, $"a tween of {s} s at {rate}");
             }
         }
-        Assert.AreEqual(61, StepCount.CountedDown(1f, 1f / 60f), "Wait.Seconds(1) at 60");
-        Assert.AreEqual(55, StepCount.CountedDown(0.9f, 1f / 60f), "Wait.Seconds(0.9) at 60");
-        Assert.AreEqual(55, StepCount.SummedTo(0.9f, 1f / 60f), "a tween of 0.9 s at 60");
-        Assert.AreEqual(61, StepCount.SummedTo(1f, 1f / 60f), "a tween of 1 s at 60");
+        Assert.AreEqual(61, StepCount.CountedDown(1f, 1f / 60f), "a countdown of 1 s kept by hand at 60");
+        Assert.AreEqual(55, StepCount.CountedDown(0.9f, 1f / 60f), "a countdown of 0.9 s kept by hand at 60");
+        Assert.AreEqual(55, StepCount.SummedTo(0.9f, 1f / 60f), "a sum to 0.9 s kept by hand at 60");
+        Assert.AreEqual(61, StepCount.SummedTo(1f, 1f / 60f), "a sum to 1 s kept by hand at 60");
         Assert.AreEqual(60, StepCount.Exact(1f, 1f / 60f));
         Assert.AreEqual(54, StepCount.Exact(0.9f, 1f / 60f));
     }
