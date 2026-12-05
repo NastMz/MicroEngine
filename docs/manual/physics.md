@@ -857,6 +857,15 @@ normal for each contact that began in the latest step. See [diagnosing a game](d
   diagonals of a tile, and only a capsule character walks on them; a level costs memory by the edges of its outline
   ([Tile levels](#tile-levels)).
 - A query shape is a box, a circle or a standing capsule: no rotated or polygon query shapes.
+- A character whose box starts inside a solid stays there until it moves out: the controller does not push it out.
+  `TileMotion.Move` pushes a box out of the side of a step it starts in, so movers a game places by column ("on the
+  first ground under x") with a box that reaches into the next column keep the helper
+  ([A character](#a-character)).
+- A one-way platform that moves has no reach: `CharacterMotion.LandingReach` is for floors under a falling
+  character and gives no margin at a platform's ends or from inside it. A platform that catches a character a few
+  pixels late is a rule of the game's through `StandOn` ([Ground the game decides](#ground-the-game-decides)).
+- `HitCeiling` and a move's contacts name the shape that was hit, not the tile of a tile shape: a game that needs
+  the cell a head bumped finds it from the character's position.
 - 2D only.
 
 ## Common mistakes

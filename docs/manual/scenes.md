@@ -375,6 +375,10 @@ A repeating timer whose interval is shorter than the step is called once for eve
 `Timers.MaxCallsPerUpdate` (1000) calls in one update; what was due beyond that is dropped, and its next call is one
 interval later.
 
+A repeating timer in seconds has no form that starts counting again from the whole interval at each call, as a
+countdown kept by hand does when it drops what was left over (`t -= dt; if (t <= 0) t = period`). At one update
+rate that count is `EverySteps(StepCount.CountedDown(period, step), ...)`.
+
 `Every` and `EverySteps` take the time of the first call when it is not one interval. `first: 0` is a beat that
 starts at once: it is called on the next update and then one interval after every call, so at 60 updates a second
 `Every(0.5f, Beat, first: 0)` beats on updates 1, 31 and 61 (in updates, `first: 0` and `first: 1` are the same wait).

@@ -496,6 +496,8 @@ and `depth`.
 - A game whose effects live outside a scene makes a `SpriteEffects` of its own and calls its `Update(dt)`.
 - An effect has no rotation and one scale for both axes, and is one clip: a burst of many moving pieces is a
   [particle system](#particles).
+- `Count`, `Busy` and `IsPlaying(effect)` say how many effects are alive and whether a given one is; nothing lists
+  which clips are playing. A game that needs to know keeps the effects `Play` returned.
 
 Source: [`EffectsExample.cs`](../../samples/Examples/Examples/EffectsExample.cs).
 

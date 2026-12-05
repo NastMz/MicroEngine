@@ -369,6 +369,9 @@ summed seconds restores them from the seconds.
 - A way out by seconds follows the rule above at a fixed update rate; with steps of varying length it is taken on the
   first update on which the time reaches it.
 - A way out by steps does not follow slow motion, and its length in seconds changes with the update rate.
+- The time in a state counts up from zero (`Time`, `SummedTime`, `Steps`); there is no remaining time counted down.
+  A countdown shown on screen is the state's length minus its time, which in single precision is not always the
+  number a hand-kept `timer -= dt` holds on the same update.
 
 ## Another library
 
