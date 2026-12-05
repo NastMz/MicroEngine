@@ -3,7 +3,8 @@ using MeadowRun.Art;
 using MeadowRun.Content;
 using MicroEngine;
 using MicroEngine.Kernel;
-using MicroEngine.World;
+using MicroEngine.Physics;
+using MicroEngine.Physics.Tiles;
 
 namespace MeadowRun.Gameplay;
 
@@ -28,23 +29,54 @@ public enum PlayerEvents
 }
 
 /// <summary>
-/// Pip's movement controller. Pure simulation (no drawing, no audio) so feel rules are unit-testable:
-/// acceleration and skid, run modifier, variable jump height, coyote time, jump buffering, apex
-/// hang, terminal velocity, ceiling corner correction, one-way drop-through and moving platforms.
+/// Pip: the engine's character controller over the level's tiles with the feel of <see cref="Motion"/>, and the two
+/// rules that are this game's own, written after each step: a hidden block stops a head that comes up under it, and a
+/// moving platform catches Pip a little before and after he touches it. Pure simulation (no drawing, no audio), so
+/// the feel is unit-testable.
 /// </summary>
 public sealed class Player : IStateHashed
 {
     public const int Width = 12, Height = 14;
+    /// <summary>The layer of the platforms: Pip's body does not collide with it, the game's rule decides when he stands on one.</summary>
+    private const ulong Rides = 1UL << 8;
 
-    public Vector2 Position;
-    public Vector2 Velocity;
+    /// <summary>How Pip moves, from the numbers of <see cref="Tuning"/>.</summary>
+    public static readonly CharacterMotion Motion = new()
+    {
+        // On the ground: two speeds, friction, a skid when turning at speed.
+        MoveSpeed = Tuning.WalkSpeed, Acceleration = Tuning.GroundAccel,
+        RunSpeed = Tuning.RunSpeed, RunAcceleration = Tuning.RunAccel,
+        Deceleration = Tuning.GroundFriction, OverspeedDeceleration = Tuning.GroundFriction,
+        SkidDeceleration = Tuning.SkidDecel, SkidSpeed = 30,
+        // In the air: less steering, little drag, and a run's momentum is kept.
+        AirAcceleration = Tuning.AirAccel, AirDeceleration = Tuning.AirDrag, AirOverspeedDeceleration = 0,
+        // The jump: higher with a run-up, lighter while held, heavier on release, floaty at the top, a fall clamp.
+        JumpSpeed = Tuning.JumpSpeed, RunJumpBonus = Tuning.RunJumpBonus,
+        Gravity = Tuning.RiseGravity,
+        JumpReleaseGravityScale = Tuning.ReleaseGravity / Tuning.RiseGravity,
+        ApexGravityScale = Tuning.ApexGravity / Tuning.RiseGravity, ApexSpeed = Tuning.ApexThreshold,
+        FallGravityScale = Tuning.FallGravity / Tuning.RiseGravity, MaxFallSpeed = Tuning.TerminalVelocity,
+        // Forgiveness: coyote time, a buffered jump, a landing a pixel early, a nudge past a ceiling's corner.
+        CoyoteTime = Tuning.CoyoteTime, JumpBuffer = Tuning.JumpBuffer, LandingReach = 1,
+        CornerCorrection = Tuning.CornerCorrection, CeilingReboundSpeed = 20,
+        // Down and jump drops through a plank; a jump leaves a platform before the platform moves Pip.
+        DropThroughTime = Tuning.DropThroughTime, DropWithJump = true,
+        Order = CharacterStepOrder.ActThenCarry,
+    };
+
+    private readonly Level _level;
+    private readonly TilePhysicsWorld2D _world = new();
+    private readonly CharacterController2D _body;
+    /// <summary>A shape per platform of the stage, in the stage's order, moved to where the platform is before each step.</summary>
+    private readonly List<ShapeId> _rides = [];
+
+    public Vector2 Position { get => _body.Position; set => _body.Position = value; }
+    public Vector2 Velocity { get => _body.Velocity; set => _body.Velocity = value; }
     public int Facing { get; private set; } = 1;
-    public bool Grounded { get; private set; }
-    public bool Skidding { get; private set; }
-    public bool Jumping { get; private set; }
-    public float CoyoteTimer { get; private set; }
-    public float BufferTimer { get; private set; }
-    public float DropTimer { get; private set; }
+    public bool Grounded => _body.IsGrounded;
+    public bool Skidding => _body.IsSkidding;
+    /// <summary>Whether a jump is rising and releasing jump still cuts it short.</summary>
+    public bool Jumping => _body.IsJumping;
     public float LandImpact { get; private set; }
     public float AirTime { get; private set; }
     public IRideable? Riding { get; private set; }
@@ -61,10 +93,28 @@ public sealed class Player : IStateHashed
     public Vector2 Feet => new(Position.X + Width / 2f, Position.Y + Height);
     public Vector2 Center => Bounds.Center;
 
-    public Player(Vector2 position) => Position = position;
+    /// <summary>Pip in <paramref name="level"/>, his top-left corner at <paramref name="position"/>.</summary>
+    public Player(Level level, Vector2 position)
+    {
+        _level = level;
+        // The grid is read at every move, so a broken brick or a sealed gate changes what Pip collides with at once.
+        _world.AddTiles(_world.CreateBody(default, BodyDescription.Static()), level.Grid);
+        var size = new Vector2(Width, Height);
+        _body = CharacterController2D.Create(_world, default, position, size, Motion, mask: CollisionLayers.All & ~Rides, offset: size / 2);
+    }
 
-    /// <summary>Copies the full movement state, for prediction (e.g. AI planning a jump) without touching this player.</summary>
-    public Player Clone() => (Player)MemberwiseClone();
+    /// <summary>Pip's whole movement state (<see cref="Save"/>).</summary>
+    public readonly record struct Saved(CharacterState Body, int Facing, float LandImpact, float AirTime, IRideable? Riding, PlayerEvents Events, (int X, int Y) BumpedTile, float Invulnerable);
+
+    /// <summary>Copies the movement state, to try a move and take it back with <see cref="Restore"/> (a planner trying jumps).</summary>
+    public Saved Save() => new(_body.Snapshot(), Facing, LandImpact, AirTime, Riding, Events, BumpedTile, Invulnerable);
+
+    /// <summary>Puts back a state taken with <see cref="Save"/>.</summary>
+    public void Restore(in Saved saved)
+    {
+        _body.Restore(saved.Body);
+        (Facing, LandImpact, AirTime, Riding, Events, BumpedTile, Invulnerable) = (saved.Facing, saved.LandImpact, saved.AirTime, saved.Riding, saved.Events, saved.BumpedTile, saved.Invulnerable);
+    }
 
     /// <summary>
     /// Hashes the whole movement state: position, velocity, facing, ground and jump flags, the coyote, buffer, drop and
@@ -73,15 +123,16 @@ public sealed class Player : IStateHashed
     /// </summary>
     public void HashState(StateHasher hash)
     {
-        hash.Add(Position);
-        hash.Add(Velocity);
+        var body = _body.Snapshot();
+        hash.Add(body.Position);
+        hash.Add(body.Velocity + Vector2.Zero);   // a zero is +0 whatever sign the controller's arithmetic left on it
         hash.Add(Facing);
         hash.Add(Grounded);
         hash.Add(Skidding);
         hash.Add(Jumping);
-        hash.Add(CoyoteTimer);
-        hash.Add(BufferTimer);
-        hash.Add(DropTimer);
+        hash.Add(body.CoyoteTime);
+        hash.Add(body.JumpBuffer);
+        hash.Add(body.DropThroughTime);
         hash.Add(LandImpact);
         hash.Add(AirTime);
         hash.Add(Riding is not null);
@@ -93,196 +144,101 @@ public sealed class Player : IStateHashed
         hash.Add(Controllable);
     }
 
-    /// <summary>Starts a jump-like launch. When <paramref name="cuttable"/>, releasing jump shortens it (variable height).</summary>
+    /// <summary>Throws Pip upward (a stomp's bounce, a spring). When <paramref name="cuttable"/>, releasing jump shortens it (variable height).</summary>
     public void Launch(float speed, bool cuttable = true)
     {
-        Velocity.Y = -speed;
-        Jumping = cuttable;
-        Grounded = false;
+        _body.Launch(Velocity with { Y = -speed }, cuttable);
         Riding = null;
-        CoyoteTimer = 0;
     }
 
-    public void Step(float dt, PlayerInput input, Level level, IReadOnlyList<IRideable>? rideables = null)
+    /// <summary>One step of Pip with <paramref name="input"/>; <paramref name="rideables"/> are the stage's platforms, where they are now.</summary>
+    public void Step(float dt, PlayerInput input, IReadOnlyList<IRideable>? rideables = null)
     {
-        Events = PlayerEvents.None;
         if (!Controllable) input = default;
-        var grid = level.Grid;
-        int axis = input.Axis;
-        bool wasGrounded = Grounded;
-        float maxSpeed = input.RunHeld ? Tuning.RunSpeed : Tuning.WalkSpeed;
+        PlaceRides(rideables);
+        float top = Position.Y, bottom = top + Height;
+        // Down and jump drops through a plank, not through a platform Pip rides.
+        _body.Step(dt, new CharacterInput(input.Axis, input.JumpPressed, input.JumpHeld, Drop: input.Down && Riding is null, Run: input.RunHeld));
+        if (input.Axis != 0 && !Skidding) Facing = input.Axis;
 
-        // Horizontal acceleration with skid on reversal.
-        Skidding = false;
-        if (Grounded)
-        {
-            if (axis != 0 && Velocity.X != 0 && MathF.Sign(Velocity.X) != axis && MathF.Abs(Velocity.X) > 30)
-            {
-                Velocity.X = MathX.Approach(Velocity.X, 0, Tuning.SkidDecel * dt);
-                Skidding = true;
-                Events |= PlayerEvents.Skid;
-            }
-            else if (axis != 0)
-            {
-                float accel = MathF.Abs(Velocity.X) > maxSpeed ? Tuning.GroundFriction : input.RunHeld ? Tuning.RunAccel : Tuning.GroundAccel;
-                Velocity.X = MathX.Approach(Velocity.X, axis * maxSpeed, accel * dt);
-            }
-            else Velocity.X = MathX.Approach(Velocity.X, 0, Tuning.GroundFriction * dt);
-        }
-        else if (axis != 0)
-        {
-            // Air control keeps run momentum: never slow down toward a lower cap while pushing forward.
-            float target = axis * MathF.Max(maxSpeed, MathF.Sign(Velocity.X) == axis ? MathF.Abs(Velocity.X) : 0);
-            Velocity.X = MathX.Approach(Velocity.X, target, Tuning.AirAccel * dt);
-        }
-        else Velocity.X = MathX.Approach(Velocity.X, 0, Tuning.AirDrag * dt);
-        if (axis != 0 && !Skidding) Facing = axis;
+        var e = _body.Events;
+        Events = ((e & CharacterEvents.Jumped) != 0 ? PlayerEvents.Jumped : 0)
+            | ((e & CharacterEvents.Skidded) != 0 ? PlayerEvents.Skid : 0)
+            | ((e & CharacterEvents.DroppedThrough) != 0 ? PlayerEvents.DroppedThrough : 0);
+        bool ceiling = (e & CharacterEvents.HitCeiling) != 0;
+        if (ceiling) Bump(FindBumpedTile());
 
-        // Jump buffer and coyote time.
-        BufferTimer = input.JumpPressed ? Tuning.JumpBuffer : MathF.Max(0, BufferTimer - dt);
-        CoyoteTimer = Grounded ? Tuning.CoyoteTime : MathF.Max(0, CoyoteTimer - dt);
-        DropTimer = MathF.Max(0, DropTimer - dt);
-        if (BufferTimer > 0 && CoyoteTimer > 0)
+        // A hidden block is no tile of the grid until it is found: a head that comes up from under it, in its column,
+        // finds it. Pip stops under it, where other ceilings send him down.
+        var now = Position;
+        if (ceiling || now.Y < top)
         {
-            bool onOneWayOnly = Grounded && Riding is null && input.Down
-                && !TileMotion.IsOnGround(Bounds, grid, ignoreOneWay: true) && TileMotion.IsOnGround(Bounds, grid);
-            BufferTimer = 0;
-            CoyoteTimer = 0;
-            if (onOneWayOnly)
+            int row = (int)MathF.Floor((ceiling ? now.Y - 0.5f : now.Y) / Level.TileSize), column = (int)MathF.Floor(Center.X / Level.TileSize);
+            float under = (row + 1) * Level.TileSize;
+            if (row >= 0 && top >= under - 0.01f && _level.Tiles[column, row] == Tile.HiddenLife)
             {
-                DropTimer = Tuning.DropThroughTime;
-                Grounded = false;
-                Events |= PlayerEvents.DroppedThrough;
-            }
-            else
-            {
-                float bonus = Tuning.RunJumpBonus * MathF.Min(1, MathF.Abs(Velocity.X) / Tuning.RunSpeed);
-                Launch(Tuning.JumpSpeed + bonus);
-                Events |= PlayerEvents.Jumped;
+                Position = new Vector2(now.X, under);
+                _body.Launch(Velocity with { Y = 0 });
+                Bump((column, row));
             }
         }
 
-        // Gravity: lighter while rising with jump held, heavier on release (variable height), floaty at the apex.
-        float gravity;
-        if (Velocity.Y < 0)
-            gravity = Jumping && !input.JumpHeld ? Tuning.ReleaseGravity
-                : MathF.Abs(Velocity.Y) < Tuning.ApexThreshold ? Tuning.ApexGravity : Tuning.RiseGravity;
-        else gravity = input.JumpHeld && Velocity.Y < Tuning.ApexThreshold && !Grounded ? Tuning.ApexGravity : Tuning.FallGravity;
-        Velocity.Y = MathF.Min(Velocity.Y + gravity * dt, Tuning.TerminalVelocity);
-        if (Velocity.Y >= 0) Jumping = false;
-
-        bool ignoreOneWay = DropTimer > 0;
-        // Ride: apply the platform's own movement first so Pip is carried.
-        if (Riding is { } ride && ride.Delta != Vector2.Zero)
-            Position = TileMotion.Move(Bounds, ride.Delta, grid, null, ignoreOneWay).Position;
-
-        var horizontal = TileMotion.Move(Bounds, new Vector2(Velocity.X * dt, 0), grid, null, ignoreOneWay);
-        Position = horizontal.Position;
-        if (horizontal.HitWall) Velocity.X = 0;
-
-        float dy = Velocity.Y * dt;
-        float previousBottom = Bounds.Bottom;
-        if (dy < 0)
-        {
-            CorrectCorner(dy, grid);
-            if (HiddenBlockAbove(dy, level) is { } hidden)
-            {
-                Position.Y = (hidden.Y + 1) * Level.TileSize;
-                Velocity.Y = 0;
-                Jumping = false;
-                BumpedTile = hidden;
-                Events |= PlayerEvents.HeadBump;
-                dy = 0;
-            }
-        }
-        var vertical = TileMotion.Move(Bounds, new Vector2(0, dy), grid, null, ignoreOneWay);
-        Position = vertical.Position;
-        if (vertical.HitCeiling)
-        {
-            BumpedTile = FindBumpedTile(level);
-            Events |= PlayerEvents.HeadBump;
-            Velocity.Y = 20;
-            Jumping = false;
-        }
-
-        // Moving platforms behave like one-way floors.
+        // A moving platform is a one-way floor with some reach: it catches Pip when his feet were above it (or up to
+        // 2.5 px inside it) and are now within half a pixel over its top or below it, a pixel in from its ends.
         Riding = null;
         if (Velocity.Y >= 0 && rideables is not null)
             for (int i = 0; i < rideables.Count; i++)
             {
-                var r = rideables[i];
-                var b = r.Bounds;
+                var ride = rideables[i];
+                var b = ride.Bounds;
                 if (Bounds.Right <= b.Left + 1 || Bounds.Left >= b.Right - 1) continue;
-                float top = b.Top;
-                if (previousBottom <= top - Math.Min(0, r.Delta.Y) + 2.5f && Bounds.Bottom >= top - 0.5f)
+                if (bottom <= b.Top - Math.Min(0, ride.Delta.Y) + 2.5f && Bounds.Bottom >= b.Top - 0.5f)
                 {
-                    Position.Y = top - Height;
-                    Velocity.Y = 0;
-                    Riding = r;
-                    r.StoodOn();
+                    _body.StandOn(_rides[i], new Vector2(Position.X, b.Top - Height));
+                    Riding = ride;
+                    ride.StoodOn();
                     break;
                 }
             }
 
-        bool onTiles = vertical.HitFloor || (Velocity.Y >= 0 && TileMotion.IsOnGround(Bounds, grid, null, ignoreOneWay));
-        Grounded = onTiles || Riding is not null;
         if (Grounded)
         {
-            if (Velocity.Y > 0) Velocity.Y = 0;
-            if (!wasGrounded)
+            if ((_body.Events & CharacterEvents.Landed) != 0)
             {
                 Events |= PlayerEvents.Landed;
                 LandImpact = MathF.Min(1, AirTime / 0.6f);
             }
             AirTime = 0;
-            Jumping = false;
         }
         else AirTime += dt;
         Invulnerable = MathF.Max(0, Invulnerable - dt);
     }
 
-    /// <summary>Nudges Pip sideways when only the edge of his head would clip a ceiling tile.</summary>
-    private void CorrectCorner(float dy, ICollisionGrid grid)
+    private void Bump((int X, int Y) tile)
     {
-        var up = Bounds.Offset(0, dy);
-        if (!Overlaps(up, grid)) return;
-        for (int s = 1; s <= Tuning.CornerCorrection; s++)
-            for (int dir = -1; dir <= 1; dir += 2)
-            {
-                var shifted = up.Offset(dir * s, 0);
-                if (!Overlaps(shifted, grid) && !Overlaps(Bounds.Offset(dir * s, 0), grid))
-                {
-                    Position.X += dir * s;
-                    return;
-                }
-            }
+        BumpedTile = tile;
+        Events |= PlayerEvents.HeadBump;
     }
 
-    private static bool Overlaps(RectF box, ICollisionGrid grid)
+    /// <summary>Puts each platform's shape where the platform is, so the one Pip stands on carries him by what it moved.</summary>
+    private void PlaceRides(IReadOnlyList<IRideable>? rideables)
     {
-        int ts = grid.TileSize;
-        for (int y = (int)MathF.Floor(box.Top / ts); y <= (int)MathF.Floor((box.Bottom - 0.001f) / ts); y++)
-        for (int x = (int)MathF.Floor(box.Left / ts); x <= (int)MathF.Floor((box.Right - 0.001f) / ts); x++)
-            if ((grid.FlagsAt(x, y) & TileFlags.Solid) != 0) return true;
-        return false;
+        for (int i = 0; i < (rideables?.Count ?? 0); i++)
+        {
+            var bounds = rideables![i].Bounds;
+            if (i == _rides.Count)
+                _rides.Add(_world.AddShape(_world.CreateBody(default, BodyDescription.Kinematic(bounds.Position)), ShapeDescription.Box(bounds.Size, bounds.Size / 2).InLayers(Rides, CollisionLayers.All)));
+            _world.SetPosition(_world.BodyOf(_rides[i]), bounds.Position);
+        }
     }
 
-    private (int X, int Y)? HiddenBlockAbove(float dy, Level level)
-    {
-        float top = Bounds.Top, newTop = top + dy;
-        int row = (int)MathF.Floor(newTop / Level.TileSize);
-        float bottom = (row + 1) * Level.TileSize;
-        if (row < 0 || top < bottom - 0.01f || newTop >= bottom) return null;
-        int cx = (int)MathF.Floor(Center.X / Level.TileSize);
-        return level.Tiles[cx, row] == Tile.HiddenLife ? (cx, row) : null;
-    }
-
-    private (int X, int Y) FindBumpedTile(Level level)
+    /// <summary>The block bumped is the one over the middle of Pip's head, else the one over a corner of it.</summary>
+    private (int X, int Y) FindBumpedTile()
     {
         int row = (int)MathF.Floor((Bounds.Top - 1) / Level.TileSize);
         int center = (int)MathF.Floor(Center.X / Level.TileSize);
-        if (level.IsSolid(center, row)) return (center, row);
+        if (_level.IsSolid(center, row)) return (center, row);
         int left = (int)MathF.Floor(Bounds.Left / Level.TileSize), right = (int)MathF.Floor((Bounds.Right - 0.01f) / Level.TileSize);
-        return level.IsSolid(left, row) ? (left, row) : (right, row);
+        return _level.IsSolid(left, row) ? (left, row) : (right, row);
     }
 }

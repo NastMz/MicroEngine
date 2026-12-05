@@ -55,34 +55,37 @@ internal sealed class Autopilot(int variant = 0)
     private (bool Run, int Hold) _plan;
 
     /// <summary>
-    /// Simulates candidate jumps on a clone of Pip and returns one that lands on safe ground ahead,
+    /// Tries candidate jumps with Pip himself, taking each back, and returns one that lands on safe ground ahead,
     /// preferring solid ground and the nearest landing. Platforms are treated as static (good enough when they are near).
     /// </summary>
     private bool PlanJump(Stage stage)
     {
-        var start = stage.Player;
+        var sim = stage.Player;
+        var start = sim.Save();
+        float startX = sim.Position.X;
         float bestX = float.MinValue;
         bool found = false;
         foreach (bool run in new[] { true, false })
         foreach (int hold in new[] { 24, 12, 6, 2 })
         {
-            var sim = start.Clone();
+            sim.Restore(start);
             var predicted = stage.Platforms.Select(pl => new Predicted(pl)).ToList();
             bool left = false, ok = false;
             for (int f = 0; f < 120; f++)
             {
                 var input = new PlayerInput(false, true, false, f == 0, f < hold, run, false);
                 foreach (var pr in predicted) pr.Advance(stage.Clock + (f + 1) * StageHarness.Dt);
-                sim.Step(StageHarness.Dt, input, stage.Level, predicted);
+                sim.Step(StageHarness.Dt, input, predicted);
                 if (!sim.Grounded) left = true;
                 var flags = TileMotion.TouchedFlags(sim.Bounds, stage.Level.Grid);
                 if ((flags & TileFlags.Hazard) != 0 || sim.Bounds.Top > stage.Level.PixelHeight) break;
-                if (left && sim.Grounded) { ok = sim.Position.X > start.Position.X + 20; break; }
+                if (left && sim.Grounded) { ok = sim.Position.X > startX + 20; break; }
             }
             // Prefer solid ground over platforms, then the nearest safe landing (least risky).
             float score = ok ? (sim.Riding is null ? 10000 : 0) - sim.Position.X : float.MinValue;
             if (ok && score > bestX) { bestX = score; _plan = (run, hold); found = true; }
         }
+        sim.Restore(start);
         return found;
     }
 

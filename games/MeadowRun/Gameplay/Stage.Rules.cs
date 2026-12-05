@@ -245,7 +245,7 @@ internal sealed partial class Stage
 
     private void Bounce(Enemy enemy)
     {
-        Player.Position.Y = enemy.Bounds.Top - Player.Height;
+        Player.Position = Player.Position with { Y = enemy.Bounds.Top - Player.Height };
         bool held = _lastInputJumpHeld;
         Player.Launch(held ? Tuning.StompBounceHeld : Tuning.StompBounce, cuttable: held);
     }

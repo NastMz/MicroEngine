@@ -7,18 +7,17 @@ using MeadowRun.Gameplay;
 namespace MeadowRun.Tests;
 
 /// <summary>
-/// Proves that the engine's character controller moves Pip as his own mover does: both are driven with the same input
-/// over the game's levels and over one small stage per movement rule, and every step is compared exactly (position,
-/// velocity, ground, the jump, the timers, the events and the block bumped). On the autopilot's runs, the game's scripts,
-/// the rules and seeded random input the controller is identical. Set MEADOW_DIFFERENTIAL_REPORT to a file path to get
-/// the full report, and MEADOW_DIFFERENTIAL_SEEDS to run more seeds of random input than the default 6.
+/// Proves that Pip, who moves with the engine's character controller (<see cref="Player"/>), moves as he did with the
+/// mover the game had before (<see cref="ReferenceMover"/>): every step of a stage is made by both from the same
+/// state and compared exactly (<see cref="MoverShadow"/>), over the game's levels with the autopilot and with seeded
+/// random input, in every script of the game, and over one small stage per movement rule. Set
+/// MEADOW_DIFFERENTIAL_REPORT to a file path to get the full report, and MEADOW_DIFFERENTIAL_SEEDS to run more seeds
+/// of random input than the default 6.
 /// </summary>
 [TestClass]
-public sealed class ControllerDifferentialTests
+public sealed class MoverDifferentialTests
 {
     public TestContext TestContext { get; set; } = null!;
-
-    private static string F(float value) => value.ToString("0.######", CultureInfo.InvariantCulture);
 
     private void Report(string name, StringBuilder text)
     {
@@ -33,59 +32,43 @@ public sealed class ControllerDifferentialTests
         private readonly HashSet<(int Level, (System.Numerics.Vector2, System.Numerics.Vector2, bool, bool, PlayerInput) Situation)> _situations = [];
         private readonly SortedDictionary<string, int> _kinds = [];
         private readonly StringBuilder _divergences = new();
-        public int Steps, Attempts, Diverged, Restores, Launches, Placements, Interventions, AirTimeApart, LandImpactApart;
+        public int Steps, Attempts, Diverged, Interventions;
         public int Situations => _situations.Count;
         public int Kind(string name) => _kinds.GetValueOrDefault(name);
 
-        public void Add(int level, string what, ControllerShadow shadow)
+        public void Add(int level, string what, MoverShadow shadow)
         {
             Steps += shadow.Steps;
             Attempts++;
             Diverged += shadow.Divergences.Count;
-            Restores += shadow.Restores;
-            Launches += shadow.Launches;
-            Placements += shadow.Placements;
             Interventions += shadow.Interventions;
-            AirTimeApart += shadow.AirApart.AirTime;
-            LandImpactApart += shadow.AirApart.LandImpact;
             foreach (var situation in shadow.Situations) _situations.Add((level, situation));
             foreach (var (kind, count) in shadow.Kinds) _kinds[kind] = _kinds.GetValueOrDefault(kind) + count;
             if (shadow.Divergences.Count == 0) return;
-            var first = shadow.Divergences[0];
-            _divergences.AppendLine(CultureInfo.InvariantCulture, $"{what}: {shadow.Divergences.Count} of {shadow.Steps} steps diverged; first at step {first.Step}: {first.Situation}; differs in {first.Differs}; position by ({F(first.Position.X)}, {F(first.Position.Y)}) px, velocity by ({F(first.Velocity.X)}, {F(first.Velocity.Y)}) px/s");
-            foreach (var d in shadow.Divergences)
-            {
-                _divergences.AppendLine(CultureInfo.InvariantCulture, $"  step {d.Step}: {d.Situation}; differs in {d.Differs}; position by ({F(d.Position.X)}, {F(d.Position.Y)}) px, velocity by ({F(d.Velocity.X)}, {F(d.Velocity.Y)}) px/s; {(d.Healed < 0 ? "still apart after " + ControllerShadow.HealLimit : "the same again after " + d.Healed)} steps, at most {F(d.Farthest)} px apart");
-                _divergences.AppendLine(CultureInfo.InvariantCulture, $"    {d.Detail}");
-            }
+            _divergences.AppendLine(CultureInfo.InvariantCulture, $"{what}: {shadow.Divergences.Count} of {shadow.Steps} steps diverged");
+            foreach (string d in shadow.Divergences.Take(8)) _divergences.AppendLine("  " + d);
         }
 
         public StringBuilder Text()
         {
             var text = new StringBuilder();
             text.Append(_divergences);
-            text.AppendLine(CultureInfo.InvariantCulture, $"total: {Steps} steps compared in {Attempts} attempts, {Situations} different situations (a level, Pip's position, velocity, ground and jump state, and the input); {Diverged} steps diverged; the stage changed Pip {Interventions} times: thrown {Launches} times, placed {Placements} times; the controller's state was copied from Pip {Restores} times");
-            text.AppendLine(CultureInfo.InvariantCulture, $"the controller's own air time differed from Pip's after {AirTimeApart} steps, and the landing impact computed from it in {LandImpactApart} landings");
+            text.AppendLine(CultureInfo.InvariantCulture, $"total: {Steps} steps compared in {Attempts} attempts, {Situations} different situations (a level, Pip's position, velocity, ground and jump state, and the input); {Diverged} steps diverged; the stage changed Pip between steps {Interventions} times");
             text.AppendLine("steps by kind: " + string.Join(", ", _kinds.Select(k => $"{k.Key} {k.Value}")));
             return text;
         }
 
-        public void AssertFollowed()
-        {
-            Assert.AreEqual(0, Restores, $"the controller was never given Pip's state:{Environment.NewLine}{Text()}");
-            Assert.AreEqual(0, Diverged, $"steps in which the controller left Pip:{Environment.NewLine}{Text()}");
-        }
+        public void AssertFollowed() => Assert.AreEqual(0, Diverged, $"steps in which Pip left the mover he had:{Environment.NewLine}{Text()}");
     }
 
     /// <summary>
-    /// The autopilot plays each level as the level tests do (five lives, checkpoints), Pip's mover decides what happens,
-    /// and the controller shadows it step by step, on its own from the start of each attempt to its end: while Pip
-    /// plays, on his walk off the goal and in the victory pose. The autopilot repeats itself (attempts that die where
+    /// The autopilot plays each level as the level tests do (five lives, checkpoints) and every step of Pip is made by
+    /// both movers: while he plays, on his walk off the goal and in the victory pose. The autopilot repeats itself (attempts that die where
     /// the one before did, long waits on levels 4 and 5 until the timer runs out), so the number of steps overstates
     /// what is compared: the test also counts the different situations.
     /// </summary>
     [TestMethod]
-    public void TheControllerShadowsPipOverEveryLevel()
+    public void PipMovesAsBeforeOverEveryLevel()
     {
         var sum = new Sum();
         // Level 1 under the full rules, then every level with enemy contact ignored, which lets the autopilot cross it.
@@ -96,7 +79,7 @@ public sealed class ControllerDifferentialTests
             for (int attempt = 0; attempt < Session.StartingLives; attempt++)
             {
                 var stage = StageHarness.New(new Level(Levels.All[index]), session, checkpoint);
-                var shadow = new ControllerShadow(stage, closedLoop: true);
+                var shadow = new MoverShadow(stage);
                 var bot = new Autopilot(attempt);
                 for (int f = 0; f < 60 * 200 && stage.Phase != StagePhase.Done; f++)
                 {
@@ -111,7 +94,7 @@ public sealed class ControllerDifferentialTests
         Report("Levels, autopilot", sum.Text());
         Assert.IsTrue(sum.Steps > 90000, $"only {sum.Steps} steps were compared");
         Assert.IsTrue(sum.Situations > 6000, $"only {sum.Situations} different situations were compared");
-        Assert.IsTrue(sum.Launches > 0, "the stage's bounces were written as the game writes them");
+        Assert.IsTrue(sum.Interventions > 0, "the stage's bounces and placements were between compared steps");
         Assert.IsTrue(sum.Kind("walk off the goal") > 0, "the walk off the goal was compared");
         sum.AssertFollowed();
     }
@@ -151,7 +134,7 @@ public sealed class ControllerDifferentialTests
     /// under ceilings, leaves a moving platform half way).
     /// </summary>
     [TestMethod]
-    public void TheControllerShadowsPipUnderSeededRandomInput()
+    public void PipMovesAsBeforeUnderSeededRandomInput()
     {
         var sum = new Sum();
         for (int index = 0; index < Levels.All.Count; index++)
@@ -165,7 +148,7 @@ public sealed class ControllerDifferentialTests
                 // and with enemy contact ignored.
                 var session = new Session { Form = (PipForm)((seed + mode) % 3) };
                 var stage = StageHarness.New(new Level(Levels.All[index]), session, checkpoint);
-                var shadow = new ControllerShadow(stage, closedLoop: true);
+                var shadow = new MoverShadow(stage);
                 var random = new Random(7919 * index + 211 * checkpoint + 17 * seed + mode);
                 var noise = new Noise(index * 1000 + checkpoint * 100 + seed * 10 + mode);
                 var bot = new Autopilot(seed);
@@ -190,9 +173,7 @@ public sealed class ControllerDifferentialTests
         Assert.IsTrue(sum.Situations > 60000, $"only {sum.Situations} different situations were compared");
         foreach (string kind in new[] { "landing on a platform", "riding a platform", "jump off a platform", "head bump", "skid", "rising after a launch", "jump cut", "boss fight", "wall stop" })
             Assert.IsTrue(sum.Kind(kind) > 0, $"no step of the kind \"{kind}\" was compared:{Environment.NewLine}{sum.Text()}");
-        Assert.IsTrue(sum.Launches > 20, $"the stage threw Pip only {sum.Launches} times");
-        // Identical: the tile world stops a box at a surface it would cross and reports as touched only what the box
-        // is flush with, as TileMotion does, and the controller acts on what stopped it.
+        Assert.IsTrue(sum.Interventions > 20, $"the stage changed Pip between steps only {sum.Interventions} times");
         sum.AssertFollowed();
     }
 
@@ -201,7 +182,7 @@ public sealed class ControllerDifferentialTests
     /// input bindings and on-screen controls): every stage a play scene creates is shadowed from its first step.
     /// </summary>
     [TestMethod]
-    public void TheControllerShadowsPipInEveryScriptOfTheGame()
+    public void PipMovesAsBeforeInEveryScriptOfTheGame()
     {
         var sum = new Sum();
         foreach (object[] scenario in StateTraceTests.Scenarios)
@@ -209,10 +190,13 @@ public sealed class ControllerDifferentialTests
             string script = (string)scenario[0], variables = (string)scenario[1];
             var values = variables.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(pair => pair.Split('=', 2)).ToDictionary(pair => pair[0], pair => pair[1]);
             var launch = LaunchOptions.From(new MicroEngine.Hosting.HostEnvironment(MicroEngine.Hosting.HostKind.Test) { Variables = name => values.GetValueOrDefault(name) });
-            var shadows = new List<(int Level, ControllerShadow Shadow)>();
+            var shadows = new List<(int Level, MoverShadow Shadow)>();
             var game = new MeadowGame(launch);
-            game.StageCreatedForTesting = stage => shadows.Add((stage.Level.Def.Number - 1, new ControllerShadow(stage, closedLoop: true)));
-            MicroEngine.Testing.StateTraceRuns.Run(game, MicroEngine.Testing.StateTraceRuns.Script("games/MeadowRun/scripts/" + script));
+            game.StageCreatedForTesting = stage => shadows.Add((stage.Level.Def.Number - 1, new MoverShadow(stage)));
+            var run = MicroEngine.Testing.StateTraceRuns.Run(game, MicroEngine.Testing.StateTraceRuns.Script("games/MeadowRun/scripts/" + script));
+            // Trying each step and taking it back changes nothing: the run records the same states without a shadow.
+            var alone = MicroEngine.Testing.StateTraceRuns.Run(new MeadowGame(launch), MicroEngine.Testing.StateTraceRuns.Script("games/MeadowRun/scripts/" + script));
+            MicroEngine.Testing.StateTraceRuns.AssertIdentical(alone.Trace, run.Trace, script);
             int steps = 0;
             foreach (var (level, shadow) in shadows)
             {
@@ -337,43 +321,24 @@ public sealed class ControllerDifferentialTests
         yield return new("stand on a platform that falls", Platform('v'), (_, _) => default, 120);
     }
 
-    /// <summary>
-    /// One small stage per rule of Pip's movement, the controller left alone from the first step: where it first leaves
-    /// Pip and how far it gets from him.
-    /// </summary>
+    /// <summary>One small stage per rule of Pip's movement: every step of each is the same with both movers.</summary>
     [TestMethod]
-    public void TheControllerFollowsEachRuleOfPipsMovement()
+    public void PipMovesAsBeforeInEachRuleOfHisMovement()
     {
         var text = new StringBuilder();
-        int rules = 0, identical = 0, cornerRuns = 0, cornerSame = 0;
-        (int Game, int Controller) corners = default;
+        int rules = 0, identical = 0;
         foreach (var rule in Rules())
         {
             var stage = StageHarness.Stage(rule.Rows);
-            var shadow = new ControllerShadow(stage, closedLoop: false);
+            var shadow = new MoverShadow(stage);
             for (int i = 0; i < rule.Steps && stage.Phase == StagePhase.Playing; i++) StageHarness.Step(stage, rule.Input(i, stage));
             rules++;
-            corners = (corners.Game + shadow.Corners.Game, corners.Controller + shadow.Corners.Controller);
-            if (rule.Name.Contains("corner", StringComparison.Ordinal))
-            {
-                // One line for the whole sweep of corner approaches.
-                cornerRuns++;
-                if (shadow.FirstApart < 0) { identical++; cornerSame++; }
-                else text.AppendLine(CultureInfo.InvariantCulture, $"DIFFERS    {rule.Name}: first at step {shadow.FirstApart}, farthest {F(shadow.Farthest.Pixels)} px, at the end ({F(shadow.Apart.X)}, {F(shadow.Apart.Y)}) px{Environment.NewLine}           {shadow.FirstApartDetail}");
-                continue;
-            }
-            if (shadow.FirstApart < 0)
-            {
-                identical++;
-                text.AppendLine(CultureInfo.InvariantCulture, $"identical  {rule.Name} ({shadow.Steps} steps)");
-            }
-            else
-                text.AppendLine(CultureInfo.InvariantCulture, $"DIFFERS    {rule.Name}: first at step {shadow.FirstApart} of {shadow.Steps}, apart in {shadow.StepsApart} steps, farthest {F(shadow.Farthest.Pixels)} px at step {shadow.Farthest.Step}, at the end ({F(shadow.Apart.X)}, {F(shadow.Apart.Y)}) px{Environment.NewLine}           {shadow.FirstApartDetail}");
+            if (shadow.Divergences.Count == 0) identical++;
+            text.AppendLine(CultureInfo.InvariantCulture, $"{(shadow.Divergences.Count == 0 ? "identical" : "DIFFERS  ")}  {rule.Name} ({shadow.Steps} steps){(shadow.Divergences.Count == 0 ? "" : Environment.NewLine + "           " + shadow.Divergences[0])}");
         }
-        text.AppendLine(CultureInfo.InvariantCulture, $"corner approaches: {cornerSame} of {cornerRuns} identical; the game nudged Pip in {corners.Game} steps, the controller in {corners.Controller}");
         text.AppendLine(CultureInfo.InvariantCulture, $"{identical} of {rules} identical");
-        Report("Rules, open loop", text);
+        Report("Rules", text);
         Assert.IsTrue(rules > 60, $"only {rules} rules were run");
-        Assert.AreEqual(rules, identical, $"rules in which the controller left Pip:{Environment.NewLine}{text}");
+        Assert.AreEqual(rules, identical, $"rules in which Pip left the mover he had:{Environment.NewLine}{text}");
     }
 }

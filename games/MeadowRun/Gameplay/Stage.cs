@@ -89,7 +89,7 @@ internal sealed partial class Stage : IStateHashed
         _camera = Objects.Create();
         TimeLeft = level.Def.Time;
         Camera = new Camera2D(320, 180) { Bounds = level.Bounds, MaxShake = 4 };
-        Player = new Player(level.StartPosition(level.Start)) { Form = session.Form };
+        Player = new Player(level, level.StartPosition(level.Start)) { Form = session.Form };
         SpawnFromLevel(checkpoint);
         CheckpointReached = checkpoint;
         if (checkpoint > 0 && checkpoint <= _checkpoints.Count)
@@ -255,7 +255,7 @@ internal sealed partial class Stage : IStateHashed
     private void StepPip(float dt, PlayerInput input)
     {
         PipSteppingForTesting?.Invoke(dt, input);
-        Player.Step(dt, input, Level, _platforms);
+        Player.Step(dt, input, _platforms);
     }
 
     private void HandlePlayerEvents(float fallSpeed)
@@ -317,8 +317,8 @@ internal sealed partial class Stage : IStateHashed
     {
         // Classic hop: pause, pop up, fall through everything off the bottom of the screen.
         if (_phase.SummedTime < 0.3f) return;
-        if (Player.Velocity.Y == 0 && _phase.SummedTime < 0.4f) Player.Velocity.Y = -300;
-        Player.Velocity.Y = MathF.Min(Player.Velocity.Y + 800 * dt, 320);
+        float rise = Player.Velocity.Y == 0 && _phase.SummedTime < 0.4f ? -300 : Player.Velocity.Y;
+        Player.Velocity = Player.Velocity with { Y = MathF.Min(rise + 800 * dt, 320) };
         Player.Position += Player.Velocity * dt;
     }
 
@@ -331,8 +331,7 @@ internal sealed partial class Stage : IStateHashed
         Popup(FlagScore.ToString(System.Globalization.CultureInfo.InvariantCulture), new Vector2(pole.Center.X + 14, Player.Center.Y), Pal.Butter);
         Player.Controllable = false;
         Player.Velocity = Vector2.Zero;
-        Player.Position.X = pole.Bounds.Center.X - Player.Width + 1;
-        Player.Position.Y = MathF.Max(Player.Position.Y, pole.Top);
+        Player.Position = new Vector2(pole.Bounds.Center.X - Player.Width + 1, MathF.Max(Player.Position.Y, pole.Top));
         MusicSink?.Invoke("");
         Sfx("flag", 1, 1);
     }
@@ -341,7 +340,7 @@ internal sealed partial class Stage : IStateHashed
     {
         var pole = Goal!;
         float bottom = pole.Bottom - Player.Height;
-        Player.Position.Y = MathF.Min(bottom, Player.Position.Y + 130 * dt);
+        Player.Position = Player.Position with { Y = MathF.Min(bottom, Player.Position.Y + 130 * dt) };
         pole.PennantDrop = MathF.Min(pole.Bottom - pole.Top - 26, pole.PennantDrop + 130 * dt);
     }
 
