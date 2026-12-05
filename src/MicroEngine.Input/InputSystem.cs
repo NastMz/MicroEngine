@@ -81,7 +81,14 @@ public sealed class TextInput
 /// </remarks>
 public sealed class InputSystem : IStateHashed
 {
-    private readonly List<InputEvent> _drained = [], _sent = [], _pending = [], _events = [];
+    // A frame's events not routed yet: a press of a control that already moved since the last update waits for the
+    // next update, and every event after it waits too (see BeginFrame). Bounded, for a loop that stops running updates.
+    private const int MaxBacklog = 4096;
+    private readonly List<InputEvent> _drained = [], _sent = [], _pending = [], _events = [], _backlog = [];
+    // The keys, buttons and mouse buttons that went down or up in the devices' state since the last update, or that the last update read as a
+    // tap (down and up between two updates: that update read them down, the next must read them up); the ones that went
+    // down since the last update; and the taps since the last update.
+    private readonly HashSet<(int Device, InputEventKind Kind, long Code)> _moved = [], _wentDown = [], _tapped = [];
     private readonly List<RoutedEvent> _routed = [];
     private readonly List<(DeviceId Id, IInputSource Source)> _polled = [];
     private readonly Dictionary<(int Device, InputEventKind Kind, long Code), IInputLayer> _captures = [];
@@ -169,7 +176,16 @@ public sealed class InputSystem : IStateHashed
     /// </summary>
     public void Send(in InputEvent e) => _sent.Add(e);
 
-    /// <summary>Starts a frame: routes the backend's events, then the sent ones. Called by the loop once per frame.</summary>
+    /// <summary>
+    /// Starts a frame: routes the backend's events, then the sent ones. Called by the loop once per frame.
+    /// </summary>
+    /// <remarks>
+    /// A press needs an update that read its control up: a key, gamepad button or mouse button that already went down or
+    /// up since the last update, or that the last update read as a tap, and goes down again (a held key released and
+    /// pressed again, a second tap, gathered by a slow frame) is routed once an update has read it up, with every event
+    /// that follows it, in order. So every press is pressed, and released, in updates of its own, however many arrive
+    /// between two updates.
+    /// </remarks>
     public void BeginFrame()
     {
         _routed.Clear();
@@ -177,8 +193,35 @@ public sealed class InputSystem : IStateHashed
         _backend?.Drain(_drained);
         _drained.AddRange(_sent);
         _sent.Clear();
-        foreach (var e in _drained) Route(e);
+        _backlog.AddRange(_drained);
+        RouteBacklog();
     }
+
+    private void RouteBacklog()
+    {
+        int routed = 0;
+        bool full = _backlog.Count > MaxBacklog;
+        while (routed < _backlog.Count)
+        {
+            var e = _backlog[routed];
+            if (!full && Edge(e) is { } edge && IsDown(e) && _moved.Contains(edge)) break;
+            Route(e);
+            routed++;
+        }
+        _backlog.RemoveRange(0, routed);
+    }
+
+    private static (int, InputEventKind, long)? Edge(in InputEvent e) => e.Kind switch
+    {
+        InputEventKind.KeyDown when !e.Repeat => (e.Device.Value, InputEventKind.KeyDown, (long)e.Key),
+        InputEventKind.KeyUp => (e.Device.Value, InputEventKind.KeyDown, (long)e.Key),
+        InputEventKind.ButtonDown or InputEventKind.ButtonUp => (e.Device.Value, InputEventKind.ButtonDown, (long)e.Button),
+        InputEventKind.PointerDown or InputEventKind.PointerUp when e.PointerKind == PointerKind.Mouse && e.PointerButton != PointerButton.None
+            => (e.Device.Value, InputEventKind.PointerDown, (long)e.PointerButton),
+        _ => null,
+    };
+
+    private static bool IsDown(in InputEvent e) => e.Kind is InputEventKind.KeyDown or InputEventKind.ButtonDown or InputEventKind.PointerDown;
 
     /// <summary>
     /// Routes one event now: to the layer that took the press it belongs to, else through the layers from the top, else
@@ -214,6 +257,13 @@ public sealed class InputSystem : IStateHashed
         }
         if (Trace) _routed.Add(new RoutedEvent(e, null));
         if (e.IsPress && Players.OwnerOf(e.Device) is null) Players.ReportUnpaired(e);
+        // Only what reaches the devices' state is read by updates: a press a layer took moves nothing they read.
+        if (Edge(e) is { } edge)
+        {
+            _moved.Add(edge);
+            if (IsDown(e)) _wentDown.Add(edge);
+            else if (_wentDown.Contains(edge)) _tapped.Add(edge);
+        }
         Devices.Apply(e);
         if (e.Kind is InputEventKind.Text or InputEventKind.TextComposition) Text.Receive(e);
         _pending.Add(e);
@@ -270,6 +320,12 @@ public sealed class InputSystem : IStateHashed
         Devices.EndSample();
         _events.Clear();
         Text.EndUpdate();
+        _moved.Clear();
+        _moved.UnionWith(_tapped);
+        _tapped.Clear();
+        _wentDown.Clear();
+        // Presses that waited for this update to read the previous edge of their control.
+        if (_backlog.Count > 0) RouteBacklog();
     }
 
     /// <summary>
