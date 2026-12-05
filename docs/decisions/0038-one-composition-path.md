@@ -15,6 +15,10 @@ Amended 2026-11-05 (ARCH-1 stage 5, below): phone hosts pass a test's `--env` pa
 `HostEnvironment.Variables` and no longer write them into the process environment. The browser host is SDL 3
 ([ADR 0047](0047-sdl-browser-platform.md)), not raylib.
 
+Amended by [ADR 0073](0073-saves-of-a-run-nobody-plays.md) (2026-11-20): a launch also decides where a run nobody plays
+keeps its saves (a script, deterministic time or a stepped game gets a store of its own, in memory; `--saves DIR`
+names a medium for any run).
+
 ## Context
 
 A game was composed three different ways. The desktop launcher ran the developer's `Program.cs` (catalog, request

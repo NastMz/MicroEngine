@@ -37,25 +37,32 @@ sufficient without previous chats or agent memory.
   model, and the optional `MicroEngine.Ecs` package keeps a component store of the Arch library in a scene as a scene
   system, with the `EcsEffects` and `EcsSwarm` samples and the comparisons `benchmarks/EcsModel` and
   `benchmarks/EcsBench`, ADR 0065).
-- An architectural consolidation is in progress: [`odd/tasks/consolidation-1.md`](odd/tasks/consolidation-1.md) (issue
-  #183) holds its initiatives, their order and their state, and
-  [`docs/evaluations/consolidation-1.md`](docs/evaluations/consolidation-1.md) the audit behind them. It reopens earlier
-  "defer" decisions (ECS, state machines, pointer bindings, audio effects, joints, post-processing, content
-  processing, save migrations) and judges a capability by what a developer outside the repository must write, never
-  by what the demos use or by a benchmark alone. Read it before proposing or declining an engine capability.
-  Its merged initiatives have records of their own, among them [`odd/tasks/nav-2.md`](odd/tasks/nav-2.md) (agents that
+- The architectural consolidation is closed: [`odd/tasks/consolidation-1.md`](odd/tasks/consolidation-1.md) (issue
+  #183) holds its initiatives, their order and their log,
+  [`docs/evaluations/consolidation-1.md`](docs/evaluations/consolidation-1.md) the audit behind them, and
+  [`odd/tasks/consolidation-1/closure.md`](odd/tasks/consolidation-1/closure.md) its done-when review: each closing
+  criterion with its evidence, what was left out and why, the defects that outlive it and the open follow-on. It
+  reopened earlier "defer" decisions (ECS, state machines, pointer bindings, audio effects, joints, post-processing,
+  content processing, save migrations) and judges a capability by what a developer outside the repository must write,
+  never by what the demos use or by a benchmark alone. Read it before proposing or declining an engine capability.
+  Its initiatives have records of their own, among them [`odd/tasks/nav-2.md`](odd/tasks/nav-2.md) (agents that
   follow routes, clearance and reachability in `MicroEngine.Navigation`, ADR 0069),
   [`odd/tasks/loc-1.md`](odd/tasks/loc-1.md) (localization in the core: string tables, plurals, a language that
   changes while the game runs, ADR 0070) and [`odd/tasks/graphics-3.md`](odd/tasks/graphics-3.md) (draw order,
   post-processing chains, the window stage and mip levels, ADR 0071); scene systems, state machines, pointer bindings,
   save versions, the ECS package, content files, audio effects and the physics contract's version 2 are ADRs 0060 to
-  0068. The four demos were then moved onto those capabilities under the rule that nothing a player sees or a script
-  records changes (`odd/tasks/demo-modern-1/`, one record per game with what it replaced, what it kept and why), and
-  what stopped them was closed in the engine in two rounds: `odd/tasks/gaps-*.md` (time, character, drawing,
+  0068. Audio decoders and spatial sound are ADR 0072; runs nobody plays, which take nothing from the machine, ADR
+  0073.
+- The four demos were moved onto those capabilities in three passes, under the rule that nothing a player sees or a
+  script records changes (`odd/tasks/demo-modern-1/`, one record per game with what it replaced, what it kept and
+  why). What stopped them was closed in the engine in two rounds: `odd/tasks/gaps-*.md` (time, character, drawing,
   interface; ADRs 0074 to 0077) and `odd/tasks/gaps2-*.md` (the exact contact rule and per-move solids, immediate
   state changes and timers that count as a hand-kept clock, achievements on screen and widgets above scenes; ADRs
-  0078 to 0080). Audio decoders and spatial sound are ADR 0072; runs nobody plays, which take nothing from the
-  machine, ADR 0073.
+  0078 to 0080). After the third pass the movers of Meadow Run and Neon Rift are on `CharacterController2D`, the
+  achievements of the four games on the SDK's widgets, and `games/Shared` no longer exists: a demo's code is its own
+  folder and the SDK. The samples had a pass of their own
+  ([`odd/tasks/demo-modern-1/samples.md`](odd/tasks/demo-modern-1/samples.md)). DEMO-5, DEMO-6 and DEMO-7 (issues
+  #114 to #116) are the next games and are not started.
 - CI ([docs/ci.md](docs/ci.md), ADR 0013): `ci.yml` runs the checks a change needs, once per content (evidence),
   the SDK check included; `validate.yml` runs everything on demand; `platforms.yml` holds the monthly and manual
   macOS, Android and iOS experiments of [`platforms/`](platforms/README.md), which are not supported platforms. Demos

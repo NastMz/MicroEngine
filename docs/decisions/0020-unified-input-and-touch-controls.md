@@ -5,6 +5,11 @@
 Accepted. Amends [ADR 0017](0017-sdl3-native-platform.md) (`TouchPad` is replaced). Evidence:
 [INPUT-1](../evaluations/input-1.md).
 
+Amended by [ADR 0032](0032-input-devices-players-layers.md) (2026-11-03: input as device events with ids, players
+and layers) and by [ADR 0062](0062-one-control-representation.md) (2026-11-19): a binding is one list of controls, so
+mouse buttons, the wheel and pointer motion can be bound, listened for and saved, which the bindings of this
+record could not hold. Actions, layers and the touch controls stand.
+
 ## Context
 
 Before INPUT-1, input was digital only: an `InputMap` read keys, pad buttons and left-stick directions past half

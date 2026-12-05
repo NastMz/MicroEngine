@@ -3,6 +3,9 @@
 Status: Accepted (2026-11-26). The SDK is in Alpha: the changes of behaviour are listed in the migration notes.
 Evidence: [GAPS-TIME](../evaluations/gaps-time.md). Issue NastMz/MicroEngine#218, groups A and E. Extends
 [ADR 0060](0060-scene-systems-and-module-lifecycle.md) (scene timers) and [ADR 0061](0061-state-machine-in-the-core.md) (state machines).
+Amended by [ADR 0079](0079-flow-a-game-keeps-when-it-moves.md) (2026-12-04): the alternative declined here, time counted as a
+hand-kept float clock, exists as a choice (`SummedTime` on machines, `TimeCounting.Summed` on timers), `StepCount`
+names the ways seconds become updates, and timers and tweens pause.
 
 ## Context
 

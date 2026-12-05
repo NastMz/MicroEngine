@@ -4,6 +4,9 @@ Status: Accepted (2026-11-26). The SDK is in Alpha: new public members carry no 
 [GAPS-DRAW](../evaluations/gaps-draw.md). Issue NastMz/MicroEngine#218, group C. Extends
 [ADR 0066](0066-content-production-as-data-and-optional-tools.md) (the sheet format), [ADR 0060](0060-scene-systems-and-module-lifecycle.md) (a new scene system) and
 [ADR 0071](0071-post-processing-window-stage-mip-levels-draw-order.md) (`Scanlines`).
+Amended by [ADR 0080](0080-achievements-on-screen-widgets-above-scenes-and-whole-pixel-effects.md) (2026-12-04):
+`SnapToPixels` puts the frame's drawn corner on a whole pixel instead of rounding the position, and effects take a
+scale.
 
 ## Context
 

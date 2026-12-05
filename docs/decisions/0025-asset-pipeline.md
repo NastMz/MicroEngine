@@ -5,6 +5,11 @@
 Accepted. Amends [ADR 0004](0004-external-asset-files.md) (external files) and [ADR 0002](0002-code-first-content.md)
 (code-first content stays possible, no longer the only comfortable path). Evidence: [ASSET-1](../evaluations/asset-1.md).
 
+Amended by [ADR 0034](0034-content-handles-loaders-sources.md) (2026-11-03: the cache is a façade over an asset
+store) and by [ADR 0066](0066-content-production-as-data-and-optional-tools.md) (2026-11-19), which reopened "no content
+step": sheets and animations are data, rotated frames load, `Preload` takes every kind, and checking, naming and
+packing are optional offline steps beside the build ([Amendment](#amendment-2026-11-19-content-1) below).
+
 ## Context
 
 MicroEngine was shaped by pixel-art games: textures were always sampled nearest, the canvas was presented at integer

@@ -76,8 +76,8 @@ For game art, prefer sprites in an atlas (next answer): one texture for many ima
 
 ## ...load a sprite?
 
-Keep the PNG under `Content/` (the template's project file copies it next to the executable), load it with
-`ContentFolder`, and put it in an atlas. A sheet of equal cells becomes numbered frames with `AddGrid`:
+Keep the PNG under `Content/` (the template's project file copies it next to the executable), load it through the
+game's assets (`Assets.Image`), and put it in an atlas. A sheet of equal cells becomes numbered frames with `AddGrid`:
 
 <!-- code: samples/Examples/Examples/SpritesExample.cs#load -->
 ```csharp

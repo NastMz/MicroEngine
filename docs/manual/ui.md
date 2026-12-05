@@ -938,6 +938,13 @@ private static Widget Row(string text, Widget control)
   colour), and letters of a script that joins them (Arabic) take their joined shape as their neighbours appear.
 - A `MenuCursor` and the widgets' focus read presses, not held keys: a held direction moves once, and there is no
   key repeat. A cursor does not read the pointer by itself; the scene maps its rows through `MoveTo`.
+- Focus does not follow the pointer by itself: a root has no such option. A menu that works with keys and with the
+  mouse moves the focus to `Widgets.Hovered` in its update, as [Menus](#menus) shows.
+- There is no dialogue box that holds pages. A `TextReveal` and a label reveal one text; cutting a long text into
+  pages, finishing a page on confirm and turning to the next are the scene's
+  ([Text that wraps and reveals](#text-that-wraps-and-reveals)).
+- A `NoticeQueue<T>` shows its notices one after another. A message that the next one replaces at once is `Clear()`
+  followed by `Show(notice)`; there is no single call for it.
 - Skins draw buttons and panels. A text field, a scroll bar and a label keep the theme's colours.
 - Sliders, toggles and value selectors are widgets of your own
   ([Controls of your own](#controls-of-your-own)).

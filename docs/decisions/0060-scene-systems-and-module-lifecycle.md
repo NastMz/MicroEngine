@@ -2,6 +2,9 @@
 
 Status: Accepted (2026-11-19). The SDK is in Alpha: new public types carry no compatibility commitment. Evidence:
 [CONSOLIDATION-1](../evaluations/consolidation-1.md), section 2.1. Issue NastMz/MicroEngine#173.
+Extended by [ADR 0074](0074-time-a-game-can-adopt.md) (2026-11-26: `Timers` is a kernel class a plain object owns, and
+`Scene.Timers` is the scene's) and by [ADR 0076](0076-text-effects-and-frame-data-without-game-code.md)
+(2026-11-26: one-shot sprite effects are a scene system, `Scene.Effects`).
 
 ## Context
 

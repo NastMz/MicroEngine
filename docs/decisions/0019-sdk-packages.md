@@ -6,6 +6,11 @@ Accepted; amended by [ADR 0021](0021-sdk-toolchain.md) (templates, hosts, versio
 0.4.0-alpha.1). Prepares SDK-1; nothing is published by this decision. Evidence: [SDK status](../guide/sdk.md),
 [PRODUCT-1](../evaluations/product-1.md).
 
+The published package set was amended by [ADR 0051](0051-box2d-optional-package.md) (Box2D),
+[ADR 0052](0052-tiled-maps-optional-package.md) (Tiled), [ADR 0056](0056-navigation-optional-package.md) (navigation)
+and [ADR 0066](0066-content-production-as-data-and-optional-tools.md) (2026-11-19: Aseprite files), each one more optional
+package.
+
 ## Context
 
 MicroEngine works on six platforms but was unversioned and used only from its repository. SDK-1 will publish it. Its
