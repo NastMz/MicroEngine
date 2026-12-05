@@ -41,11 +41,12 @@ public sealed class Player : Actor
     /// <summary>The fall of a death: nothing steers it, nothing slows it and no released jump cuts it.</summary>
     private static readonly CharacterMotion Dead = Feel with { AirDeceleration = 0, Deceleration = 0, JumpReleaseSpeedScale = 1 };
 
-    private float _cooldown, _lastShot = 10, _stateTime, _runTime;
+    private float _cooldown, _lastShot = 10, _runTime;
+    private readonly StateMachine<PlayerState> _life = new(PlayerState.Alive);
     private bool _somersault;
     private Vector2 _aim = Vector2.UnitX;
 
-    public PlayerState State { get; private set; } = PlayerState.Alive;
+    public PlayerState State => _life.Current;
     public int Facing { get; private set; } = 1;
     public bool Crouching { get; private set; }
     public bool Somersault => _somersault && !Grounded;
@@ -57,7 +58,8 @@ public sealed class Player : Actor
     /// <summary>Developer switch for capture runs: shots and contact never kill (pits and lava still do).</summary>
     public bool God { get; set; }
     public bool Vulnerable => State == PlayerState.Alive && Invulnerable <= 0 && Barrier <= 0 && !God;
-    public float StateTime => _stateTime;
+    /// <summary>Seconds in the state: the sum of its updates' steps (the death's spin and the wait before a respawn are timed on it).</summary>
+    public float StateTime => _life.SummedTime;
     private protected override void AttachTo(IWorld world, EntityId id) => world.Attach<Player>(id, this);
 
     /// <summary>The body that enemy shots and contact test against; it shrinks when kneeling or tucked.</summary>
@@ -91,7 +93,7 @@ public sealed class Player : Actor
     public override void HashState(StateHasher hash)
     {
         base.HashState(hash);
-        hash.Add((int)State);
+        hash.Add(_life);
         hash.Add(Facing);
         hash.Add(Crouching);
         hash.Add(_somersault);
@@ -102,7 +104,6 @@ public sealed class Player : Actor
         hash.Add(Barrier);
         hash.Add((int)Weapon.Kind);
         hash.Add(God);
-        hash.Add(_stateTime);
         hash.Add(_cooldown);
         hash.Add(Legs);   // what the walk keeps between steps: the time left of a drop through a platform
         hash.Add(_runTime);
@@ -111,7 +112,7 @@ public sealed class Player : Actor
     public void Step(float dt, PlayerInput input)
     {
         Update(dt);
-        _stateTime += dt;
+        _life.Update(dt);
         Invulnerable = MathF.Max(0, Invulnerable - dt);
         Barrier = MathF.Max(0, Barrier - dt);
         _lastShot += dt;
@@ -214,8 +215,7 @@ public sealed class Player : Actor
     public bool Kill(bool force = false, bool fell = false)
     {
         if (State != PlayerState.Alive || !force && !Vulnerable) return false;
-        State = fell ? PlayerState.Waiting : PlayerState.Dying;
-        _stateTime = 0;
+        _life.Go(fell ? PlayerState.Waiting : PlayerState.Dying);
         Crouching = false;
         _somersault = false;
         Velocity = new Vector2(-Facing * 70, -260);
@@ -230,7 +230,7 @@ public sealed class Player : Actor
         Walk(dt);
         if (Grounded) Velocity = Velocity with { X = 0 };
         // Off the bottom of the map there is nothing left to show.
-        if (_stateTime > 1.3f || Position.Y > Stage.Def.PixelHeight + 60) { State = PlayerState.Waiting; _stateTime = 0; }
+        if (StateTime > 1.3f || Position.Y > Stage.Def.PixelHeight + 60) _life.Go(PlayerState.Waiting);
     }
 
     /// <summary>Drops back in from the top of the screen at <paramref name="x"/>, briefly invulnerable.</summary>
@@ -240,8 +240,7 @@ public sealed class Player : Actor
         Teleport();
         Velocity = Vector2.Zero;
         Legs.Motion = Feel;
-        State = PlayerState.Alive;
-        _stateTime = 0;
+        _life.Go(PlayerState.Alive);
         Health = MaxHealth;
         Invulnerable = RespawnInvulnerability;
         _somersault = true;
@@ -264,7 +263,7 @@ public sealed class Player : Actor
         }
         if (State == PlayerState.Dying)
         {
-            r.DrawPivoted(art["hero_hurt0"], feet, Grounded ? -MathF.PI / 2 * Facing * 0.9f : _stateTime * -9 * Facing, flipX: flip);
+            r.DrawPivoted(art["hero_hurt0"], feet, Grounded ? -MathF.PI / 2 * Facing * 0.9f : StateTime * -9 * Facing, flipX: flip);
             return;
         }
         if (Somersault)

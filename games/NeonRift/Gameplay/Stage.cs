@@ -29,7 +29,8 @@ public sealed class Stage : IStateHashed
     private readonly float[] _checkpoints;
     private readonly TilePhysicsWorld2D _physics = new();
     private int _nextSpawn;
-    private float _phaseTime, _waitTime, _time;
+    private readonly StateMachine<StagePhase> _phase = new(StagePhase.Playing);
+    private float _time;
     private float _lockLeft;
     private float _idleTime, _lingerTimer;
     /// <summary>Seconds without lingering pressure; after this, troopers keep arriving until the screen scrolls.</summary>
@@ -100,13 +101,14 @@ public sealed class Stage : IStateHashed
     /// </summary>
     public SpriteEffects Effects { get; } = new() { Snap = SpriteSnap.Position };
     public Session Session => _session;
-    public StagePhase Phase { get; private set; } = StagePhase.Playing;
-    public float PhaseTime => _phaseTime;
+    public StagePhase Phase => _phase.Current;
+    /// <summary>Seconds in the phase: the sum of its updates' steps, which the warning's blink and the clear sequence are timed on.</summary>
+    public float PhaseTime => _phase.SummedTime;
     public float Time => _time;
     public Boss? Boss { get; private set; }
     public int CheckpointIndex { get; private set; }
     /// <summary>True once the clear sequence has finished; the scene moves on.</summary>
-    public bool Finished => Phase == StagePhase.Cleared && _phaseTime >= ClearTime;
+    public bool Finished => Phase == StagePhase.Cleared && PhaseTime >= ClearTime;
     public bool InArena => Camera.Position.X >= Def.ArenaX - 0.5f;
     /// <summary>Seconds since the screen last scrolled forward.</summary>
     public float IdleTime => _idleTime;
@@ -132,9 +134,7 @@ public sealed class Stage : IStateHashed
     public void HashState(StateHasher hash)
     {
         hash.Section("stage");
-        hash.Add((int)Phase);
-        hash.Add(_phaseTime);
-        hash.Add(_waitTime);
+        hash.Add(_phase);
         hash.Add(_time);
         hash.Add(_lockLeft);
         hash.Add(_idleTime);
@@ -169,7 +169,7 @@ public sealed class Stage : IStateHashed
     public void Update(float dt, PlayerInput input)
     {
         _time += dt;
-        _phaseTime += dt;
+        _phase.Update(dt);
         for (int i = _scheduled.Count - 1; i >= 0; i--)
         {
             if (_scheduled[i].At > _time) continue;
@@ -223,8 +223,7 @@ public sealed class Stage : IStateHashed
             Activate(Def.Spawns[_nextSpawn++]);
         if (Phase == StagePhase.Playing && InArena)
         {
-            Phase = StagePhase.Warning;
-            _phaseTime = 0;
+            _phase.Go(StagePhase.Warning);
             MusicSink?.Invoke("");
             Sound("alarm", 0.7f);
             Schedule(0.9f, () => Sound("alarm", 0.7f));
@@ -320,39 +319,33 @@ public sealed class Stage : IStateHashed
 
     private void UpdatePhase(float dt)
     {
-        if (Player.State == PlayerState.Waiting && Phase is not (StagePhase.GameOver or StagePhase.Cleared))
+        // The wait counts this update too: Vela's time in the state is as it stood when her step began.
+        if (Player.State == PlayerState.Waiting && Phase is not (StagePhase.GameOver or StagePhase.Cleared) && Player.StateTime + dt >= RespawnDelay)
         {
-            _waitTime += dt;
-            if (_waitTime >= RespawnDelay)
+            _session.Deaths++;
+            if (_session.Lives <= 0)
             {
-                _waitTime = 0;
-                _session.Deaths++;
-                if (_session.Lives <= 0)
-                {
-                    Phase = StagePhase.GameOver;
-                    _phaseTime = 0;
-                    MusicSink?.Invoke("");
-                }
-                else
-                {
-                    _session.Lives--;
-                    _session.Weapon = WeaponKind.Pulse;
-                    ClearEnemyShots();
-                    Player.Respawn(SafeRespawnX(), WeaponKind.Pulse);
-                }
+                _phase.Go(StagePhase.GameOver);
+                MusicSink?.Invoke("");
+            }
+            else
+            {
+                _session.Lives--;
+                _session.Weapon = WeaponKind.Pulse;
+                ClearEnemyShots();
+                Player.Respawn(SafeRespawnX(), WeaponKind.Pulse);
             }
         }
         switch (Phase)
         {
-            case StagePhase.Warning when _phaseTime >= WarningTime:
-                Phase = StagePhase.Boss;
-                _phaseTime = 0;
+            case StagePhase.Warning when PhaseTime >= WarningTime:
+                _phase.Go(StagePhase.Boss);
                 var home = new Vector2(Def.ArenaX + 340, Camera.View.Top + 100);
                 Boss = Spawn(Gameplay.Boss.Create(Def.Boss, home));
                 MusicSink?.Invoke("boss");
                 break;
             case StagePhase.Cleared:
-                if (_phaseTime < 2.4f && (int)(_phaseTime * 10) != (int)((_phaseTime - dt) * 10) && Boss is not null)
+                if (PhaseTime < 2.4f && (int)(PhaseTime * 10) != (int)((PhaseTime - dt) * 10) && Boss is not null)
                 {
                     var at = Boss.Position + new Vector2((float)(Random.NextDouble() - 0.5) * Boss.Hitbox.Width, (float)(Random.NextDouble() - 0.5) * Boss.Hitbox.Height);
                     Explode(at, true);
@@ -387,8 +380,7 @@ public sealed class Stage : IStateHashed
 
     internal void BossDefeated(Boss boss)
     {
-        Phase = StagePhase.Cleared;
-        _phaseTime = 0;
+        _phase.Go(StagePhase.Cleared);
         Boss = boss;
         ClearEnemyShots();
         foreach (var e in Enemies) if (e != boss) e.Destroy();
