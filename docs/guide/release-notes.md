@@ -95,7 +95,7 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   destroyed) ([Tweens](../manual/scenes.md#tweens)).
 - **A tween holds its starting value from the moment it is added**, so what it moves is never drawn for a frame where
   it was, and it advances from the next update wherever it was added. A scene advances its tweens before its
-  coroutines. A tween replaces the loop `for (t = 0; t < seconds; t += step)` value for value on every update.
+  coroutines.
 - **`scaled: true`** makes a tween follow the world's clock (slow motion, hitstop); the default keeps the engine's.
 - **Lengths in updates**: `Tweens.AddSteps`, `Wait.Steps`, `Timers.AfterSteps`, `Timers.EverySteps`,
   `StateMachine.AfterSteps`, with `Steps`, `StepsIn` and `SetSteps` on a machine, for a game that thinks in frames and
@@ -103,6 +103,11 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **`Timers`** is a class a plain object owns and steps (`new Timers()`, `Update(dt)`, `hash.Add(timers)`), for rules
   kept outside a scene; `Scene.Timers` is the same thing stepped by the scene
   ([Timers outside a scene](../manual/scenes.md#timers-outside-a-scene)). `Remaining(handle)` says what is left.
+- **`Wait.Seconds` and tweens follow the rule timers follow.** `Wait.Seconds(1)` at 60 updates a second lasts 60
+  updates where it lasted 61, and a tween of 0.9 s lasts 54 where it lasted 55: both counted in single precision, as
+  a loop written by hand, and could take one update more. A tween's delay in seconds follows the rule too, and
+  `Tween.Elapsed` is the time played as the engine counts it instead of a single-precision sum
+  ([How seconds are counted](../manual/scenes.md#how-seconds-are-counted), [migration notes](../migrations.md)).
 - **Times in seconds follow a rule that can be worked out**, on timers and on machines: `seconds` at R updates a
   second is `seconds x R` updates when that is a whole number, the next whole number otherwise, at any rate up to 1000
   updates a second, for times of a day and wherever in a run they start. A timer every second is called on every R-th

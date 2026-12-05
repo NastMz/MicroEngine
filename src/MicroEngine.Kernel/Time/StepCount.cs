@@ -38,23 +38,24 @@ public enum TimeCounting
 /// are <see cref="ArgumentOutOfRangeException"/>, so a step read from a corrupt file cannot stall a game here.
 /// </para>
 /// <para>
-/// Which piece counts how: timers and a machine's <c>After</c> follow <see cref="Exact"/>; a tween's length follows
-/// <see cref="SummedTo"/>; <c>Wait.Seconds</c> follows <see cref="CountedDown"/>.
+/// Which piece counts how: timers, a machine's <c>After</c>, a tween's length and delay and <c>Wait.Seconds</c> all
+/// follow <see cref="Exact"/>. The other three count loops a game writes by hand.
 /// </para>
 /// </remarks>
 /// <example>
 /// <code>
 /// // The heartbeat was: if ((_beat -= dt) &lt;= 0) { _beat = 0.9f; Beat(); }      55 updates at 60 a second
 /// Timers.EverySteps(StepCount.CountedDown(0.9f, EngineStep), Beat);
-/// // A wait that follows the exact rule instead of counting down:              60 updates, not 61
-/// yield return Wait.Steps(StepCount.Exact(1f, EngineStep));
+/// // The pause was: for (t = 1f; t > 0; t -= dt) yield return null;            61 updates at 60 a second
+/// yield return Wait.Steps(StepCount.CountedDown(1f, EngineStep));
 /// </code>
 /// </example>
 public static class StepCount
 {
     /// <summary>
-    /// The engine's rule, which timers and a state machine's <c>After</c> follow: <c>seconds / step</c> updates when that
-    /// is a whole number, the next whole number when it is not; zero seconds is one update.
+    /// The engine's rule, which timers, a state machine's <c>After</c>, tweens and <c>Wait.Seconds</c> follow:
+    /// <c>seconds / step</c> updates when that is a whole number, the next whole number when it is not; zero seconds is
+    /// one update.
     /// </summary>
     /// <param name="seconds">The time, zero or more.</param>
     /// <param name="step">The step of every update, in seconds (<c>Scene.EngineStep</c>, or what <c>Update</c> receives).</param>
@@ -97,7 +98,7 @@ public static class StepCount
 
     /// <summary>
     /// The loop <c>t += step; if (t &gt;= seconds)</c> from <c>t = 0</c>, in single precision: the update on which the sum
-    /// first reaches the time. It is how long a tween of <paramref name="seconds"/> lasts after it is added.
+    /// first reaches the time: an ease loop kept by hand.
     /// </summary>
     /// <param name="seconds">The time, zero or more.</param>
     /// <param name="step">The step of every update, in seconds.</param>
@@ -116,7 +117,7 @@ public static class StepCount
 
     /// <summary>
     /// The loop <c>t -= step; if (t &lt;= 0)</c> from <c>t = seconds</c>, in single precision: the update on which a
-    /// countdown runs out. It is how long <c>Wait.Seconds(seconds)</c> lasts.
+    /// countdown runs out.
     /// </summary>
     /// <param name="seconds">The time, zero or more.</param>
     /// <param name="step">The step of every update, in seconds.</param>

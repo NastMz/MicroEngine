@@ -35,10 +35,9 @@ IEnumerator Intro()
 
 What the tween has played, in the unit of its length: seconds for one added with [Add](MicroEngine.Scenes.Tweener.md#MicroEngine_Scenes_Tweener_Add_System_Single_System_Action_System_Single__System_Func_System_Single_System_Single__System_Action_System_Single_System_Boolean_System_Int32_),
 updates for one added with [AddSteps](MicroEngine.Scenes.Tweener.md#MicroEngine_Scenes_Tweener_AddSteps_System_Int32_System_Action_System_Single__System_Func_System_Single_System_Single__System_Action_System_Int32_System_Boolean_); 0 while it waits for its delay, its length once it
-reached its end. In seconds it is the steps added one at a time in single precision, the number a loop
-<code>for (t = 0; t &lt; seconds; t += step)</code> holds on the same update: what a drawing that works from seconds
-(a bob, a blink, a sine) reads instead of keeping such a loop. Of this and [Remaining](MicroEngine.Scenes.Tween.md#MicroEngine_Scenes_Tween_Remaining) it is the
-exact one: bit for bit that loop's number.
+reached its end. In seconds it is the time played as the engine counts it (updates times the step, not a
+running single-precision sum): what a drawing that works from seconds (a bob, a blink, a sine) reads instead of
+keeping a clock of its own.
 
 ```csharp
 public float Elapsed { get; }

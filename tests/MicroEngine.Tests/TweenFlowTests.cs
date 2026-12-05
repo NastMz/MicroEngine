@@ -60,11 +60,10 @@ public sealed class TweenFlowTests
         tweener.Update(Step);
         tweener.Update(Step);       // the delay ends: the starting value
         Assert.AreEqual(0f, tween.Elapsed);
-        float t = 0;
         for (int update = 1; update < 30; update++)
         {
             tweener.Update(Step);
-            t += Step;
+            float t = (float)(update / 60.0);   // updates times the step, not a running sum
             Assert.AreEqual(Bits(t), Bits(tween.Elapsed), $"update {update}");
             Assert.AreEqual(Bits(0.5f - t), Bits(tween.Remaining), $"update {update}");
             Assert.AreEqual(Bits(t / 0.5f), Bits(tween.Progress));
@@ -99,42 +98,19 @@ public sealed class TweenFlowTests
     }
 
     /// <summary>
-    /// Trail Duel's exclamation bubble: a coroutine loop that hands the seconds elapsed to the drawing
-    /// (<c>for (t = 0; t &lt; 0.7f; t += step) { _bubbleTime = t; yield return null; }</c>), and the shrine's glow
-    /// (1.8 s, fed to a sine). As a yielded tween read through <c>Elapsed</c>: the same bits on the same updates, and the
-    /// line after it on the same update.
+    /// A drawing that works from seconds (a bubble that bobs, a glow fed to a sine) reads a yielded tween's
+    /// <c>Elapsed</c>: updates times the step on every update, and the line after the tween runs on the update the
+    /// exact rule gives.
     /// </summary>
     [TestMethod]
-    public void A_yielded_tween_read_through_its_elapsed_time_replaces_trail_duels_loops_that_draw_from_seconds()
+    public void A_yielded_tween_read_through_its_elapsed_time_gives_the_seconds_played_on_every_update()
     {
         foreach (int rate in Rates)
         {
             float dt = 1f / rate;
             foreach (float seconds in new[] { 0.7f, 1.8f, 0.5f, 0.9f })
             {
-                // The game's loop.
-                var byHand = new List<int>();
-                int handOver = 0, update = 0;
-                float bubbleTime = -1;
-                bool bubbleOn = false;
-                IEnumerator Loop()
-                {
-                    bubbleOn = true;
-                    for (float t = 0; t < seconds; t += dt) { bubbleTime = t; yield return null; }
-                    bubbleOn = false;
-                    handOver = update;
-                }
-                var loops = new CoroutineRunner();
-                loops.Start(Loop());
-                for (update = 1; handOver == 0; update++)
-                {
-                    loops.Update(dt);
-                    if (bubbleOn) byHand.Add(Bits(bubbleTime));
-                }
-
-                // The same on a tween.
-                var onTween = new List<int>();
-                int tweenOver = 0;
+                int tweenOver = 0, update = 0, read = 0;
                 var tweener = new Tweener();
                 var runner = new CoroutineRunner();
                 Tween? bubble = null;
@@ -149,11 +125,14 @@ public sealed class TweenFlowTests
                 {
                     tweener.Update(dt);     // a scene's order: tweens, then coroutines
                     runner.Update(dt);
-                    if (bubble is not null) onTween.Add(Bits(bubble.Elapsed));
+                    if (bubble is null) continue;
+                    // The tween was added on update 1 and advances from update 2.
+                    Assert.AreEqual(Bits((float)((update - 1) / (double)rate)), Bits(bubble.Elapsed), $"{seconds} s at {rate}, update {update}");
+                    read++;
                 }
-
-                Assert.AreEqual(handOver, tweenOver, $"{seconds} s at {rate}: the update the line after it runs");
-                CollectionAssert.AreEqual(byHand, onTween, $"{seconds} s at {rate}: the seconds the drawing reads");
+                int length = StepCount.Exact(seconds, dt);
+                Assert.AreEqual(1 + length, tweenOver, $"{seconds} s at {rate}: the update the line after it runs");
+                Assert.AreEqual(length, read, $"{seconds} s at {rate}: the updates the drawing reads");
             }
         }
     }
@@ -229,11 +208,11 @@ public sealed class TweenFlowTests
     }
 
     /// <summary>
-    /// Courtyard Key's room tag: an envelope read every frame whose time stops while an achievement banner shows
-    /// (<c>if (!banner) t += dt</c>). On a tween paused by that condition: the same seconds on every update.
+    /// An envelope read every frame whose time stops while something else shows (a room tag under an achievement
+    /// banner): a tween paused by that condition counts only the updates it was not held, by the exact rule.
     /// </summary>
     [TestMethod]
-    public void A_tween_paused_on_a_condition_counts_as_the_envelope_kept_by_hand()
+    public void A_tween_paused_on_a_condition_counts_only_the_updates_it_was_not_held()
     {
         foreach (int rate in Rates)
         {
@@ -243,22 +222,17 @@ public sealed class TweenFlowTests
 
             var tweener = new Tweener();
             var tag = tweener.Add(Length, _ => { });
-            float t = 0;
-            int handEnded = 0, tweenEnded = 0;
+            int length = StepCount.Exact(Length, dt), played = 0, tweenEnded = 0;
             for (int update = 1; update <= 500; update++)
             {
-                if (handEnded == 0 && !Banner(update))
-                {
-                    t += dt;
-                    if (t >= Length) handEnded = update;
-                }
+                if (!Banner(update)) played++;
                 tag.Paused = Banner(update);
                 tweener.Update(dt);
                 if (tweenEnded == 0 && tag.IsFinished) tweenEnded = update;
-                if (handEnded == 0) Assert.AreEqual(Bits(t), Bits(tag.Elapsed), $"update {update} at {rate}");
+                if (played < length) Assert.AreEqual(Bits((float)(played / (double)rate)), Bits(tag.Elapsed), $"update {update} at {rate}");
+                if (played == length) Assert.AreEqual(update, tweenEnded, $"at {rate}: it ends on the update that completes its length");
             }
-            Assert.IsTrue(handEnded > 0);
-            Assert.AreEqual(handEnded, tweenEnded, $"at {rate}");
+            Assert.IsTrue(tweenEnded > 0);
         }
     }
 

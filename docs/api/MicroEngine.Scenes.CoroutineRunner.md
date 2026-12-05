@@ -109,7 +109,8 @@ public void Update(float dt)
 
 `dt` [float](https://learn.microsoft.com/dotnet/api/system.single)
 
-Elapsed time in seconds, consumed by [Seconds](MicroEngine.Scenes.Wait.md#MicroEngine_Scenes_Wait_Seconds_System_Single_).
+Elapsed time in seconds, counted by [Seconds](MicroEngine.Scenes.Wait.md#MicroEngine_Scenes_Wait_Seconds_System_Single_). A step that is no time (zero, negative, infinite,
+not a number) counts nothing: a coroutine that waits for seconds goes on waiting.
 
 #### Exceptions
 

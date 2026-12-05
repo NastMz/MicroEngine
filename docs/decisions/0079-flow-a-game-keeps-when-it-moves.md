@@ -4,6 +4,7 @@ Status: Accepted (2026-12-04). The SDK is in Alpha: the changes of behaviour are
 Evidence: [GAPS2-FLOW](../evaluations/gaps2-flow.md). Issue NastMz/MicroEngine#218, second round. Amends
 [ADR 0074](0074-time-a-game-can-adopt.md) (one alternative it declined is taken here, in another form) and
 [ADR 0061](0061-state-machine-in-the-core.md) (when a change asked from a handler is made).
+Amended by [ADR 0081](0081-one-rule-for-seconds.md) (2026-12-05): `Wait.Seconds` and tweens follow the exact rule.
 
 ## Context
 

@@ -21,10 +21,10 @@ public static class Wait
 
 ### <a id="MicroEngine_Scenes_Wait_Seconds_System_Single_"></a> Seconds\(float\)
 
-Pauses the coroutine for <code class="paramref">seconds</code> of update time. The wait counts down in single precision, as
-a loop written by hand does: at R updates a second it lasts <code>seconds x R</code> updates, or one more when the
-steps add up to a hair under the time (0.5 seconds at 60 is 30 updates, 1 second is 61). For a wait of an exact
-number of updates use [Steps](MicroEngine.Scenes.Wait.md#MicroEngine_Scenes_Wait_Steps_System_Int32_).
+Pauses the coroutine for <code class="paramref">seconds</code> of update time, by the rule timers and state machines
+follow ([Exact](MicroEngine.StepCount.md#MicroEngine_StepCount_Exact_System_Single_System_Single_)): at R updates a second it lasts <code>seconds x R</code> updates when that is a
+whole number and the next whole number when it is not (0.5 seconds at 60 is 30 updates, 1 second is 60). Zero
+seconds is the next update. For a wait given in updates use [Steps](MicroEngine.Scenes.Wait.md#MicroEngine_Scenes_Wait_Steps_System_Int32_).
 
 ```csharp
 public static WaitSeconds Seconds(float seconds)

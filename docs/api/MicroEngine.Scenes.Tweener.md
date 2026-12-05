@@ -42,11 +42,11 @@ ends. A callback (<code>apply</code> or <code>done</code>) may add tweens, cance
 clear them all.
 </p>
 <p>
-A tween in seconds adds each update's step to its time in single precision, exactly as the loop
-<code>for (t = 0; t &lt; seconds; t += step)</code> does, and applies <code>ease(t / seconds)</code>: it replaces such a loop value
-for value. At R updates a second it lasts <code>seconds x R</code> updates, or one more when the steps add up to a hair
-under the length (0.5 seconds at 60 is 30 updates; 0.9 is 55, the 54th value being a hair under 1). A tween in steps
-([AddSteps](MicroEngine.Scenes.Tweener.md#MicroEngine_Scenes_Tweener_AddSteps_System_Int32_System_Action_System_Single__System_Func_System_Single_System_Single__System_Action_System_Int32_System_Boolean_)) lasts exactly its number of updates.
+A tween in seconds counts its length, and its delay, by the rule timers and state machines follow
+([Exact](MicroEngine.StepCount.md#MicroEngine_StepCount_Exact_System_Single_System_Single_)): at R updates a second it lasts <code>seconds x R</code> updates when that is a whole
+number and the next whole number when it is not (0.5 seconds at 60 is 30 updates, 0.9 is 54), and applies
+<code>ease(played / seconds)</code> on each. A tween in steps ([AddSteps](MicroEngine.Scenes.Tweener.md#MicroEngine_Scenes_Tweener_AddSteps_System_Int32_System_Action_System_Single__System_Func_System_Single_System_Single__System_Action_System_Int32_System_Boolean_)) lasts exactly its number of
+updates.
 </p>
 
 ## Constructors
