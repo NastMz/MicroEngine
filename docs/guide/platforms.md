@@ -24,7 +24,8 @@ iOS is a preview: games build and run, and device builds need the developer's ow
 
 `DesktopLauncher.Run(MainGame.Configure, args)` takes the game's `Configure` entry point and opens a window on the first platform of its catalog that can run on the machine:
 SDL 3. Players and tests can choose another with `--platform raylib`, `--platform sdl-software` (SDL's CPU renderer,
-for machines without a working GPU driver) or `MICROENGINE_PLATFORM`; `--list-platforms` lists them. The window
+for machines without a working GPU driver; it draws shapes that are not axis-aligned rectangles and rotated sprites without
+blending, see [limitations](../reference/limitations.md)) or `MICROENGINE_PLATFORM`; `--list-platforms` lists them. The window
 scales the game's virtual canvas by the largest whole factor that fits and letterboxes it; F11 and Alt+Enter toggle
 fullscreen through the engine's `fullscreen` action, which a game can rebind or turn off
 ([Full screen](../manual/input.md#full-screen)). The window and taskbar show the game's [icon](app-identity.md). The

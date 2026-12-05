@@ -197,21 +197,25 @@ Known and open, with an issue:
 | `No available video device` fails one desktop test on Linux now and then (four times: L14, L17, L30) | #196 |
 | Firefox, `MeadowRun menus.script by keyboard` ends on the title scene now and then (L8, L25, L40) | #210 |
 
-Defects without an issue at the time of writing. Each is real, was seen, and has no number yet; whoever integrates
-this file opens the issues or says why not:
+Defects that had no issue when this review was written. Each is real and was seen; the integrator opened an issue
+for each at the closure (the number is in its row), except the last, which waits for the owner.
 
 | Defect | Seen | What is known |
 | --- | --- | --- |
-| `08-saving.png` of the Examples tour differs between two runs | L9 (every run, before RENDER-1 too), L30 (once for a writer, not at integration) | Cause not looked at |
-| A full run of the native suite ended with the test host aborted and no test named | L19, once; six runs after it were clean | Unexplained |
-| `AssetCacheTests.Loads_during_play_are_counted_and_slow_ones_reported_once` failed once in a whole-solution run | L36 | Timed on the wall clock in an assembly that runs in parallel; the same family as the two tests moved to run alone in PR #223 (L30) |
-| A key label read from the keyboard layout came back as `?` once in each of three demos | L27 | Worked around: an unattended run takes no label from the layout. Why the read fails is not established, and a played game still reads it |
-| Five `TrailDuel/master-battle` frames differ on the maintainer's machine from the reference recorded on the WARP rasterizer | L31 | Not acted on |
+| `08-saving.png` of the Examples tour differs between two runs | L9 (every run, before RENDER-1 too), L30 (once for a writer, not at integration) | Cause not looked at (#242) |
+| A full run of the native suite ended with the test host aborted and no test named | L19, once; six runs after it were clean | Unexplained (#243) |
+| `AssetCacheTests.Loads_during_play_are_counted_and_slow_ones_reported_once` failed once in a whole-solution run | L36 | Timed on the wall clock in an assembly that runs in parallel; the same family as the two tests moved to run alone in PR #223 (L30) (#244) |
+| A key label read from the keyboard layout came back as `?` once in each of three demos | L27 | Worked around: an unattended run takes no label from the layout. Why the read fails is not established, and a played game still reads it (#245) |
+| Five `TrailDuel/master-battle` frames differ on the maintainer's machine from the reference recorded on the WARP rasterizer | L31 | Not acted on (#246) |
 | Files written by tests under the owner's data folder during RUN-1 are still there | L22, L31 | The owner was asked and has not said to delete them; nothing was deleted |
 
-Three more, found late (L36, L39), are being decided by the engine unit of this closure as a fix or a stated limit,
-and are not judged here: additive shapes on the software renderer under post-processing; repeating summed timers
-with an interval shorter than the update step; `SpriteAtlas.Clip` called from two threads.
+Three more, found late (L36, L39), were taken by the engine unit of this closure:
+
+| Item | Outcome |
+| --- | --- |
+| `SpriteAtlas.Clip` called from two threads | Fixed: clips and frames are kept safely from several threads, a hit allocates nothing; a test from 8 threads failed 3 runs of 3 before and passes after; verified independently |
+| Repeating summed timers with an interval shorter than the update step | Not a defect: the timer follows the documented rule (`at += interval`, called while `at <= time`) at 50, 60, 120 and 144 updates a second, 36 of 36 cases; a hand scheduler that looks once an update falls behind below the step, which is what the earlier probe compared against. The manual names the rule and tests pin it |
+| Additive shapes on the software renderer | Not the engine's code: SDL's software rasterizer (the native shipped, 3.5.0) writes triangles without blending in the premultiplied alpha and additive modes, so circles, ellipses, triangles, slanted lines and rotated sprites come out unblended on `sdl-software`; rectangles, unrotated sprites and multiply are right. Stated as a limit; a later SDL native has the missing cases (#247) |
 
 Also on record and not defects of the engine: a macOS runner abandoned twice at 15 minutes (L36), the Docker daemon
 of the maintainer's machine (L40), the incident of a worktree removed under a running writer (L40).
