@@ -105,6 +105,97 @@ public sealed class InputEventTests
     }
 
     [TestMethod]
+    public void A_held_key_released_and_pressed_again_within_one_frame_is_a_release_then_a_new_press()
+    {
+        // A stalled frame (a busy page, a loaded machine) collects a player's release and next press of the same key:
+        // the game must see both, not a key that never moved.
+        var rig = new Rig();
+        rig.Send(InputEvent.KeyDown(Keyboard, Key.Space)).Update();
+        Assert.IsTrue(rig.Map.Pressed("confirm"));
+        rig.End();
+        rig.Send(InputEvent.KeyUp(Keyboard, Key.Space), InputEvent.KeyDown(Keyboard, Key.Space)).Update();
+        Assert.IsTrue(rig.Map.Released("confirm"), "the first update sees the release");
+        Assert.IsFalse(rig.Map.Down("confirm"));
+        rig.End();
+        rig.Update();
+        Assert.IsTrue(rig.Map.Pressed("confirm"), "the next update sees the new press");
+        rig.End();
+        rig.Update();
+        Assert.IsTrue(rig.Map.Down("confirm") && !rig.Map.Pressed("confirm"), "then the key is held, pressed once");
+    }
+
+    [TestMethod]
+    public void Two_taps_of_one_key_within_one_frame_are_two_presses_each_released_before_the_next()
+    {
+        // The frame catches up with three updates: the first reads the first tap, the second its release, the third the
+        // second tap. The second tap's events, and every event after them, wait for their update, in order.
+        var rig = new Rig();
+        rig.Send(InputEvent.KeyDown(Keyboard, Key.Space), InputEvent.KeyUp(Keyboard, Key.Space),
+            InputEvent.KeyDown(Keyboard, Key.Space), InputEvent.KeyUp(Keyboard, Key.Space), InputEvent.KeyDown(Keyboard, Key.Left));
+        rig.Input.BeginFrame();
+        rig.Input.Sample();
+        Assert.IsTrue(rig.Map.Pressed("confirm"), "first tap");
+        Assert.IsFalse(rig.Map.Down("left"), "a later event waits for its turn");
+        Assert.AreEqual(2, rig.Input.Events.Count, "the first update's events are the first tap's");
+        rig.End();
+        rig.Input.Sample();
+        Assert.IsTrue(rig.Map.Released("confirm") && !rig.Map.Down("confirm"), "the second update reads the release");
+        Assert.IsFalse(rig.Map.Down("left"));
+        Assert.AreEqual(0, rig.Input.Events.Count);
+        rig.End();
+        rig.Input.Sample();
+        Assert.IsTrue(rig.Map.Pressed("confirm"), "second tap, in the third update");
+        Assert.IsTrue(rig.Map.Pressed("left"));
+        Assert.AreEqual(3, rig.Input.Events.Count);
+        rig.End();
+        rig.Update();
+        Assert.IsFalse(rig.Map.Down("confirm"));
+        Assert.IsTrue(rig.Map.Down("left"));
+    }
+
+    [TestMethod]
+    public void A_second_press_waits_for_its_updates_however_many_frames_run_first()
+    {
+        var rig = new Rig();
+        rig.Send(InputEvent.KeyDown(Keyboard, Key.Space), InputEvent.KeyUp(Keyboard, Key.Space), InputEvent.KeyDown(Keyboard, Key.Space));
+        for (int frame = 0; frame < 5; frame++) rig.Input.BeginFrame();
+        rig.Input.Sample();
+        Assert.IsTrue(rig.Map.Pressed("confirm"));
+        rig.End();
+        for (int frame = 0; frame < 5; frame++) rig.Input.BeginFrame();
+        rig.Input.Sample();
+        Assert.IsTrue(rig.Map.Released("confirm"));
+        rig.End();
+        rig.Update();
+        Assert.IsTrue(rig.Map.Pressed("confirm"), "the second press reaches the update after the release");
+        rig.End();
+    }
+
+    [TestMethod]
+    public void A_pad_button_and_a_mouse_button_pressed_twice_within_one_frame_are_pressed_twice()
+    {
+        var map = InputMap.CreateDefault();
+        map.Bind("shoot", PointerButton.Primary);
+        var rig = new Rig(map);
+        rig.Send(Pad(Pad1)).Update();
+        rig.End();
+        rig.Send(InputEvent.ButtonDown(Pad1, PadButton.A), InputEvent.ButtonUp(Pad1, PadButton.A), InputEvent.ButtonDown(Pad1, PadButton.A),
+            InputEvent.PointerDown(Mouse, 0, PointerKind.Mouse, new Vector2(5, 5), PointerButton.Primary),
+            InputEvent.PointerUp(Mouse, 0, PointerKind.Mouse, new Vector2(5, 5), PointerButton.Primary),
+            InputEvent.PointerDown(Mouse, 0, PointerKind.Mouse, new Vector2(5, 5), PointerButton.Primary));
+        rig.Input.BeginFrame();
+        var pressed = new List<string>();
+        for (int update = 0; update < 6; update++)
+        {
+            rig.Input.Sample();
+            foreach (var action in new[] { "confirm", "shoot" }) if (rig.Map.Pressed(action)) pressed.Add($"{update}:{action}");
+            rig.End();
+        }
+        CollectionAssert.AreEqual(new[] { "0:confirm", "2:confirm", "2:shoot", "4:shoot" }, pressed,
+            "each press after a release its update read; the clicks waited behind the second pad press");
+    }
+
+    [TestMethod]
     public void Key_repeats_change_nothing_that_is_held()
     {
         var rig = new Rig();

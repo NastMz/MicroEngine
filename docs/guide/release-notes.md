@@ -14,6 +14,17 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   file for the same pixels, so a byte-for-byte comparison of two scripted runs failed with nothing changed on screen.
   The files decode to the same pixels as before and are about half the size.
 
+### Input
+
+- **No press lost to a slow frame.** A key, gamepad button or mouse button released and pressed again between two
+  updates (a frame that stalled gathered both, or two quick taps) used to read as one press, or as a key that never
+  moved. Each press now has an update of its own: it waits until an update has read its control up, and the events
+  after it wait with it, in order. See [Input](../manual/input.md).
+- **Key labels no longer show `?` or a wrong letter.** On Windows, a game that started while another program read
+  the keyboard layout (several games starting together) could label a letter key `?` or with an accented letter
+  (`Ú` for U), because the layout's dead keys leaked between them. A label the layout gives inconsistently is now
+  refused, and the key gets the engine's name instead.
+
 ### Sound in browsers
 
 - **Sounds start sooner in browsers.** A sound effect no longer waits for the 100 ms of audio the page keeps queued:

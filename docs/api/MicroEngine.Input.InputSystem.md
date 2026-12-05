@@ -184,6 +184,14 @@ Starts a frame: routes the backend's events, then the sent ones. Called by the l
 public void BeginFrame()
 ```
 
+#### Remarks
+
+A press needs an update that read its control up: a key, gamepad button or mouse button that already went down or
+up since the last update, or that the last update read as a tap, and goes down again (a held key released and
+pressed again, a second tap, gathered by a slow frame) is routed once an update has read it up, with every event
+that follows it, in order. So every press is pressed, and released, in updates of its own, however many arrive
+between two updates.
+
 ### <a id="MicroEngine_Input_InputSystem_Connect_MicroEngine_Input_IInputBackend_MicroEngine_Input_IKeyLabels_MicroEngine_Input_IGamepadRumble_MicroEngine_Input_ITextInputControl_"></a> Connect\(IInputBackend?, IKeyLabels?, IGamepadRumble?, ITextInputControl?\)
 
 Connects the platform's input: its event backend and the optional features it offers.
