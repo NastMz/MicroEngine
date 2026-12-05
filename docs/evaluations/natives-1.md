@@ -1,7 +1,9 @@
 # NATIVES-1: consuming native libraries from their upstream projects
 
 Date: 2026-12-05. Branch `docs/sdl-1` (from `main` 3b3ab73). Issue #254. Companion of [SDL-1](sdl-1.md), which is
-this evaluation's first case. Nothing was migrated: no package reference, build or engine code changed.
+this evaluation's first case. Nothing was migrated: no package reference, build or engine code changed. The owner
+approved the direction on 2026-12-05 and asked that the existing Box2D pipeline be audited before any of it is reused
+(§4); the design (§6) and the stages (§8) follow that audit.
 
 Evidence words as in SDL-1: **Run** (executed, output read), **Read** (file, repository or official page, cited),
 **Not run** (inference).
@@ -43,85 +45,201 @@ update.
 | SPIRV-Cross (Silk.NET) | generated (SilkTouch) | thin | desktop | none | low: plain C API (`spirv_cross_c.h`), desktop-only tool, slow releases |
 | DXC (Microsoft) | none needed (process boundary) | none | official binaries | none | it **is** upstream |
 
-## 4. Common infrastructure
+## 4. The Box2D pipeline, audited
 
-### 4.1 What already exists
+Box2D is the only library consumed from upstream today, and SDL's browser build follows the same shape. Both are
+treated here as evidence, not as an approved reference: the owner decided (2026-12-05) that their quality is audited
+before anything is reused. Read, with run history from GitHub Actions; nothing was rebuilt.
 
-Box2D's pipeline (Read: `src/MicroEngine.Physics.Box2D/native`, `.github/workflows/box2d-natives.yml`, `box2d.yml`,
-`sdk.yml`) is the in-repository precedent:
+### 4.1 Strengths worth keeping
 
-- a pin file (`box2d.env`: repository, tag, commit; a moved tag fails the build);
-- `build.sh <rid>` with a cache key (hash of inputs and toolchain), CMake per RID, `emcmake` with the .NET-matched
-  Emscripten for browsers, `SHA256SUMS`, a self-test run natively or under Node;
-- a reusable workflow over the RID matrix (win-x64, linux-x64 on ubuntu-22.04, android-arm64/x64, browser-wasm,
-  osx-arm64/x64, ios-arm64), 10–18 s per RID on cache hits;
-- packaging: `runtimes/<rid>/native` in the nuspec and a `buildTransitive` targets file that adds the browser
-  archives as `NativeFileReference`.
+- The pin names a tag and a commit, and a moved tag fails the build (`native/box2d.env`, `build.sh`).
+- The cache key covers the inputs and the recorded toolchain versions (CMake, MSVC, libc, Xcode, NDK, Emscripten).
+- Emscripten is taken from the .NET `wasm-tools` packs, so the archives match what .NET links (.NET 10 pins Emscripten
+  3.1.56 in `dotnet/runtime` `src/mono/browser/emscripten-version.txt`, Read).
+- Reproducibility flags are set where the platform has them (`-ffile-prefix-map`, MSVC `/Brepro`), the MSVC runtime is
+  static, Android uses 16 KB pages.
+- A native self-test runs on every built runtime it can (desktop natively, browser under Node), and a cross-runtime
+  determinism hash is compared.
 
-What is Box2D-specific: its C layer `me_box2d` (2,063 lines), the self-test and the determinism comparison. It lacks
-`iossimulator-arm64`, which the CLI offers as a target (gap, not run). SDL's browser build (`native/build.sh`,
-`sdl.env`, `sdl-web.yml`) follows the same shape for one RID.
+### 4.2 Limitations and debt
 
-### 4.2 What the common infrastructure is
+| Area | Finding |
+| --- | --- |
+| Duplication | `box2d/native/build.sh` and `sdl/native/build.sh` share most helpers by copy (env parsing, path conversion, CMake and Ninja discovery, the Emscripten environment, cache key, fetch) and already diverge: fetch by tag vs by commit, Ninja lookup (Box2D hard-codes one Visual Studio edition), licence from the sources vs a checked-in copy, version check vs none, key check vs none. `box2d-natives.yml` and `sdl-web.yml` repeat about 80% of their steps |
+| Toolchains | recorded in the key, not pinned: MSVC, gcc, Xcode (`macos-latest`) and CMake float with the runner image; the NDK is pinned in CI only |
+| Reproducibility | asserted, never tested: no two cold builds are compared; `SHA256SUMS` is produced and checked in the same job; no debug symbols are kept |
+| Integrity | only the git commit id; no source-archive checksum, no signature check, no mirror |
+| Platforms | no `iossimulator-arm64` although the CLI packages it; the iOS archives are shipped but nothing adds them to an iOS link (no `NativeReference`); Android and iOS never run; the Linux build runs on ubuntu-22.04 (glibc 2.35) while the CLI promises glibc 2.34 (not inspected) |
+| Release path | `sdk.yml` builds and self-tests the natives it ships but runs neither the C# tests nor the determinism comparison on them; `validate.yml` ("runs everything") never runs `box2d.yml` (Run: `grep`, and `docs/ci.md`) |
+| Packaging | the nuspec takes every file under `artifacts/box2d` by glob; the package version is the SDK's, Box2D's appears only at run time |
+| Supply chain | actions pinned by tag, not by SHA; no provenance; checksums kept 30 days as workflow artifacts, not published |
+| Bindings | 2,063 lines of C (`me_box2d`) and 50 hand-mirrored `LibraryImport`s. The layer exists for real reasons (the .NET WebAssembly interpreter cannot pass structs by value, 64-bit enums or function pointers; Box2D's callbacks run in C) but it also holds engine behaviour (tile outlines, moves, one-way platforms): it is an engine component, not a binding. The escape hatch to the raw API copies Box2D ids into an 8-byte buffer with no size assertion (`me_native_id`), so a Box2D release that grows an id would corrupt memory silently. ADR 0051 says the layer is version 3; the code is at 7 (Read) |
 
-One pipeline with a per-library descriptor, never a list of the functions the engine calls:
+### 4.3 What is Box2D's or SDL's own, not general
 
-1. **Descriptor** (`<lib>.env` as today): upstream repository, tag and commit, the hash of each official artifact
-   taken, the build recipe per RID where upstream publishes none, and the generator response file.
-2. **Natives:** official artifacts when upstream publishes them (hash-pinned), otherwise an untouched source build
-   with the library's own build system on the shared RID matrix (Box2D's workflow, generalized). Every capability the
-   platform supports stays on; a disabled option carries its technical reason.
-3. **Bindings:** ClangSharpPInvokeGenerator over every public header of the pinned revision, blittable `DllImport`
-   with `DisableRuntimeMarshalling`, committed as generated code so that each update is a reviewable diff, and a CI
-   check that regeneration reproduces it.
-4. **Coverage check:** functions declared in the headers versus generated versus exported by the binary; every gap
-   is either a documented C construct (§4.3) or a failure.
-5. **Packaging:** shared MSBuild and nuspec pieces for `runtimes/<rid>/native`, `NativeFileReference` for browsers,
-   `AndroidLibrary`/`AndroidNativeLibrary` for Android and `NativeReference` for iOS, all .NET's own items.
-6. **Updates:** a scheduled workflow that sees a new upstream release (of the line the descriptor selects) and opens
-   a pull request with the new pin, artifacts, regenerated bindings and the library's suites run.
+Box2D: the C layer and its version check, exporting Box2D whole for the escape hatch, `-ffp-contract=off`, the
+determinism hash, the two-archive static layout. SDL's browser build: the subsystem options (§2.8 of SDL-1), the symbol
+presence check, the version-header check. None of these belongs in a common mechanism; each becomes a per-library
+setting or test.
 
-Each library adds a descriptor, a response file and its tests; the pipeline does not change. Box2D keeps its C layer
-(an engine design choice over Box2D's API, outside this question); SDL is the first library to go through all six
-steps.
+### 4.4 Reuse, evolve, replace
 
-### 4.3 What generation cannot produce, for any C library
-
-From the SDL proof of concept (SDL-1 §6, Run). These are properties of C, so they recur in every library and get
-the same treatment:
-
-| C construct | Why no generator can bind it | Treatment |
+| Element | Decision | How |
 | --- | --- | --- |
-| function-like macros that compute values | preprocessor code, no symbol in the binary | ported to C# once per library, checked against values printed by a C program compiled from the same headers |
-| `static inline` functions | not exported | ported like macros, or omitted when they only wrap exported functions |
-| variadic functions (`...`) | .NET has no portable C varargs call | not bound; the library's non-variadic entry points are used, with the text formatted in C# |
-| types whose size differs by platform (`long`, `wchar_t`, `va_list`) | one blittable signature cannot fit every ABI | `long` → .NET's `CLong`/`CULong`; the rest per-platform generation or excluded, checked by comparing per-platform outputs |
-| platform-only declarations (`#ifdef`) | a single host pass sees one platform | one pass per platform family, merged, marked `[SupportedOSPlatform]` |
+| Pin file | evolve | commit as the identity and the tag as a label, a source-archive SHA-256, the licence path inside the source, artifact hashes; structured (JSON with a schema) instead of shell `KEY=VALUE` |
+| Per-library `build.sh` | replace | one cross-platform driver with per-library recipes (§6.2); no Git Bash requirement on Windows |
+| Cache key with toolchain versions | reuse the idea | add the missing inputs (Ninja, Windows SDK, runner image) and check the key against the built artifact (SDL's `build.txt` check) |
+| Toolchain handling | evolve | pinned where the platform allows (container image digest for Linux, NDK, Emscripten from the workload, Xcode version), recorded where it does not (MSVC on hosted runners) |
+| Reproducibility | evolve | a scheduled cold rebuild compared with the cached artifact |
+| `box2d-natives.yml`, `sdl-web.yml` | replace | one reusable workflow with library and runtime inputs |
+| nuspec glob, `buildTransitive` | evolve | explicit file list from the manifest; add iOS `NativeReference`; dependency groups per target framework |
+| Self-test hook | reuse | per-library test command the driver runs after each build |
+| Determinism comparison | keep for Box2D | a Box2D test, run in the release path too |
+| `me_box2d` C layer | keep as Box2D's engine component | not a template; under the new model it is a *companion* (§6.4) compiled by the same pipeline, and the raw Box2D API gets generated bindings with asserted layouts |
 
-## 5. Verdict per library
+## 5. Alternatives for a general infrastructure
+
+Read (sources in the research notes of #254; vcpkg, Conan, CMake, Renovate and GitHub documentation):
+
+| Layer | Considered | Chosen | Why not the others |
+| --- | --- | --- | --- |
+| Acquire | vcpkg/Conan ports, ad-hoc scripts | a declarative manifest read by one driver; official binaries where upstream publishes them | package managers rebuild from source and fight the use of official binaries |
+| Build | vcpkg (`wasm32-emscripten` is a community, untested triplet; no iOS simulator triplet in core; its GitHub Actions cache provider was removed in 2025.06), Conan 2, Nix, Bazel, xmake, zig cc, osxcross | CMake with each platform's own toolchain file (NDK, Emscripten, `CMAKE_SYSTEM_NAME=iOS`), a pinned Linux container for the glibc floor, native runners for Apple and Windows | each brings an ecosystem heavier than the problem, and is weakest exactly on wasm, iOS simulator and official binaries; zig cc has no MSVC ABI and no mobile or wasm story; osxcross is unnecessary on a public repository with macOS runners |
+| Generate | ClangSharp, CppAst/CppSharp, SilkTouch | ClangSharpPInvokeGenerator with a response file per library | the others add nothing for blittable `DllImport` or are tied to their project's design |
+| Validate | export diff, struct layout test, libabigail | export diff and a C-vs-C# size/offset test as gates; `abidiff` as a report on Linux | libabigail is ELF-only |
+| Package | one package, per-RID packages, legacy `runtime.json` packages | a bindings package with per-target-framework dependency groups on native packages by platform family; portable RIDs only | `runtime.json` packages are legacy; distro RIDs fail since .NET 8 (NETSDK1206) |
+| Update | Dependabot, Renovate, own script | Renovate custom regex manager on the manifest, plus a workflow that refreshes hashes and regenerates on its branch | Dependabot cannot parse arbitrary files |
+| Provenance | none, checksums, attestations | SHA-pinned actions, hash-pinned downloads, GPG for signed source archives, `actions/attest-build-provenance` for what CI builds | — |
+
+The driver is a .NET console tool in the repository (run with `dotnet run`), not bash or PowerShell: it runs the same
+on the three desktop systems without Git Bash, can be tested with the repository's test framework, and reads and
+validates the manifest with a schema. It shells out to CMake, the toolchains and ClangSharp; it reimplements none of
+them.
+
+## 6. Design of the common infrastructure
+
+Scope (owner, 2026-12-05): the infrastructure generates, builds, acquires, validates and distributes native
+dependencies. **It adds no runtime abstraction:** what reaches a game is the library's own binary and generated
+declarations of its own API. Nothing in the mechanism names SDL, Box2D or any library; a library is data.
+
+### 6.1 Manifest, one per library
+
+`natives/<library>/native.json`, validated by a schema in the repository:
+
+- **upstream:** repository, commit (identity), tag (label), source archive URL and SHA-256, optional signing key
+  fingerprint, licence file path inside the sources.
+- **per runtime identifier:** either `official` (asset URL, SHA-256, path inside the archive) or `build` (build system,
+  options, each disabled capability with its technical reason).
+- **bindings:** headers to traverse, the response file, the per-platform-family passes, the library name and namespace.
+- **companion:** optional C sources compiled with the library (§6.4).
+- **tests:** the per-library smoke and test commands the driver runs per runtime.
+
+A new library or a new version is a manifest change; the mechanism does not change.
+
+### 6.2 Driver
+
+`natives` commands, each idempotent and usable locally and in CI: `fetch` (sources and official assets, verified),
+`build <lib> <rid>` (CMake with the runtime's toolchain, deterministic flags, cache key), `generate <lib>` (ClangSharp
+passes, committed output), `verify <lib> <rid>` (§6.5), `pack <lib>` (§6.6), `key <lib> <rid>`, `outdated` (upstream
+releases newer than the pin). Toolchains: Linux in a pinned container image whose glibc is the floor the CLI promises;
+NDK pinned; Emscripten read from the installed .NET workload, never typed; Xcode selected by version; MSVC recorded.
+
+### 6.3 Bindings
+
+- The whole technically representable public API of the pinned revision, generated by ClangSharp into a bindings
+  assembly: blittable `DllImport`, `DisableRuntimeMarshalling`, `char` remapped to `byte`, trimmable and
+  AOT-compatible. Generated code is committed, so every update is a reviewable diff, and CI fails when regeneration
+  differs from it.
+- One pass per platform family where declarations or ABI differ (Windows, Unix LP64, Apple, Android, browser), merged
+  with `[SupportedOSPlatform]` where the platform owns a declaration.
+- A **coverage report**, generated and committed with the bindings: every declaration of the headers that is not
+  bound, with its reason (§6.4). It is the library's interoperability documentation and the input of the coverage
+  gate.
+
+### 6.4 Interoperability limits and how each is taken on when needed
+
+| C construct | Default | When a game or the engine needs it |
+| --- | --- | --- |
+| function-like macros that compute values | ported to a hand-written C# file per library, checked in CI against values printed by a C program built from the same headers | already available |
+| `static inline` functions | ported in the same file, or listed as not bound when they only combine exported functions | already available |
+| variadic functions (`...`) | not bound, listed in the coverage report | a **companion**: a few lines of C in the manifest's `companion` sources that call the function with a fixed signature (typically `"%s"` and a pre-formatted string, or the library's `va_list` variant), compiled by the same pipeline into the same native package and bound by the same generator. No change to the infrastructure |
+| platform-dependent types (`long`, `wchar_t`, `va_list`) | `long` as `CLong`/`CULong`; the others generated per platform family | already available |
+| platform-only declarations (`#ifdef`) | one pass per platform family | already available |
+| structs by value, 64-bit enums, function pointers on the .NET WebAssembly interpreter | bound (they work on CoreCLR and NativeAOT), listed as interpreter limits | a companion with pointer-based signatures for the browser, as Box2D's layer does today |
+
+The companion is the general form of what Box2D's `me_box2d` and SDL's browser shim each do by hand today.
+
+### 6.5 Validation
+
+Per runtime: the binary's exports against the generated imports (a gap is a coverage-report entry or a failure); a
+struct size and offset test from C against the C# layouts; a smoke load (desktop natively; browser under Node and in
+a browser; Android and iOS on emulator and simulator through the existing `platforms.yml`); the library's own tests and
+the engine's suites for that library. The release path runs the same validation as pull requests.
+
+### 6.6 Distribution
+
+- A bindings package per library (managed, one assembly) whose dependency groups per target framework bring the
+  native packages: `net10.0` the desktop and browser natives, `net10.0-android` the Android ones (AAR with
+  `AndroidLibrary`/`AndroidNativeLibrary`), `net10.0-ios` the Apple ones (`NativeReference`). A desktop game restores
+  no mobile payloads.
+- Portable RIDs only; `runtimes/<rid>/native` for shared libraries; `buildTransitive` targets for browser
+  `NativeFileReference`; explicit file lists from the manifest; checksums and the licence inside the package; native
+  symbols as release assets.
+- Package versions carry the SDK version; the upstream revision is in the package metadata and in the bindings
+  assembly (a constant), so a game can report it.
+
+### 6.7 Updates and provenance
+
+- Renovate (a GitHub app the owner installs) watches each manifest's upstream with a custom regex manager and opens
+  a pull request; a workflow on that branch refreshes hashes, regenerates bindings and runs the validation. Without
+  Renovate, the driver's `outdated` command in a scheduled workflow opens the same pull request.
+- Actions pinned by SHA; downloads hash-pinned; signed source archives verified; CI-built natives attested with
+  `actions/attest-build-provenance`; a scheduled cold rebuild checks reproducibility.
+
+## 7. Verdict per library
 
 | Library | Verdict | Why |
 | --- | --- | --- |
-| SDL | **replace the intermediary** (first case) | SDL-1: the generated bindings and official artifacts cover it; the incident that started this is SDL's |
-| SPIRV-Cross | **replace, second case** (or bump Silk.NET to 2.23 meanwhile) | plain C API, desktop-only build-time tool, a CMake build on three runners, intermediary 2+ years behind |
-| HarfBuzz | **keep `HarfBuzzSharp`** | its Emscripten-matched browser archives and mobile builds are real work upstream does not publish; it follows upstream within weeks; re-evaluate if it lags or stops matching .NET's Emscripten |
-| DXC | **keep** | Microsoft's package is the official channel; only the pin needs updating |
-| raylib | **decide raylib's future first** | the binding is easy to generate (plain C header) and upstream publishes binaries, but raylib is now a second desktop backend; whether it stays is a product decision |
-| Box2D | **already direct** | becomes a user of the shared pipeline (descriptor, matrix, packaging), adds `iossimulator-arm64` |
+| SDL | **first case** (ADR 0082, accepted) | the incident that started this; official binaries for four platforms, source builds for two, the largest API |
+| SPIRV-Cross | **second case**, chosen to prove the infrastructure is not SDL's | no official binaries (source builds only), a different C API, desktop-only and build-time: every path SDL does not exercise |
+| HarfBuzz | **keep `HarfBuzzSharp`** (owner, 2026-12-05) | Emscripten-matched browser archives and mobile builds upstream does not publish; follows upstream within weeks |
+| DXC | **keep the official package** (owner, 2026-12-05) | Microsoft's package is the official channel; update the pin |
+| Box2D | **adopts the infrastructure progressively** | the audit's debts (§4.2) are fixed as it moves; `me_box2d` stays as its companion |
+| raylib | **outside this initiative** (owner, 2026-12-05) | whether raylib stays a backend is a separate architectural decision |
 
-## 6. Costs and benefits
+## 8. Implementation strategy
 
-- **Built once:** the generator step and coverage check, the generalized RID matrix (from Box2D's), the shared
-  packaging pieces, the update workflow. Per library afterwards: a descriptor, a response file, the hand-ported C
-  constructs of §4.3, tests.
-- **Recurring:** one pull request per upstream release to review; generator upkeep when a library introduces a new
-  kind of C construct, not when it adds functions.
+Independent issues, each a verifiable stage. A stage is done only when its checks ran on the real engine; what the
+proof of concept showed is not counted as verified for the engine.
+
+| Stage | Issue scope | Done when (verified, not assumed) |
+| --- | --- | --- |
+| N1 | Driver and manifest schema; `fetch`, `build`, `key`, `pack` for desktop, Android, Apple and browser; one reusable workflow | the SDL manifest acquires official Windows, macOS, iOS and Android artifacts and builds Linux and browser, all hash-checked, on CI |
+| N2 | Bindings: ClangSharp passes per platform family, committed output, regeneration check, coverage report, companion support, the macro/inline file with its C-value check | SDL's full API generated for every family; coverage gate green; macro values match C |
+| N3 | Validation: export diff, layout test, smoke loads per runtime, release path running the same | each gate fails on a seeded defect and passes on SDL |
+| S1 | SDL migration in the engine: bindings package replaces `ppy.SDL3-CS`; call sites to .NET's own forms; Android `SDLActivity` from the official AAR; iOS `NativeReference`; browser build options per SDL-1 §2.8 | desktop conformance with `MICROENGINE_NATIVE_TESTS=1`, unit and desktop suites, the browser suites and packages, Android and iOS runs of `platforms.yml`, NativeAOT publish of a sample, all on the real engine; a test that draws additive and premultiplied shapes on `sdl-software` passes (#247) |
+| P1 | SPIRV-Cross through the same pipeline, replacing `Silk.NET.SPIRV.Cross` in the CLI | `microengine shaders` output identical before and after on the repository's shaders; no SDL-specific code touched |
+| U1 | Updates and provenance: Renovate configuration (or the scheduled fallback), hash refresh, attestations, SHA-pinned actions | a simulated upstream release opens a pull request that validates |
+| B1 | Box2D onto the pipeline and its debts: `iossimulator-arm64`, iOS `NativeReference`, glibc floor, release-path tests and determinism, `validate.yml`, id size assertions, ADR 0051's layer version | Box2D's suites and determinism comparison green on every built runtime, in the release path too |
+
+Order: N1 → N2 → N3 → S1, then P1 (which proves reuse), U1 and B1 in any order. raylib is not in this plan.
+
+## 9. Costs and benefits
+
+- **Built once:** the driver, the schema, one workflow, the bindings step and its gates, the packaging pieces, the
+  update and provenance configuration. Per library afterwards: a manifest, a response file, the macro/inline file,
+  tests, and a companion only if a variadic function or an interpreter limit is needed.
+- **Recurring:** one pull request per upstream release to review; driver upkeep when a new kind of build system
+  (Meson, autotools) or C construct appears, not when a library adds functions.
 - **Benefit:** MicroEngine takes upstream fixes and capabilities when it chooses, for every platform at once, with the
-  whole public API bound; SDK consumers lose a transitive dependency per replaced intermediary.
+  whole representable API bound and documented; two ad-hoc pipelines become one; known gaps (iOS simulator, iOS
+  link, release-path tests, provenance) close for every library at once.
 - **Not taken on:** maintaining any library. Sources are never patched; a defect is reported upstream and taken with
   the next pin.
 
 ## What was not run
 
-The generalized pipeline itself; any library other than SDL through the generator; SPIRV-Cross or raylib builds;
-HarfBuzz under NativeAOT; Box2D on the iOS simulator.
+The infrastructure itself (designed here, not built); any library other than SDL through the generator; SPIRV-Cross or
+raylib builds; HarfBuzz under NativeAOT; Box2D on the iOS simulator; a cold-rebuild reproducibility comparison; the
+glibc symbol versions of the current Box2D Linux library.

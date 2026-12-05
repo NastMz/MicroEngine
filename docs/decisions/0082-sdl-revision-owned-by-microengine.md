@@ -1,9 +1,10 @@
 # 0082 — MicroEngine owns the SDL revision, its bindings and its natives
 
-Status: Proposed (2026-12-05), pending the owner's decision on [SDL-1](../evaluations/sdl-1.md) and
+Status: Accepted (2026-12-05) by the owner, on [SDL-1](../evaluations/sdl-1.md) and
 [NATIVES-1](../evaluations/natives-1.md) (issue #254). SDL is the first library of the shared native pipeline that
-NATIVES-1 describes; the pipeline itself is not decided here.
-Would amend [ADR 0017](0017-sdl3-native-platform.md) (SDL comes from `ppy.SDL3-CS`) and
+NATIVES-1 designs; the pipeline itself is [ADR 0083](0083-common-native-pipeline.md). Not yet implemented: what this decides is verified only
+when it runs on the real engine on each platform (the proof of concept of SDL-1 §6 ran its own program on Windows).
+Amends [ADR 0017](0017-sdl3-native-platform.md) (SDL comes from `ppy.SDL3-CS`) and
 [ADR 0047](0047-sdl-browser-platform.md) (the browser build follows the commit of the binding package); keeps 0047's
 rule that every platform uses the same SDL revision.
 
@@ -24,7 +25,7 @@ nothing from 3.5.
 MicroEngine is a general-purpose engine. What it calls from SDL today measures the cost of a migration, never the
 scope of what it may use.
 
-## Decision (proposed)
+## Decision
 
 - **One pin.** `src/MicroEngine.Sdl/native/sdl.env` names the SDL revision for every platform. Changing SDL means
   changing that file; nothing else names a version.
@@ -38,7 +39,8 @@ scope of what it may use.
   so a new SDL function arrives with the revision. No convenience layer (no string, bool, array or enum wrappers):
   the engine uses .NET's own forms (`u8` literals, `Marshal.PtrToStringUTF8`, `SDL_free`). Hand-written code is
   limited to the C constructs a generator cannot bind (value macros, inline functions; variadic functions are not
-  bound; platform-dependent types handled per platform family), each listed in SDL-1 §6.3. Published as a public
+  bound until a strategy for them is taken, without changing the pipeline; platform-dependent types handled per
+  platform family), each listed in SDL-1 §6.3 and in the binding package's documentation. Published as a public
   package versioned with the SDL revision, so engine modules, optional packages and games can call SDL capabilities
   the engine has not wrapped.
 - **Natives keep every capability the platform supports.** Official release artifacts where SDL publishes them
