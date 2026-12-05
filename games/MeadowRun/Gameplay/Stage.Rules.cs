@@ -129,8 +129,7 @@ internal sealed partial class Stage
                     break;
                 case Sunstone stone when Phase == StagePhase.Playing:
                     stone.Destroy();
-                    Phase = StagePhase.Victory;
-                    _phaseTime = 0;
+                    _phase.Go(StagePhase.Victory);
                     Player.Controllable = false;
                     Shake(0.4f);
                     Burst(stone.Center, Pal.Gold, 30);
@@ -246,7 +245,7 @@ internal sealed partial class Stage
 
     private void Bounce(Enemy enemy)
     {
-        Player.Position.Y = enemy.Bounds.Top - Player.Height;
+        Player.Position = Player.Position with { Y = enemy.Bounds.Top - Player.Height };
         bool held = _lastInputJumpHeld;
         Player.Launch(held ? Tuning.StompBounceHeld : Tuning.StompBounce, cuttable: held);
     }
