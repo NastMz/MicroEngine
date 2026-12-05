@@ -188,7 +188,9 @@ test('scope: the project graph narrows the .NET tests and native captures to wha
   assert.deepEqual(scope(['games/NeonRift/Stages/Stage1.cs']), { tests: ['tests/NeonRift.Tests/NeonRift.Tests.csproj'], games: ['NeonRift'] });
   assert.deepEqual(scope(['games/NeonRift/Stages/Stage1.cs', 'docs/guide/platforms.md']),
     { tests: ['tests/NeonRift.Tests/NeonRift.Tests.csproj'], games: ['NeonRift'] }, 'documentation does not widen the scope');
-  const everyTest = Object.keys(graph.projects).filter(isTestProject).sort();
+  // The native-dependency driver's tests reference no engine project: no engine change reaches them.
+  const nativesTests = 'tests/MicroEngine.Natives.Tests/MicroEngine.Natives.Tests.csproj';
+  const everyTest = Object.keys(graph.projects).filter(isTestProject).filter(p => p !== nativesTests).sort();
   // The Box2D backend's tests depend on the physics contract, the scene world and the kernel only; the 3D path's on the
   // graphics contract, content and the scene world.
   const box2dTests = 'tests/MicroEngine.Physics.Box2D.Tests/MicroEngine.Physics.Box2D.Tests.csproj';
