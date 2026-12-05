@@ -78,7 +78,8 @@ public sealed class Player : IStateHashed
     /// <summary>Whether a jump is rising and releasing jump still cuts it short.</summary>
     public bool Jumping => _body.IsJumping;
     public float LandImpact { get; private set; }
-    public float AirTime { get; private set; }
+    /// <summary>How long Pip has been in the air; 0 on the ground.</summary>
+    public float AirTime => Grounded ? 0 : _body.AirTime;
     public IRideable? Riding { get; private set; }
     public PlayerEvents Events { get; private set; }
     /// <summary>Tile hit by Pip's head this step (valid when <see cref="PlayerEvents.HeadBump"/> is set).</summary>
@@ -104,16 +105,16 @@ public sealed class Player : IStateHashed
     }
 
     /// <summary>Pip's whole movement state (<see cref="Save"/>).</summary>
-    public readonly record struct Saved(CharacterState Body, int Facing, float LandImpact, float AirTime, IRideable? Riding, PlayerEvents Events, (int X, int Y) BumpedTile, float Invulnerable);
+    public readonly record struct Saved(CharacterState Body, int Facing, float LandImpact, IRideable? Riding, PlayerEvents Events, (int X, int Y) BumpedTile, float Invulnerable);
 
     /// <summary>Copies the movement state, to try a move and take it back with <see cref="Restore"/> (a planner trying jumps).</summary>
-    public Saved Save() => new(_body.Snapshot(), Facing, LandImpact, AirTime, Riding, Events, BumpedTile, Invulnerable);
+    public Saved Save() => new(_body.Snapshot(), Facing, LandImpact, Riding, Events, BumpedTile, Invulnerable);
 
     /// <summary>Puts back a state taken with <see cref="Save"/>.</summary>
     public void Restore(in Saved saved)
     {
         _body.Restore(saved.Body);
-        (Facing, LandImpact, AirTime, Riding, Events, BumpedTile, Invulnerable) = (saved.Facing, saved.LandImpact, saved.AirTime, saved.Riding, saved.Events, saved.BumpedTile, saved.Invulnerable);
+        (Facing, LandImpact, Riding, Events, BumpedTile, Invulnerable) = (saved.Facing, saved.LandImpact, saved.Riding, saved.Events, saved.BumpedTile, saved.Invulnerable);
     }
 
     /// <summary>
@@ -201,16 +202,11 @@ public sealed class Player : IStateHashed
                 }
             }
 
-        if (Grounded)
+        if ((_body.Events & CharacterEvents.Landed) != 0)
         {
-            if ((_body.Events & CharacterEvents.Landed) != 0)
-            {
-                Events |= PlayerEvents.Landed;
-                LandImpact = MathF.Min(1, AirTime / 0.6f);
-            }
-            AirTime = 0;
+            Events |= PlayerEvents.Landed;
+            LandImpact = MathF.Min(1, _body.AirTime / 0.6f);
         }
-        else AirTime += dt;
         Invulnerable = MathF.Max(0, Invulnerable - dt);
     }
 
