@@ -229,8 +229,9 @@ internal sealed class Generator(Manifest manifest, Toolchains toolchains, Builde
             <Description>{System.Security.SecurityElement.Escape($"C# bindings of {manifest.Upstream.Repository.Split('/').Last()} {manifest.Upstream.Version} (commit {manifest.Upstream.Commit}): every declaration of its API that .NET can call, generated from its headers.")}</Description>
           </PropertyGroup>
           <!-- The natives these declarations call: desktop and browser games get them with this package. An Android or
-               iOS app references {manifest.Package.Id}.Android or .iOS itself (natives/README.md, Packages). -->
-          <ItemGroup>
+               iOS app references {manifest.Package.Id}.Android or .iOS itself (natives/README.md, Packages). The
+               driver's probes pass the natives they test themselves, before any package of them exists. -->
+          <ItemGroup Condition="'$(MicroEngineNativesProbe)' != 'true'">
         {NativeReferences()}  </ItemGroup>
         </Project>
 

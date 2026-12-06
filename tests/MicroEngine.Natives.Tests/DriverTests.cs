@@ -226,6 +226,19 @@ public sealed class DriverTests
     }
 
     [TestMethod]
+    public void AShallowFrameworkKeepsOnlyWhatAnAppEmbeds()
+    {
+        var framework = Path.Combine(_dir, "Demo.framework");
+        foreach (var folder in new[] { "Headers", "CMake", "_CodeSignature", "en.lproj" }) Directory.CreateDirectory(Path.Combine(framework, folder));
+        foreach (var file in new[] { "Demo", "Info.plist", "default.metallib", "README.md", "INSTALL.md", "LICENSE.txt", "Headers/demo.h", "en.lproj/strings" })
+            File.WriteAllText(Path.Combine(framework, file), file);
+        MicroEngine.Natives.Builder.TrimFramework(framework);
+        var left = Directory.EnumerateFileSystemEntries(framework, "*", SearchOption.AllDirectories)
+            .Select(p => Path.GetRelativePath(framework, p).Replace('\\', '/')).Order().ToList();
+        CollectionAssert.AreEqual(new[] { "Demo", "default.metallib", "en.lproj", "en.lproj/strings", "Info.plist" }.Order().ToList(), left);
+    }
+
+    [TestMethod]
     public void TheDriverNamesNoLibrary()
     {
         var names = Directory.GetDirectories(Repository.NativesRoot()).Where(d => File.Exists(Path.Combine(d, "native.json")))

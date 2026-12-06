@@ -73,11 +73,18 @@ internal sealed class Fetcher(string work)
     {
         if (OperatingSystem.IsMacOS())
         {
-            var mount = Path.Combine(Path.GetTempPath(), "natives-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(mount);
-            Shell.Run("hdiutil", ["attach", "-readonly", "-nobrowse", "-mountpoint", mount, image], capture: true);
-            try { Shell.Run("cp", ["-R", mount + "/.", dest]); }
-            finally { Shell.Run("hdiutil", ["detach", mount], capture: true); }
+            // Mounted under a root of its own, the image appears as a folder named after its volume: the layout 7-Zip
+            // extracts (volume/...), so a manifest's paths are the same on every system.
+            var root = Path.Combine(Path.GetTempPath(), "natives-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            Shell.Run("hdiutil", ["attach", "-readonly", "-nobrowse", "-mountroot", root, image], capture: true);
+            var volumes = Directory.GetDirectories(root);
+            try
+            {
+                Directory.CreateDirectory(dest);
+                foreach (var volume in volumes) Shell.Run("cp", ["-R", volume, dest]);
+            }
+            finally { foreach (var volume in volumes) Shell.Run("hdiutil", ["detach", volume], capture: true); }
             return;
         }
         var sevenZip = Tools.SevenZip() ?? throw new NativesException($"{image}: a disk image needs macOS (hdiutil) or 7-Zip.");

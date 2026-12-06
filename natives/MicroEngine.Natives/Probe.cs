@@ -102,6 +102,9 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
         var dir = Path.Combine(work, "probe", manifest.Name, rid + (browser ? "-page" : ""));
         if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         Directory.CreateDirectory(dir);
+        // The work folder is outside the repository: the program builds with the repository's SDK (and the workloads
+        // installed for it), never whichever newer SDK the machine also has.
+        File.Copy(Path.Combine(Repository.Root(), "global.json"), Path.Combine(dir, "global.json"), overwrite: true);
         File.WriteAllText(Path.Combine(dir, "Probe.cs"), Program(structs, smokes));
         var libraries = new List<string> { spec.Library };
         if (manifest.Companion is { } companion && companion.Runtimes.Contains(rid)) libraries.Add(companion.Library);
@@ -196,7 +199,7 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
 
             """);
         var bin = Path.Combine(dir, "bin");
-        var (built, log) = Shell.Capture("dotnet", ["build", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-o", bin], dir);
+        var (built, log) = Shell.Capture("dotnet", ["build", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-p:MicroEngineNativesProbe=true", "-o", bin], dir);
         if (built != 0) throw new NativesException($"the program did not build:\n{Tail(log)}");
         // The runtime's own file, next to the program, under the name .NET looks for.
         foreach (var n in natives) File.Copy(n, Path.Combine(bin, Path.GetFileName(n)), overwrite: true);
@@ -237,7 +240,7 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
         File.WriteAllText(Path.Combine(root, "index.html"), "<!DOCTYPE html>\n<html><head><meta charset=\"utf-8\"><title>probe</title><script type=\"module\" src=\"main.mjs\"></script></head><body></body></html>\n");
         var (dotnet, env) = WebDotnet();
         var publish = Path.Combine(dir, "publish");
-        var (code, log) = Shell.Capture(dotnet, ["publish", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-o", publish], dir, env);
+        var (code, log) = Shell.Capture(dotnet, ["publish", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-p:MicroEngineNativesProbe=true", "-o", publish], dir, env);
         if (code != 0) throw new NativesException($"the browser program did not build:\n{Tail(log)}");
         var site = Path.Combine(publish, "wwwroot");
         // Node reads the runtime's .js files as ES modules, as browsers do.
@@ -303,7 +306,7 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
 
             """);
         var publish = Path.Combine(dir, "publish");
-        var (built, log) = Shell.Capture("dotnet", ["publish", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-o", publish], dir);
+        var (built, log) = Shell.Capture("dotnet", ["publish", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-p:MicroEngineNativesProbe=true", "-o", publish], dir);
         if (built != 0) throw new NativesException($"the Android program did not build:\n{Tail(log)}");
         var apk = Directory.GetFiles(publish, "*-Signed.apk").FirstOrDefault() ?? throw new NativesException($"no signed APK in {publish}.");
         Shell.Run(adb, ["install", "-r", apk], capture: true);
@@ -369,7 +372,7 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
 
             """);
         var bin = Path.Combine(dir, "bin");
-        var (built, log) = Shell.Capture("dotnet", ["build", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-o", bin], dir);
+        var (built, log) = Shell.Capture("dotnet", ["build", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-p:MicroEngineNativesProbe=true", "-o", bin], dir);
         if (built != 0) throw new NativesException($"the iOS program did not build:\n{Tail(log)}");
         var app = Directory.GetDirectories(bin, "*.app").FirstOrDefault() ?? throw new NativesException($"no .app in {bin}.");
         var (booted, devices) = Shell.Capture("xcrun", ["simctl", "list", "devices", "booted"]);
