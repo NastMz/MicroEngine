@@ -2,7 +2,7 @@
   // SPIRV-Cross (KhronosGroup), the SPIR-V to MSL and GLSL ES compiler and reflector of `microengine shaders`
   // (src/MicroEngine.Cli/Shaders.cs). Build time only: the CLI ships it, games never do. SPIRV-Cross publishes no
   // binaries, so every runtime is built from the pinned sources: its C API as one shared library
-  // (spirv-cross-c-shared), with every backend the C API offers. Windows only for now (see runtimes and issue #279).
+  // (spirv-cross-c-shared), with every backend the C API offers, for every desktop system `microengine shaders` runs on.
   "name": "spirv-cross",
   "upstream": {
     "repository": "https://github.com/KhronosGroup/SPIRV-Cross",
@@ -36,33 +36,28 @@
           "CMAKE_POLICY_DEFAULT_CMP0091": "NEW", "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" },
         "outputs": { "spirv-cross-c-shared.dll": "Release/spirv-cross-c-shared.dll" }
       }
+    },
+    "linux-x64": {
+      "build": {
+        "toolchain": "linux-container",
+        "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
+        "outputs": { "libspirv-cross-c-shared.so": "libspirv-cross-c-shared.so" }
+      }
+    },
+    "osx-arm64": {
+      "build": {
+        "toolchain": "apple",
+        "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
+        "outputs": { "libspirv-cross-c-shared.dylib": "libspirv-cross-c-shared.dylib" }
+      }
+    },
+    "osx-x64": {
+      "build": {
+        "toolchain": "apple",
+        "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
+        "outputs": { "libspirv-cross-c-shared.dylib": "libspirv-cross-c-shared.dylib" }
+      }
     }
-    // TEMPORARY (issue #279, SHADERS-XPLAT-1): win-x64 only for now. `microengine shaders` compiles on Windows only
-    // (DXC comes from a package with Windows binaries only), so SPIRV-Cross is never called elsewhere, and a desktop
-    // family without macOS runtimes is packed by every CI caller of natives.yml (they build with apple: false). Once
-    // #279 makes shader compiling cross-platform, SPIRV-Cross goes back to every desktop runtime with these recipes
-    // (written with win-x64's options; not yet run through the gates).
-    // "linux-x64": {
-    //   "build": {
-    //     "toolchain": "linux-container",
-    //     "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
-    //     "outputs": { "libspirv-cross-c-shared.so": "libspirv-cross-c-shared.so" }
-    //   }
-    // },
-    // "osx-arm64": {
-    //   "build": {
-    //     "toolchain": "apple",
-    //     "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
-    //     "outputs": { "libspirv-cross-c-shared.dylib": "libspirv-cross-c-shared.dylib" }
-    //   }
-    // },
-    // "osx-x64": {
-    //   "build": {
-    //     "toolchain": "apple",
-    //     "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
-    //     "outputs": { "libspirv-cross-c-shared.dylib": "libspirv-cross-c-shared.dylib" }
-    //   }
-    // }
   },
   "bindings": {
     // Every declaration of the C API (spirv_cross_c.h) and of the SPIR-V enumerations it takes (spirv.h).
@@ -85,7 +80,10 @@
     ],
     "suite": {
       "notRun": {
-        "win-x64": "The driver runs test programs in the Linux container only, and no runtime is built there yet (issue #279); SPIRV-Cross's own suite also needs glslang and SPIRV-Tools. This runtime is checked by the export, layout and smoke gates and by `microengine shaders --check` over the committed shaders."
+        "win-x64": "The driver runs test programs in the Linux container only. This runtime is checked by the export, layout and smoke gates and by `microengine shaders --check` over the committed shaders.",
+        "linux-x64": "SPIRV-Cross's own suite (test_shaders.py) needs glslang and SPIRV-Tools built next to it, which this recipe does not build. This runtime is checked by the export, layout and smoke gates and by `microengine shaders --check` over the committed shaders on Linux.",
+        "osx-arm64": "The driver runs test programs in the Linux container only. This runtime is checked by the export, layout and smoke gates on macOS (platforms.yml) and by `microengine shaders --check` over the committed shaders on macOS.",
+        "osx-x64": "The driver runs test programs in the Linux container only. This runtime is checked by the export gate and by `microengine shaders --check` where an x64 Mac runs the tool."
       }
     }
   }

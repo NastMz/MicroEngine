@@ -15,17 +15,15 @@ binary, unmodified.
 | `bindings-headers/` | the C library headers the generator parses with instead of a platform SDK's |
 
 Libraries: [`box2d`](box2d/native.json) (Box2D v3 with MicroEngine's me_box2d layer, ADR 0051: the natives of the
-`MicroEngine.Physics.Box2D` package), [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083) and
-[`spirv-cross`](spirv-cross/native.json) (SPIRV-Cross, the shader compiler of `microengine shaders`: source builds of its
-C API, bindings in `spirv-cross/bindings`, the package `MicroEngine.Native.SpirvCross.Desktop` that the tool restores
-and carries). SDL's manifest is the one pin of its revision: the engine (`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`),
+`MicroEngine.Physics.Box2D` package), [`dxc`](dxc/native.json) (DXC, the HLSL compiler of `microengine shaders`, ADR
+0087: source builds of the `dxc` program and its `dxcompiler` library, no bindings, the package
+`MicroEngine.Native.Dxc.Desktop` that the tool restores and carries), [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083)
+and [`spirv-cross`](spirv-cross/native.json) (SPIRV-Cross, the SPIR-V to MSL and GLSL ES compiler of `microengine
+shaders`: source builds of its C API, bindings in `spirv-cross/bindings`, the package
+`MicroEngine.Native.SpirvCross.Desktop` that the tool restores and carries). DXC and SPIRV-Cross are built for every
+desktop runtime `microengine shaders` runs on: `win-x64`, `linux-x64`, `osx-arm64` and `osx-x64`. SDL's manifest is the one pin of its revision: the engine (`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`),
 the `microengine package` hosts and the experiments consume SDL through the packages and bindings made from it (see
 [Packages](#packages)).
-
-SPIRV-Cross is built for `win-x64` only, a TEMPORARY restriction (issue #279, SHADERS-XPLAT-1): compiling shaders needs
-Windows today, and the CI callers of `natives.yml` pack with `apple: false`, which leaves out a desktop family that has
-macOS builds. Once #279 makes shader compiling cross-platform, SPIRV-Cross goes back to every desktop runtime (the
-recipes are kept, commented, in its manifest).
 
 ## Running the driver
 
@@ -83,6 +81,9 @@ toolchain.
       // a detached OpenPGP signature: every signature in it must verify with these keys and come from these fingerprints
       "signature": { "url": "…/demo-1.4.2.tar.gz.sig", "keys": "signing-keys.asc", "fingerprints": [ "<40 hex digits>" ] }
     },
+    // sources the build needs that the archive lacks (git submodules): each extracted into a relative folder
+    "modules": [ { "path": "external/dep", "repository": "https://github.com/owner/dep", "commit": "<40 hex digits>",
+                   "url": "…/dep-<commit>.tar.gz", "sha256": "…", "root": "dep-<commit>" } ],
     "license": "LICENSE.txt",           // inside the sources; copied next to every runtime
     "updates": { "tagPattern": "^v(\\d+)\\.(\\d+)\\.(\\d+)$" }   // numeric groups compared in order
   },
@@ -96,6 +97,7 @@ toolchain.
         "options": { "DEMO_TESTS": "OFF" },                               // settings that are not capabilities
         "disabled": [ { "option": "DEMO_X", "reason": "…technical reason…" } ],  // -DDEMO_X=OFF
         "packages": [ "libX11-devel" ],
+        "targets": [ "demo" ],                                            // CMake targets; all when absent
         "outputs": { "libdemo.so": "libdemo.so.1" }
       }
     }
@@ -119,6 +121,12 @@ paths inside the build tree.
 - `package.bindingsPackage: true` makes the generated bindings project the package `<package.id>`, depending on the
   library's Desktop and Browser packages, for engine packages to consume (SDL). Without it the bindings project is not
   packable (Box2D, whose natives `MicroEngine.Physics.Box2D` ships).
+- `upstream.modules` are the sources a build needs that the source archive does not hold (git submodules, DXC's
+  SPIRV-Tools for one): each archive is pinned by its commit, which its URL names, and its SHA-256, and is extracted
+  into its `path` of the source tree; their hashes are part of the key of every built runtime. `natives update` moves
+  each module to the commit the new tag's tree records for that path (`git ls-tree` of a blob-less fetch).
+- `targets` builds only those CMake targets (`cmake --build --target`), for a source tree that defines far more than
+  the library ships (DXC builds its `dxc` program and the library it loads, not LLVM's other tools).
 - A capability is disabled only with a technical reason (ADR 0083); a capability the engine does not use yet stays on.
 - `"a.aar!/b"` reaches into an archive inside the downloaded archive; a folder (an Apple framework) can be an output.
 - A new library or version changes a manifest only. Checking a new pin: `natives fetch`, `natives build`,
