@@ -13,6 +13,7 @@ starts it (the experimental platforms also monthly).
 | Daily CI | [`ci.yml`](../.github/workflows/ci.yml) | every pull request, every push to `main` | site previews; production only when `main` changes the published site, always with the released demos |
 | Full validation | [`validate.yml`](../.github/workflows/validate.yml) | every night on `main` (every supported check); Actions → validate → Run workflow (any ref) | nothing |
 | Experimental platforms | [`platforms.yml`](../.github/workflows/platforms.yml) | manually, from validate, and on the 1st of each month | nothing |
+| Native updates | [`natives-watch.yml`](../.github/workflows/natives-watch.yml) | pushes to Renovate's `renovate/natives-*` branches; by hand; every Monday on `main` (rebuild) | an update branch and its pull request (or an issue), build attestations ([Native updates and provenance](#native-updates-and-provenance)) |
 | Release | [`release.yml`](../.github/workflows/release.yml) | Actions → release → Run workflow (ref; version optional) | a demo release and the site that serves it |
 | SDK release | [`sdk-release.yml`](../.github/workflows/sdk-release.yml) | after ci passes on `main` (ends at once unless `main` documents an unpublished version), or by hand to resume | the SDK on nuget.org after the `nuget` environment's approval, then the site |
 | Rollback | [`rollback.yml`](../.github/workflows/rollback.yml) | manually | an earlier production deployment |
@@ -593,6 +594,65 @@ made and their families are not packed.
 | `runtime` (one per library and runtime, on its toolchain's runner) | official artifacts download with their pinned SHA-256 and the named files are found in them (disk images read with 7-Zip); the other runtimes build: Linux in the pinned AlmaLinux 9 container, whose glibc 2.34 is the oldest supported, and no library may need a newer one; the browser with the .NET workload's Emscripten; Android with the pinned NDK; Windows with MSVC; macOS and iOS with the pinned Xcode. Cached by `natives key` (every input of the runtime's bytes, the driver's sources included); `sha256sum -c` passes on cached and new runtimes alike, and the [validation gates](../natives/README.md#validation) run (`natives verify --gates`): files and exports on every runtime; on `linux-x64`, `browser-wasm` and (on a Windows runner) `win-x64` also the struct layouts against C, the manifest's smoke calls (natively, under Node and in Chrome) and the library's test suite; the other runtimes' layouts and smoke calls run in `platforms.yml`; artifact `natives-<library>-<rid>` (`<prefix>-<library>-<rid>` when a caller names a prefix), 7 days |
 | `bindings` | for each library with bindings: the committed C# bindings, the bindings project and the coverage report are what the pinned headers generate (`natives generate --check`, which also fails when a declaration is neither bound, ported nor given a reason), and every ported macro gives the value a C program built from the same headers and linked with the browser runtime prints (`natives values`) |
 | `pack` | one NuGet package per library and platform family (`Desktop`, `Browser`, `Android`, `iOS`) from runtimes whose checksums and exports still hold (`natives pack` runs both gates itself, so a future release path runs them too), once `runtime` and `bindings` passed; artifact `natives-packages`, 7 days; records the evidence of the check |
+
+`natives.yml` pins its actions by commit (the comment names the release) and has no `permissions` block of its own:
+it takes its caller's (`contents: read` from `ci.yml` and `validate.yml`). Its input `cold`, used only by
+[`natives-watch.yml`](#native-updates-and-provenance), skips the cache, makes every runtime from nothing, compares its
+`SHA256SUMS` with the cached runtime of the same key (any difference fails: the build is not reproducible or a
+toolchain drifted; with no cached runtime it notes that nothing was compared) and attests the files with
+`actions/attest-build-provenance` (`SHA256SUMS` as the subjects).
+
+### Native updates and provenance
+
+Upstream releases of the libraries in `natives/` reach `main` as pull requests that `natives.yml` has validated
+([natives/README.md](../natives/README.md#updates-and-provenance)). Renovate proposes them ([Dependency
+updates](#dependency-updates)): its regex manager reads each manifest's `repository` and `tag` (in that order, with
+`version` between them) and moves the tag alone on a branch `renovate/natives-<library>-…`. Its push starts
+[`natives-watch.yml`](../.github/workflows/natives-watch.yml), which completes the pin on that branch
+(`natives update <library> --pending`: version, commit, URLs and every SHA-256, the source archive's signature and
+recorded commit checked; nothing written when any fails), regenerates the bindings, pushes, and runs `natives.yml` on
+it. Renovate reads tags with their prefix kept (`release-`, `v`), so SDL's development releases (`prerelease-`,
+`preview-`) are never proposed; a tag the manifest's update policy still refuses fails the manifest check on that
+branch, and its pull request is closed. Nothing in either names a library.
+
+| Job of `natives-watch.yml` | What it does |
+| --- | --- |
+| `plan` | by hand, or weekly when the repository variable `NATIVES_WATCHER` is `schedule` (the fallback without Renovate): `natives outdated --json`, the newest tag each policy accepts that is newer than the pin; a release whose branch `natives/update-<library>-<tag>` exists is not proposed again. On a Renovate push: that branch |
+| `update` | on the branch (from `main`, or Renovate's): `natives update` (`--pending` on Renovate's), `natives generate` for a library with bindings (a coverage failure is left to the validation), one commit, pushed |
+| `validate` | `natives.yml` on the branch: every runtime made and verified, bindings compared, values checked, packed |
+| `propose` | not on Renovate's branches, which have their pull request: a pull request whose body gives the validation's result; when the repository does not let workflows create pull requests, an issue "Native update ready: <library> <tag>" with the link that opens it (commented on, not duplicated, later) |
+| `rebuild` | every Monday and by hand (`rebuild`): `natives.yml` with `cold`, granted `id-token` and `attestations` write |
+
+By hand: Actions → natives-watch → Run workflow, with a library and optionally a tag its policy accepts (an older one
+too: that is how an update is rehearsed without waiting for upstream). Locally the same steps are `natives outdated`,
+`natives update <library> [tag]` and `natives generate <library>`. The driver's watcher is kept because it knows each
+manifest's update policy and needs nothing installed: it is the rehearsal path and the fallback if Renovate is removed.
+
+Pushes and pull requests made with the workflow's own token start no workflow, so after `natives-watch.yml` pushes
+to a branch, daily CI (and the required **CI result**) runs on it only once someone pushes to it or closes and
+reopens its pull request; `validate` is the check meanwhile. A secret `NATIVES_UPDATE_TOKEN` (a fine-grained token or
+a GitHub App's, with contents and pull-requests write on this repository) is used instead when it exists, and CI then
+runs on its own. The repository does not let workflows create pull requests (Settings → Actions → General), which is
+why `propose` falls back to an issue.
+
+### Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) (installed on the repository by the owner, 2026-12-05) reads
+[`renovate.json`](../renovate.json). What it proposes arrives as ordinary pull requests and runs the checks its
+changed paths need; nothing is merged automatically. A dependency dashboard issue lists what is pending or waiting for
+approval.
+
+| Ecosystem | Enabled | How |
+| --- | --- | --- |
+| Natives (`natives/*/native.json`, regex manager) | yes | one pull request per library and release, Mondays; completed and validated by `natives-watch.yml` ([above](#native-updates-and-provenance)); labels `dependencies`, `natives` |
+| GitHub Actions (every workflow) | yes | pinned by commit (ADR 0084) and kept current, all in one pull request on the 1st of the month; label `ci` |
+| npm (`site/`, `media/*`, `web/tests`) | yes | minor and patch updates in one pull request a month |
+| NuGet (projects, `.config/dotnet-tools.json`) | yes | minor and patch updates in one pull request a month |
+| Major updates (Actions, npm, NuGet) and the .NET SDK (`global.json`, which carries the browser workload's Emscripten) | on approval | proposed only once ticked on the dependency dashboard |
+| MicroEngine's own packages (`MicroEngine.*` in samples) | no | versioned by `sdk/version.mjs` ([releasing](releasing.md#versions)) |
+| `experiments/` | no | not maintained |
+
+At most five Renovate pull requests are open at once and two are opened per hour. Security fixes skip the schedule.
 
 ### Browser tests
 
