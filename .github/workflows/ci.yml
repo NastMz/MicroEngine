@@ -8,8 +8,8 @@
 #              (.github/workflows/checks.yml)
 #   sdk        the SDK packed, checked and used from outside the repository on Windows, Linux and macOS
 #              (.github/workflows/sdk.yml), when a package input changed; never published from here
-#   box2d      the Box2D natives built for every runtime identifier, self-tested and compared
-#              (.github/workflows/box2d.yml), when the native layer, the physics or their tests changed
+#   box2d      the Box2D natives made for every runtime identifier by the natives driver, verified, tested and
+#              compared (.github/workflows/box2d.yml), when Box2D's manifest or layer, the physics or their tests changed
 #   natives    the native dependencies of natives/ acquired or built for every runtime, verified and packed
 #              (.github/workflows/natives.yml), when a manifest, a toolchain, the driver or the web toolchain changed
 #   deploy     a preview for pull requests that change the site or a demo; production when main changes the
@@ -225,6 +225,8 @@ jobs:
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ github.sha }}
+      # Runtimes compiled for Apple need macOS runners: off with the switch that skips every macOS runner.
+      apple: ${{ vars.MACOS_RUNNERS != 'off' }}
       evidence: ${{ needs.plan.outputs.fork != 'true' }}
       key: ${{ fromJSON(needs.plan.outputs.keys).natives }}
 

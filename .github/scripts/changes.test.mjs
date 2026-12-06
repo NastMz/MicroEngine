@@ -99,7 +99,9 @@ test('the daily workflows, their scripts and build settings run everything', () 
 test('manual workflows are linted, not exercised', () => {
   assert.deepEqual(plan(['.github/workflows/release.yml']), { ...none, workflows: true });
   assert.deepEqual(plan(['.github/workflows/validate.yml']), { ...none, workflows: true });
+  assert.deepEqual(plan(['.github/workflows/natives-watch.yml']), { ...none, workflows: true });
   assert.deepEqual(plan(['.github/copilot-instructions.md']), none);
+  assert.deepEqual(plan(['renovate.json']), none);
 });
 
 test('every input of an SDK package or of the external project test runs the SDK check', () => {
@@ -126,7 +128,8 @@ test('the documented version and its samples check run the .NET tests, not the S
 });
 
 test('the Box2D natives, the Box2D backend and the physics it implements run the Box2D check; the games do not', () => {
-  assert.deepEqual(plan(['src/MicroEngine.Physics.Box2D/native/me_box2d.c']), { ...none, sdk: true, box2d: true }, 'natives only: no .NET job; the SDK packs them');
+  for (const file of ['natives/box2d/native.json', 'natives/box2d/companion/me_box2d.c'])
+    assert.deepEqual(plan([file]), { ...none, dotnet: true, sdk: true, box2d: true, natives: true }, `${file}: made and tested, packed by the SDK, the driver's tests read the manifests`);
   assert.deepEqual(plan(['src/MicroEngine.Physics.Box2D/Box2DPhysicsWorld2D.cs']), { ...none, dotnet: true, windows: true, sdk: true, box2d: true },
     'an optional SDK package: no native or browser game check');
   for (const file of ['src/MicroEngine.Physics/IPhysicsWorld2D.cs', 'src/MicroEngine.Physics.Tiles/TilePhysicsWorld2D.cs', 'src/MicroEngine.Scene/SceneWorld.cs', 'src/MicroEngine.Kernel/Engine.cs'])
@@ -134,18 +137,17 @@ test('the Box2D natives, the Box2D backend and the physics it implements run the
   assert.deepEqual(plan(['tests/MicroEngine.Physics.Box2D.Tests/Box2DTests.cs']), { ...none, dotnet: true, windows: true, macos: true, box2d: true });
   assert.deepEqual(plan(['tests/Shared/Physics/PhysicsConformance.cs']), { ...none, dotnet: true, windows: true, macos: true, box2d: true });
   assert.deepEqual(plan(['.github/workflows/box2d.yml']), everything, 'daily CI runs box2d.yml');
-  assert.deepEqual(plan(['.github/workflows/box2d-natives.yml']), everything, 'daily CI runs box2d-natives.yml through box2d.yml and sdk.yml');
   assert.deepEqual(plan(['.github/workflows/sdl-web.yml']), everything, 'daily CI runs sdl-web.yml');
   assert.deepEqual(plan(['samples/PhysicsSubstitution/Platformer.cs']), { ...none, dotnet: true, sdk: true, box2d: true }, 'the substitution scenarios and the external project run its code');
   assert.deepEqual(plan(['samples/PhysicsPlayground/PlaygroundScene.cs']), { ...none, dotnet: true, box2d: true }, 'the playground runs on Box2D');
   assert.equal(plan(['src/MicroEngine/Core/GameLoop.cs']).box2d, false, 'the rest of the engine is not physics');
   assert.equal(plan(['games/MeadowRun/MeadowRunGame.cs']).box2d, false);
-  assert.deepEqual(planScope(['src/MicroEngine.Physics.Box2D/native/me_box2d.c'], readGraph()), { tests: [], games: [] }, 'the natives never widen the .NET tests');
 });
 
 test('the native manifests, toolchains and driver run the natives check and the driver tests; their notes run nothing', () => {
-  for (const file of ['natives/sdl/native.json', 'natives/toolchains.json', 'natives/MicroEngine.Natives/Builder.cs'])
-    assert.deepEqual(plan([file]), { ...none, dotnet: true, natives: true }, file);
+  assert.deepEqual(plan(['natives/sdl/native.json']), { ...none, dotnet: true, natives: true });
+  for (const file of ['natives/toolchains.json', 'natives/MicroEngine.Natives/Builder.cs', 'natives/bindings-headers/math.h'])
+    assert.deepEqual(plan([file]), { ...none, dotnet: true, natives: true, box2d: true }, `${file}: it also makes the Box2D natives`);
   assert.deepEqual(plan(['natives/README.md']), none);
   assert.deepEqual(plan(['natives/sdl/bindings/coverage.md']), { ...none, dotnet: true, natives: true }, 'a generated coverage report is compared');
   assert.deepEqual(plan(['tests/MicroEngine.Natives.Tests/DriverTests.cs']), { ...none, dotnet: true });

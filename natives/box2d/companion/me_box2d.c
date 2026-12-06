@@ -1,4 +1,4 @@
-// me_box2d: implementation of me_box2d.h over Box2D v3.2 (box2d.env). See the header for the rules of the layer.
+// me_box2d: implementation of me_box2d.h over Box2D v3.2 (natives/box2d/native.json pins the release). See the header for the rules of the layer.
 #include "me_box2d.h"
 
 #include "box2d/box2d.h"
@@ -227,6 +227,14 @@ ME_API void me_world_destroy( MeWorld* w )
 	free( w->ignored );
 	free( w );
 }
+
+// me_native_id copies Box2D's ids into the caller's 8 bytes: a Box2D release whose ids grow fails here, at compile time,
+// instead of writing past the caller's buffer. The layout gate (natives verify box2d --gates layout) checks each id's
+// exact size and fields against the generated bindings.
+_Static_assert( sizeof( b2WorldId ) <= 8, "b2WorldId no longer fits me_native_id's 8 bytes" );
+_Static_assert( sizeof( b2BodyId ) <= 8, "b2BodyId no longer fits me_native_id's 8 bytes" );
+_Static_assert( sizeof( b2ShapeId ) <= 8, "b2ShapeId no longer fits me_native_id's 8 bytes" );
+_Static_assert( sizeof( b2JointId ) <= 8, "b2JointId no longer fits me_native_id's 8 bytes" );
 
 ME_API int me_native_id( MeWorld* w, int kind, int handle, void* out8 )
 {

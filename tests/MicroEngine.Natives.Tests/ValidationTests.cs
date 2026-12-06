@@ -49,6 +49,27 @@ public sealed class ValidationTests
         return [.. Encoding.ASCII.GetBytes("!<arch>\n" + header), .. body];
     }
 
+    /// <summary>A static archive as Apple's libtool writes it: a first member "#1/20" named "__.SYMDEF SORTED" (the
+    /// name after the header, padded), whose BSD table lists the Mach-O names (with their C prefix '_').</summary>
+    static byte[] AppleArchive(params string[] names)
+    {
+        var strings = new List<byte>();
+        var entries = new List<byte>();
+        foreach (var n in names)
+        {
+            var entry = new byte[8];
+            BinaryPrimitives.WriteInt32LittleEndian(entry, strings.Count);
+            entries.AddRange(entry);
+            strings.AddRange(Encoding.ASCII.GetBytes("_" + n)); strings.Add(0);
+        }
+        var body = new List<byte>(Encoding.ASCII.GetBytes("__.SYMDEF SORTED\0\0\0\0"));
+        var size = new byte[4];
+        BinaryPrimitives.WriteInt32LittleEndian(size, entries.Count); body.AddRange(size); body.AddRange(entries);
+        BinaryPrimitives.WriteInt32LittleEndian(size, strings.Count); body.AddRange(size); body.AddRange(strings);
+        var header = "#1/20".PadRight(16) + "0".PadRight(12) + "0".PadRight(6) + "0".PadRight(6) + "644".PadRight(8) + body.Count.ToString().PadRight(10) + "`\n";
+        return [.. Encoding.ASCII.GetBytes("!<arch>\n" + header), .. body];
+    }
+
     /// <summary>A 64-bit ELF shared object with a dynamic symbol table: (name, section index, visibility).</summary>
     static byte[] Elf(params (string Name, ushort Section, byte Visibility)[] symbols)
     {
@@ -96,6 +117,14 @@ public sealed class ValidationTests
     }
 
     [TestMethod]
+    public void An_apple_archive_offers_the_names_of_its_bsd_symbol_index_without_the_c_prefix()
+    {
+        var symbols = Binaries.Read(File("libdemo.a", AppleArchive("demo_open", "demo_internal")), "ios-arm64");
+        Assert.AreEqual(Binaries.Kind.Archive, symbols.Kind);
+        CollectionAssert.AreEquivalent(new[] { "demo_open", "demo_internal" }, symbols.Names.ToList());
+    }
+
+    [TestMethod]
     public void A_shared_object_offers_its_defined_visible_dynamic_symbols_only()
     {
         var file = File("libdemo.so", Elf(("demo_open", 1, 0), ("demo_hidden", 1, 2), ("strlen", 0, 0), ("DEMO_1.0", 0xFFF1, 0)));
@@ -117,6 +146,20 @@ public sealed class ValidationTests
         Assert.AreEqual("libdemo.dylib", Exports.LibraryFile("osx-arm64", "demo"));
         Assert.AreEqual("demo.framework/demo", Exports.LibraryFile("iossimulator-arm64", "demo"));
         Assert.AreEqual("demo.a", Exports.LibraryFile("browser-wasm", "demo"));
+    }
+
+    [TestMethod]
+    public void A_static_runtime_is_checked_as_all_its_archives_together()
+    {
+        var ios = Path.Combine(_dir, "ios");
+        Directory.CreateDirectory(ios);
+        foreach (var f in new[] { "libdemo.a", "libupstream.a", "LICENSE.txt" }) System.IO.File.WriteAllText(Path.Combine(ios, f), "");
+        CollectionAssert.AreEqual(new[] { "libdemo.a", "libupstream.a" }, Exports.LibraryFiles("ios-arm64", "demo", ios).Select(Path.GetFileName).ToList());
+        var linux = Path.Combine(_dir, "linux");
+        Directory.CreateDirectory(linux);
+        foreach (var f in new[] { "libdemo.so", "libother.a" }) System.IO.File.WriteAllText(Path.Combine(linux, f), "");
+        CollectionAssert.AreEqual(new[] { "libdemo.so" }, Exports.LibraryFiles("linux-x64", "demo", linux).Select(Path.GetFileName).ToList());
+        Assert.IsEmpty(Exports.LibraryFiles("linux-x64", "missing", linux));
     }
 
     const string Bindings = """

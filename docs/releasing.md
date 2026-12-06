@@ -80,7 +80,8 @@ Daily CI runs the SDK check (`sdk.yml`) whenever a package input changes, and **
    identity targets, raylib for WebAssembly, the hosts, the template), no build-machine path, no demo file. To run it
    on a local feed, pack as the workflow does (`dotnet pack MicroEngine.slnx -c Release -o <feed>
    -p:MicroEngineRelease=true`, then `dotnet pack src/MicroEngine.Physics.Box2D -c Release -o <feed>
-   -p:MicroEngineRelease=true -p:MicroEngineBox2DPackage=true` with the Box2D natives in `artifacts/box2d/<rid>`):
+   -p:MicroEngineRelease=true -p:MicroEngineBox2DPackage=true` with the Box2D natives in `artifacts/natives/box2d/<rid>`,
+   made by `natives build box2d`):
    without that flag the build keeps this machine's paths and the path check fails. A package added after a release
    is listed in `sdk/version.mjs` (`shippedWithout`) as absent from the versions published before it, so no check
    asks nuget.org for it there.

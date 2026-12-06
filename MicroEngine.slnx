@@ -77,6 +77,7 @@
   </Folder>
   <Folder Name="/natives/">
     <Project Path="natives/MicroEngine.Natives/MicroEngine.Natives.csproj" />
+    <Project Path="natives/box2d/bindings/MicroEngine.Native.Box2D.csproj" />
     <Project Path="natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
   </Folder>
   <Folder Name="/templates/">

@@ -1,4 +1,4 @@
-// me_box2d: the flat C layer between MicroEngine.Physics.Box2D and Box2D v3 (box2d.env pins the release).
+// me_box2d: the flat C layer between MicroEngine.Physics.Box2D and Box2D v3 (natives/box2d/native.json pins the release).
 //
 // Every function takes and returns only int, float, uint64_t and pointers to caller-owned buffers: no struct is passed
 // or returned by value, and no function pointer crosses the boundary. The .NET WebAssembly interpreter aborts on

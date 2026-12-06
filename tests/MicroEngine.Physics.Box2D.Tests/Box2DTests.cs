@@ -36,7 +36,7 @@ internal static class Box2DTesting
     public static void RequireNatives()
     {
         if (Box2DPhysicsWorld2D.IsSupported) return;
-        const string message = "The me_box2d native library of this runtime is missing: run src/MicroEngine.Physics.Box2D/native/build.sh <rid>.";
+        const string message = "The me_box2d native library of this runtime is missing: build it with the natives driver: dotnet run --project natives/MicroEngine.Natives -- build box2d <rid>.";
         if (Environment.GetEnvironmentVariable("MICROENGINE_BOX2D_REQUIRED") == "1") Assert.Fail(message);
         Assert.Inconclusive(message);
     }
@@ -240,9 +240,11 @@ public sealed class Box2DPhysicsWorldTests
     }
 
     /// <summary>
-    /// P6's benchmark scene, built through the contract: the same native build gives these bits on every runtime it
-    /// ships for (the native self-test prints the same hash, and CI compares it across runtimes). A new Box2D release or
-    /// a change of the layer's solver settings changes it: update the constant together with box2d.env.
+    /// P6's benchmark scene, built through the contract: the determinism promise (ADR 0051). The same native build gives
+    /// these bits on every runtime it ships for, so every runtime that runs this suite (Windows, Linux and macOS natively,
+    /// the browser in Chrome; in pull requests and in the release path) compares itself with this one pinned value. A new
+    /// Box2D release or a change of the layer's solver settings changes it on every runtime at once: update the constant
+    /// together with natives/box2d/native.json, after every runtime agrees on the new value.
     /// </summary>
     [TestMethod]
     public void The_benchmark_scene_hashes_to_the_bits_every_runtime_computes()

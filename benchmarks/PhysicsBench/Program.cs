@@ -18,7 +18,7 @@ using MicroEngine.World;
 // allocated per step on this thread; for the tile backend, also the TileMotion façade's time for the same moves.
 // Box2D has no tile geometry, so its level is the same grid as boxes: one per horizontal run of solid or one-way
 // cells (benchmarks/Shared/PhysicsLevel.cs, the world StressBench also runs). It needs the native library of this
-// machine (src/MicroEngine.Physics.Box2D/native/build.sh).
+// machine (natives build box2d, natives/README.md).
 int bodies = 200, steps = 600, runs = 3;
 string backend = "tiles";
 for (int i = 0; i < args.Length; i++)
@@ -32,7 +32,7 @@ for (int i = 0; i < args.Length; i++)
 if (backend is not ("tiles" or "box2d")) throw new ArgumentException($"Unknown backend '{backend}': tiles or box2d.");
 if (backend == "box2d" && !Box2DPhysicsWorld2D.IsSupported)
 {
-    Console.WriteLine("box2d: the native library of this machine is missing (src/MicroEngine.Physics.Box2D/native/build.sh).");
+    Console.WriteLine("box2d: the native library of this machine is missing (natives build box2d, natives/README.md).");
     return 1;
 }
 

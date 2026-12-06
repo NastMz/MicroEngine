@@ -27,6 +27,16 @@ internal static class Outdated
             .Where(r => r.StartsWith("refs/tags/", StringComparison.Ordinal))
             .Select(r => r["refs/tags/".Length..]);
 
+    /// <summary>The commit a remote tag names: an annotated tag's target, a lightweight tag's own commit.</summary>
+    public static string RemoteCommit(string repository, string tag)
+    {
+        var refs = Shell.Run("git", ["ls-remote", "--tags", repository, $"refs/tags/{tag}", $"refs/tags/{tag}^{{}}"], capture: true)
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim().Split('\t')).Where(p => p.Length == 2)
+            .ToDictionary(p => p[1], p => p[0]);
+        return refs.GetValueOrDefault($"refs/tags/{tag}^{{}}") ?? refs.GetValueOrDefault($"refs/tags/{tag}")
+            ?? throw new NativesException($"{repository} has no tag {tag}.");
+    }
+
     static long[]? Numbers(Regex regex, string tag)
     {
         var match = regex.Match(tag);

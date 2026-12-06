@@ -74,6 +74,16 @@ internal sealed record Manifest
         if (!Regex.IsMatch(Upstream.Commit, "^[0-9a-f]{40}$")) errors.Add("upstream.commit must be a full 40-character commit id.");
         CheckDownload(errors, "upstream.source", Upstream.Source);
         if (Upstream.Source.Root is { } root && (root.Contains("..") || Path.IsPathRooted(root))) errors.Add("upstream.source.root must be a relative path.");
+        if (Upstream.Source.Signature is { } signature)
+        {
+            if (!Uri.TryCreate(signature.Url, UriKind.Absolute, out var sigUri) || sigUri.Scheme is not ("https" or "file"))
+                errors.Add("upstream.source.signature.url must be an absolute https (or file) URL.");
+            if (signature.Keys.Contains("..") || Path.IsPathRooted(signature.Keys)) errors.Add("upstream.source.signature.keys must be a path inside the manifest's folder.");
+            else if (!File.Exists(Path.Combine(Directory, signature.Keys))) errors.Add($"upstream.source.signature.keys: {signature.Keys} does not exist.");
+            if (signature.Fingerprints.Count == 0) errors.Add("upstream.source.signature.fingerprints is empty.");
+            foreach (var f in signature.Fingerprints)
+                if (!Regex.IsMatch(f, "^[0-9A-F]{40}$")) errors.Add($"upstream.source.signature.fingerprints: '{f}' must be 40 upper-case hex digits.");
+        }
         if (Upstream.Updates is { } updates)
         {
             try
@@ -99,6 +109,11 @@ internal sealed record Manifest
             {
                 if (!Toolchains.Known.Contains(build.Toolchain)) errors.Add($"{at}.build.toolchain '{build.Toolchain}' is not one of {string.Join(", ", Toolchains.Known)}.");
                 CheckFiles(errors, $"{at}.build.outputs", build.Outputs);
+                if (build.Project is { } project)
+                {
+                    if (project.Contains("..") || Path.IsPathRooted(project)) errors.Add($"{at}.build.project must be a relative path inside the library's folder.");
+                    else if (!File.Exists(Path.Combine(Directory, project, "CMakeLists.txt"))) errors.Add($"{at}.build.project: {project}/CMakeLists.txt does not exist.");
+                }
                 foreach (var d in build.Disabled)
                     if (string.IsNullOrWhiteSpace(d.Reason)) errors.Add($"{at}.build.disabled: {d.Option} has no reason (a capability is disabled only for a technical reason).");
                 foreach (var option in build.Options.Keys.Intersect(build.Disabled.Select(d => d.Option)))
@@ -170,6 +185,18 @@ internal sealed record SourceDownload : Download
     public string? Root { get; init; }
     /// <summary>A file in the source root that records the commit the archive was made from; checked when given.</summary>
     public string? CommitFile { get; init; }
+    /// <summary>The archive's detached OpenPGP signature, checked by `natives fetch` and `natives update`.</summary>
+    public SourceSignature? Signature { get; init; }
+}
+
+/// <summary>A detached signature of the source archive and the keys allowed to make it.</summary>
+internal sealed record SourceSignature
+{
+    public required string Url { get; init; }
+    /// <summary>Armored public keys, relative to the manifest's folder, imported into a keyring of their own.</summary>
+    public required string Keys { get; init; }
+    /// <summary>The primary-key fingerprints a valid signature may come from.</summary>
+    public required List<string> Fingerprints { get; init; }
 }
 
 internal sealed record OfficialArtifact : Download
@@ -191,6 +218,12 @@ internal sealed record BuildRecipe
     /// <summary>The platform's toolchain (see <see cref="Toolchains.Known"/>); never a library's.</summary>
     public required string Toolchain { get; init; }
     public string BuildType { get; init; } = "Release";
+    /// <summary>
+    /// A CMake project in the manifest's folder that builds the runtime instead of the sources' own CMakeLists (a
+    /// library whose shipped binary links a companion with the library, for example). The pinned sources reach it as
+    /// NATIVES_SOURCE_DIR; outputs are paths in its build tree.
+    /// </summary>
+    public string? Project { get; init; }
     /// <summary>CMake cache settings that are not capabilities (static or shared, tests, install rules).</summary>
     public Dictionary<string, string> Options { get; init; } = [];
     /// <summary>Capabilities switched off, each with the technical reason; passed as -D&lt;option&gt;=OFF.</summary>

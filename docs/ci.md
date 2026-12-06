@@ -13,6 +13,7 @@ starts it (the experimental platforms also monthly).
 | Daily CI | [`ci.yml`](../.github/workflows/ci.yml) | every pull request, every push to `main` | site previews; production only when `main` changes the published site, always with the released demos |
 | Full validation | [`validate.yml`](../.github/workflows/validate.yml) | every night on `main` (every supported check); Actions → validate → Run workflow (any ref) | nothing |
 | Experimental platforms | [`platforms.yml`](../.github/workflows/platforms.yml) | manually, from validate, and on the 1st of each month | nothing |
+| Native updates | [`natives-watch.yml`](../.github/workflows/natives-watch.yml) | pushes to Renovate's `renovate/natives-*` branches; by hand; every Monday on `main` (rebuild) | an update branch and its pull request (or an issue), build attestations ([Native updates and provenance](#native-updates-and-provenance)) |
 | Release | [`release.yml`](../.github/workflows/release.yml) | Actions → release → Run workflow (ref; version optional) | a demo release and the site that serves it |
 | SDK release | [`sdk-release.yml`](../.github/workflows/sdk-release.yml) | after ci passes on `main` (ends at once unless `main` documents an unpublished version), or by hand to resume | the SDK on nuget.org after the `nuget` environment's approval, then the site |
 | Rollback | [`rollback.yml`](../.github/workflows/rollback.yml) | manually | an earlier production deployment |
@@ -63,7 +64,7 @@ flowchart LR
    programs published and run on Linux ([NativeAOT](#nativeaot)). The **browser engine**
    suites run beside them too, one job per game the change reaches, after SDL for the web
    ([SDL for the web](#sdl-for-the-web), [Browser tests](#browser-tests)). **Box2D**
-   (`box2d.yml`) runs beside them when the native layer, the physics or what it builds on changed
+   (`box2d.yml`) runs beside them when Box2D's natives, the physics or what it builds on changed
    ([Box2D natives](#box2d-natives)).
 3. **Deploy**: a protected preview for pull requests that change the site; production for pushes to
    `main` that change the published site (documentation, site, game pages). Production always uses the latest
@@ -128,8 +129,8 @@ WebAssembly and played ([Demo packages](#demo-packages)).
   is a game's; any other input (the engine, the raylib and SDL backends, SDL for the web, the web host and build, the
   suites, an unknown path) plays all four. A change to the desktop launcher alone (`src/MicroEngine.Desktop`) does
   not run it, although its assembly ships in the web packages (so it changes their keys).
-- **Box2D** (`box2d.yml`, [Box2D natives](#box2d-natives)) is not a column: it runs for the native layer and the
-  Box2D backend (`src/MicroEngine.Physics.Box2D`), the physics contract and what it builds on (`MicroEngine.Kernel`,
+- **Box2D** (`box2d.yml`, [Box2D natives](#box2d-natives)) is not a column: it runs for Box2D's manifest and layer
+  (`natives/box2d/`), the toolchains and the driver that make them, the Box2D backend (`src/MicroEngine.Physics.Box2D`), the physics contract and what it builds on (`MicroEngine.Kernel`,
   `Scene`, `Physics`, `Physics.Tiles`), their tests and shared suites (`tests/MicroEngine.Physics.Box2D.Tests`,
   `tests/Shared/Physics`), the substitution sample (`samples/PhysicsSubstitution`), the web toolchain its browser
   library is linked with, daily CI itself and a path no rule knows.
@@ -149,7 +150,7 @@ so a new folder is an input until a rule says otherwise; `.github/` is an input 
 | `native` | the same, but `web/tests/` is an input |
 | `site` | `src/`, `tests/`, `samples/`, `platforms/`, `odd/`, `experiments/`, game files other than Markdown and screenshots; the key adds the demo packages used and the browser suites |
 | `sdk` | `docs/`, `site/`, `platforms/`, `games/`, `tests/`, `samples/`, `odd/`, `experiments/`, Markdown outside `src/`, `templates/` and `sdk/` (except `THIRD-PARTY-NOTICES.md`, which the packages ship) |
-| `box2d` | everything outside the native layer, `MicroEngine.Physics*`, `Kernel` and `Scene` in `src/`; tests other than the Box2D tests and `tests/Shared`; samples other than `samples/PhysicsSubstitution`; `games/`, `site/`, `platforms/`, `templates/`, `sdk/`, `benchmarks/`, documentation |
+| `box2d` | `natives/` other than Box2D's folder, the toolchains, the bindings headers and the driver; everything outside `MicroEngine.Physics*`, `Kernel` and `Scene` in `src/`; tests other than the Box2D tests and `tests/Shared`; samples other than `samples/PhysicsSubstitution`; `games/`, `site/`, `platforms/`, `templates/`, `sdk/`, `benchmarks/`, documentation |
 | `natives` | `src/`, `tests/`, `games/`, `samples/`, `site/`, `platforms/`, `templates/`, `sdk/`, `benchmarks/`, `packaging/`, `web/` other than its toolchain (`toolchain.env`, `setup.sh`), documentation |
 | `web` (browser engine) | `docs/`, `site/`, `platforms/`, `tests/`, `samples/`, `sdk/`, `odd/`, `experiments/`, the Android and iOS hosts, Markdown (except in a game's `Content/`); the key adds the games played |
 
@@ -265,7 +266,7 @@ cannot start.
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `sdk.yml` | called by daily CI when a package input changed (the `sdk` check, with evidence, required through **CI result**), by validate, by `sdk-release.yml`, or by hand | builds the Box2D natives (`box2d-natives.yml`, every runtime for a release) and packs every SDK package (with SDL for the web, and `MicroEngine.Physics.Box2D` with those natives), checks them (`sdk/tests/packages.mjs`), then on Windows, Linux and macOS installs the tool and template from that feed into a folder outside the repository and creates, builds, runs and packages a game (`sdk/tests/external.mjs`); beside it, publishes trimmed and NativeAOT programs from the feed and runs them (`sdk/tests/trimmed.mjs`, [NativeAOT](#nativeaot)) |
+| `sdk.yml` | called by daily CI when a package input changed (the `sdk` check, with evidence, required through **CI result**), by validate, by `sdk-release.yml`, or by hand | makes, verifies and tests the Box2D natives (`box2d.yml`: every runtime for a release, the backend's tests and determinism check on every runtime that runs them) and packs every SDK package (with SDL for the web, and `MicroEngine.Physics.Box2D` with those natives), checks them (`sdk/tests/packages.mjs`), then on Windows, Linux and macOS installs the tool and template from that feed into a folder outside the repository and creates, builds, runs and packages a game (`sdk/tests/external.mjs`); beside it, publishes trimmed and NativeAOT programs from the feed and runs them (`sdk/tests/trimmed.mjs`, [NativeAOT](#nativeaot)) |
 | `sdk-release.yml` | after every ci run that passed for a push to `main`; by hand to resume | preflight (`sdk/version.mjs release-plan`) reads nuget.org and the GitHub release `sdk-v<version>`: nothing to do unless `main` documents a version nuget.org lacks; otherwise checks with `sdk.yml`, drafts, waits for the `nuget` environment's approval, pushes exactly the draft's packages with a one-hour Trusted Publishing key (GitHub OIDC), publishes the release, waits for nuget.org and builds a game and the documented samples from it, then deploys the site |
 
 ```mermaid
@@ -550,43 +551,108 @@ runs the browser checks, the SDK check and the browser engine suites.
 ### Box2D natives
 
 The Box2D physics backend (`MicroEngine.Physics.Box2D`, ADR 0031) calls native Box2D through the engine's own C layer
-(`me_box2d`). [`box2d.yml`](../.github/workflows/box2d.yml) builds that library for every runtime identifier from the
-Box2D commit `src/MicroEngine.Physics.Box2D/native/box2d.env` pins, with
-[`native/build.sh`](../src/MicroEngine.Physics.Box2D/native/build.sh), the script developers run locally the same way.
-Daily CI calls it when the planner's `box2d` check is needed ([What runs for a change](#what-runs-for-a-change)); it
-can also be started by hand (Actions → box2d). Full validation does not run it. Nothing in it publishes: its package
-stays a workflow artifact and the artifacts expire. The package a release publishes is packed by `sdk.yml` (ADR 0051),
-from natives built by the same reusable workflow, `box2d-natives.yml` (artifacts `sdk-box2d-<rid>`, since one ci run
-can call both and artifact names are unique per run); a change to the native layer, the backend or the substitution
-sample also runs the SDK check.
+(`me_box2d`). Both are made by the natives driver like every native dependency ([Native
+dependencies](#native-dependencies)): Box2D's manifest, [`natives/box2d/native.json`](../natives/box2d/native.json),
+pins the Box2D commit, and its companion project `natives/box2d/companion/` builds the layer with it for every runtime
+identifier. [`box2d.yml`](../.github/workflows/box2d.yml) runs `natives.yml` for Box2D alone, then the backend's
+tests and package check. Daily CI calls it when the planner's `box2d` check is needed ([What runs for a
+change](#what-runs-for-a-change)); `sdk.yml` calls it before it packs, so the package a release publishes (ADR 0051)
+holds only natives whose gates, tests and determinism check passed (artifacts `sdk-box2d-natives-box2d-<rid>`, since
+one ci run can call both and artifact names are unique per run); full validation runs it through its SDK check; it
+can also be started by hand (Actions → box2d). Nothing in it publishes: its package stays a workflow artifact and the
+artifacts expire. A change to Box2D's manifest or layer, the backend or the substitution sample also runs the SDK
+check.
 
 | Job | What it shows |
 | --- | --- |
-| `natives` (`box2d-natives.yml`, one per runtime: `win-x64`, `linux-x64` on the oldest supported Ubuntu runner, `android-arm64`, `android-x64`, `browser-wasm`, `osx-arm64`, `osx-x64`, `ios-arm64`) | the library builds; it is cached by `build.sh key` (inputs and toolchain); its `SHA256SUMS` verify; `me_box2d_selftest` passes wherever the runner can run the result (desktop runners natively, `browser-wasm` under Node; Android and iOS build only); artifact `box2d-<rid>`, 30 days |
-| `tests` (Windows, Linux, macOS) | the backend's tests (`tests/MicroEngine.Physics.Box2D.Tests`) pass with that runtime's library; `MICROENGINE_BOX2D_REQUIRED=1` makes a missing library fail instead of skipping |
-| `browser` | the same test classes pass in headless Chrome on the .NET browser runtime (interpreter), Box2D linked statically, so every function of the native layer goes through the interpreter's P/Invoke path |
-| `package` | the `MicroEngine.Physics.Box2D` package packs with every runtime built and holds the files it must hold; artifact `box2d-package`, 7 days |
-| `compare` (**Box2D determinism**) | one table of every runtime's library checksum and self-test result; every runtime that ran the self-test printed the same state hash, or the job fails; it also fails unless the jobs above passed, and records the evidence of the check |
+| `natives` (`natives.yml` for `box2d`: one job per runtime on its toolchain's runner: `win-x64` with MSVC on Windows; `linux-x64` in the AlmaLinux 9 container (glibc 2.34); `android-arm64`, `android-x64` with the pinned NDK and `browser-wasm` with Emscripten on Linux; `osx-arm64`, `osx-x64`, `ios-arm64`, `iossimulator-arm64` with the pinned Xcode on macOS) | the library builds; it is cached by `natives key`; its `SHA256SUMS` verify; the validation gates pass: files and exports everywhere, struct layouts and smoke calls on `linux-x64`, `win-x64` and `browser-wasm` (under Node and in Chrome), Box2D's own unit tests on `linux-x64`; the bindings are what the headers generate; artifact `box2d-natives-box2d-<rid>`, 7 days |
+| `tests` (Windows, Linux, macOS) | the backend's tests (`tests/MicroEngine.Physics.Box2D.Tests`) pass with that runtime's library, the determinism test included (the benchmark scene's state hash is pinned, so every runtime compares itself with the same value); `MICROENGINE_BOX2D_REQUIRED=1` makes a missing library fail instead of skipping |
+| `browser` | the same test classes, determinism included, pass in headless Chrome on the .NET browser runtime (interpreter), Box2D linked statically, so every function of the native layer goes through the interpreter's P/Invoke path |
+| `package` | the `MicroEngine.Physics.Box2D` package packs with every runtime made (the files the project lists, which a test compares with the manifest's outputs) and holds the files it must hold; artifact `box2d-package`, 7 days |
+| `compare` (**Box2D determinism**) | one table of every runtime's files and toolchain; it fails unless the jobs above passed, and records the evidence of the check |
 
 The macOS and iOS runtimes build only when macOS runners are on (daily CI passes the repository variable
-`MACOS_RUNNERS`; a manual run always builds them); otherwise they are reported as not built.
+`MACOS_RUNNERS`; a release and a manual run always build them); otherwise they are reported as not built and the
+macOS test job does not run.
 
 ### Native dependencies
 
 Native libraries consumed from their upstream projects are described as data, one manifest per library
 (`natives/<library>/native.json`, [natives/README.md](../natives/README.md), ADR 0084), and made by one driver
 (`natives/MicroEngine.Natives`), the program developers run locally the same way. [`natives.yml`](../.github/workflows/natives.yml)
-runs it for every runtime of every manifest. Daily CI calls it when the planner's `natives` check is needed; full
-validation runs it every night; it can also be started by hand (Actions → natives). Nothing in it publishes: the
-packages stay a workflow artifact and the artifacts expire. No engine package uses these natives yet (SDL moves onto
-them in the SDL migration, ADR 0083).
+runs it for every runtime of every manifest, each on the runner its toolchain names (`natives/toolchains.json`
+`runners`). Daily CI calls it when the planner's `natives` check is needed; full validation runs it every night;
+`box2d.yml` calls it for Box2D alone ([Box2D natives](#box2d-natives)); it can also be started by hand (Actions →
+natives). Nothing in it publishes: the packages stay a workflow artifact and the artifacts expire. The Box2D package
+ships Box2D's natives; no engine package uses the SDL natives yet (SDL moves onto them in the SDL migration, ADR 0083).
+Runtimes compiled for Apple run only when macOS runners are on (`MACOS_RUNNERS`); otherwise they are listed as not
+made and their families are not packed.
 
 | Job | What it shows |
 | --- | --- |
 | `plan` | every manifest and the toolchains file are valid (`natives check`); the runtimes to make (`natives list --json`) |
-| `runtime` (one per library and runtime, all on Linux runners) | official artifacts download with their pinned SHA-256 and the named files are found in them (disk images read with 7-Zip); the other runtimes build: Linux in the pinned AlmaLinux 9 container, whose glibc 2.34 is the oldest supported, and no library may need a newer one; the browser with the .NET workload's Emscripten. Cached by `natives key` (every input of the runtime's bytes, the driver's sources included); `sha256sum -c` passes on cached and new runtimes alike, and the [validation gates](../natives/README.md#validation) run (`natives verify --gates`): files and exports on every runtime; on `linux-x64` and `browser-wasm` also the struct layouts against C, the manifest's smoke calls (natively, under Node and in Chrome) and the library's test suite; the other runtimes' layouts and smoke calls run in `platforms.yml`; artifact `natives-<library>-<rid>`, 7 days |
+| `runtime` (one per library and runtime, on its toolchain's runner) | official artifacts download with their pinned SHA-256 and the named files are found in them (disk images read with 7-Zip); the other runtimes build: Linux in the pinned AlmaLinux 9 container, whose glibc 2.34 is the oldest supported, and no library may need a newer one; the browser with the .NET workload's Emscripten; Android with the pinned NDK; Windows with MSVC; macOS and iOS with the pinned Xcode. Cached by `natives key` (every input of the runtime's bytes, the driver's sources included); `sha256sum -c` passes on cached and new runtimes alike, and the [validation gates](../natives/README.md#validation) run (`natives verify --gates`): files and exports on every runtime; on `linux-x64`, `browser-wasm` and (on a Windows runner) `win-x64` also the struct layouts against C, the manifest's smoke calls (natively, under Node and in Chrome) and the library's test suite; the other runtimes' layouts and smoke calls run in `platforms.yml`; artifact `natives-<library>-<rid>` (`<prefix>-<library>-<rid>` when a caller names a prefix), 7 days |
 | `bindings` | for each library with bindings: the committed C# bindings, the bindings project and the coverage report are what the pinned headers generate (`natives generate --check`, which also fails when a declaration is neither bound, ported nor given a reason), and every ported macro gives the value a C program built from the same headers and linked with the browser runtime prints (`natives values`) |
 | `pack` | one NuGet package per library and platform family (`Desktop`, `Browser`, `Android`, `iOS`) from runtimes whose checksums and exports still hold (`natives pack` runs both gates itself, so a future release path runs them too), once `runtime` and `bindings` passed; artifact `natives-packages`, 7 days; records the evidence of the check |
+
+`natives.yml` pins its actions by commit (the comment names the release) and has no `permissions` block of its own:
+it takes its caller's (`contents: read` from `ci.yml` and `validate.yml`). Its input `cold`, used only by
+[`natives-watch.yml`](#native-updates-and-provenance), skips the cache, makes every runtime from nothing, compares its
+`SHA256SUMS` with the cached runtime of the same key (any difference fails: the build is not reproducible or a
+toolchain drifted; with no cached runtime it notes that nothing was compared) and attests the files with
+`actions/attest-build-provenance` (`SHA256SUMS` as the subjects).
+
+### Native updates and provenance
+
+Upstream releases of the libraries in `natives/` reach `main` as pull requests that `natives.yml` has validated
+([natives/README.md](../natives/README.md#updates-and-provenance)). Renovate proposes them ([Dependency
+updates](#dependency-updates)): its regex manager reads each manifest's `repository` and `tag` (in that order, with
+`version` between them) and moves the tag alone on a branch `renovate/natives-<library>-…`. Its push starts
+[`natives-watch.yml`](../.github/workflows/natives-watch.yml), which completes the pin on that branch
+(`natives update <library> --pending`: version, commit, URLs and every SHA-256, the source archive's signature and
+recorded commit checked; nothing written when any fails), regenerates the bindings, pushes, and runs `natives.yml` on
+it. Renovate reads tags with their prefix kept (`release-`, `v`), so SDL's development releases (`prerelease-`,
+`preview-`) are never proposed; a tag the manifest's update policy still refuses fails the manifest check on that
+branch, and its pull request is closed. Nothing in either names a library.
+
+| Job of `natives-watch.yml` | What it does |
+| --- | --- |
+| `plan` | by hand, or weekly when the repository variable `NATIVES_WATCHER` is `schedule` (the fallback without Renovate): `natives outdated --json`, the newest tag each policy accepts that is newer than the pin; a release whose branch `natives/update-<library>-<tag>` exists is not proposed again. On a Renovate push: that branch |
+| `update` | on the branch (from `main`, or Renovate's): `natives update` (`--pending` on Renovate's), `natives generate` for a library with bindings (a coverage failure is left to the validation), one commit, pushed |
+| `validate` | `natives.yml` on the branch: every runtime made and verified, bindings compared, values checked, packed |
+| `propose` | not on Renovate's branches, which have their pull request: a pull request whose body gives the validation's result; when the repository does not let workflows create pull requests, an issue "Native update ready: <library> <tag>" with the link that opens it (commented on, not duplicated, later) |
+| `rebuild` | every Monday and by hand (`rebuild`): `natives.yml` with `cold`, granted `id-token` and `attestations` write |
+
+By hand: Actions → natives-watch → Run workflow, with a library and optionally a tag its policy accepts (an older one
+too: that is how an update is rehearsed without waiting for upstream). Locally the same steps are `natives outdated`,
+`natives update <library> [tag]` and `natives generate <library>`. The driver's watcher is kept because it knows each
+manifest's update policy and needs nothing installed: it is the rehearsal path and the fallback if Renovate is removed.
+
+Pushes and pull requests made with the workflow's own token start no workflow, so after `natives-watch.yml` pushes
+to a branch, daily CI (and the required **CI result**) runs on it only once someone pushes to it or closes and
+reopens its pull request; `validate` is the check meanwhile. A secret `NATIVES_UPDATE_TOKEN` (a fine-grained token or
+a GitHub App's, with contents and pull-requests write on this repository) is used instead when it exists, and CI then
+runs on its own. The repository does not let workflows create pull requests (Settings → Actions → General), which is
+why `propose` falls back to an issue.
+
+### Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) (installed on the repository by the owner, 2026-12-05) reads
+[`renovate.json`](../renovate.json). What it proposes arrives as ordinary pull requests and runs the checks its
+changed paths need; nothing is merged automatically. A dependency dashboard issue lists what is pending or waiting for
+approval.
+
+| Ecosystem | Enabled | How |
+| --- | --- | --- |
+| Natives (`natives/*/native.json`, regex manager) | yes | one pull request per library and release, Mondays; completed and validated by `natives-watch.yml` ([above](#native-updates-and-provenance)); labels `dependencies`, `natives` |
+| GitHub Actions (every workflow) | yes | pinned by commit (ADR 0084) and kept current, all in one pull request on the 1st of the month; label `ci` |
+| npm (`site/`, `media/*`, `web/tests`) | yes | minor and patch updates in one pull request a month |
+| NuGet (projects, `.config/dotnet-tools.json`) | yes | minor and patch updates in one pull request a month |
+| Major updates (Actions, npm, NuGet) and the .NET SDK (`global.json`, which carries the browser workload's Emscripten) | on approval | proposed only once ticked on the dependency dashboard |
+| MicroEngine's own packages (`MicroEngine.*` in samples) | no | versioned by `sdk/version.mjs` ([releasing](releasing.md#versions)) |
+| `experiments/` | no | not maintained |
+
+At most five Renovate pull requests are open at once and two are opened per hour. Security fixes skip the schedule.
 
 ### Browser tests
 

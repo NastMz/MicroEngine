@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The Box2D backend's tests: the common physics suite, the capability suites of what it declares, and its own.
-       They need the native library of the machine's runtime (src/MicroEngine.Physics.Box2D/native/build.sh); without
+       They need the native library of the machine's runtime (natives/box2d, built by the natives driver: natives/README.md); without
        it every test is inconclusive (reported as skipped), unless MICROENGINE_BOX2D_REQUIRED=1, which makes a missing
        library fail them (the box2d workflow sets it). -->
   <PropertyGroup>
