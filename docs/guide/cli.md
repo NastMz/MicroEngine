@@ -87,7 +87,7 @@ shader as a material, `Assets.Material("shaders/name.frag.shader")`; nothing com
 the device runs no shaders the material draws with its fallback.
 [Render targets and shaders](render-targets-and-shaders.md) shows a game drawing its sprites through such shaders.
 
-Shader graphs compile the same way. Each `name.shadergraph.json` in the `Shaders` folder, and, with
+[Shader graphs](shader-graphs.md) compile the same way. Each `name.shadergraph.json` in the `Shaders` folder, and, with
 `--assembly`, each public static `ShaderGraph` field or property on a public type of the game's built assembly, becomes
 `name.frag.shader` for a graph named `name`; the game loads it with `Assets.Material(graph)`, which also sets each
 parameter to the graph's default. A graph with errors stops the command with its diagnostics, and a graph and an HLSL

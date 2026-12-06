@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 The type of a value in a shader graph: what a port carries and a parameter holds. Numbers are 32-bit floats, as in
 Unity's Shader Graph and Unreal's materials; a whole number is a float (<code>math.floor</code>, <code>math.modulo</code>).

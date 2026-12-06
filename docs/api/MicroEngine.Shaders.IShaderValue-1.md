@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A value type of the builder, with its [ShaderType](MicroEngine.Shaders.ShaderType.md) and how a node output becomes one.
 

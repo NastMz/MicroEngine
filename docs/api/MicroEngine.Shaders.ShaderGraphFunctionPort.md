@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A port of a [ShaderGraphFunction](MicroEngine.Shaders.ShaderGraphFunction.md): a name and a type.
 

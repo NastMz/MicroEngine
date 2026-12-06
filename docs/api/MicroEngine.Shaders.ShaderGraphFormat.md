@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 The shader graph file (<code>*.shadergraph.json</code>): what a node editor, a build or a review tool reads and writes,
 without the game's code or a C# runtime (it is plain JSON). Writing is deterministic: the same graph gives the same

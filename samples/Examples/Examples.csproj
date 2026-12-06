@@ -15,6 +15,12 @@
     <MicroEngineIcon>icon.png</MicroEngineIcon>
   </PropertyGroup>
 
+  <PropertyGroup>
+    <!-- The shader graphs of ShaderGraphs.cs are compiled into Content/shaders at each build, by the microengine tool
+         (dotnet tool install -g MicroEngine.Cli), on x64 Windows; elsewhere the build uses the committed files. -->
+    <MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>
+  </PropertyGroup>
+
   <ItemGroup>
     <PackageReference Include="MicroEngine.Desktop" Version="0.7.0-alpha.1" />
     <!-- Shaped text for the right-to-left example: optional, with HarfBuzz. -->

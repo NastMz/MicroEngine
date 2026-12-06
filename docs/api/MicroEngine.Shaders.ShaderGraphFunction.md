@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A reusable function (a subgraph): typed inputs, its own nodes and typed outputs. A <code>function.call</code> node runs it
 with the function's inputs as its input ports and outputs as its output ports; inside, <code>function.input</code> nodes

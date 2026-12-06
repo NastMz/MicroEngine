@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A value in a graph a [ShaderGraphBuilder](MicroEngine.Shaders.ShaderGraphBuilder.md) is building: a node's output, or a constant that becomes an
 input's value. Operators and [ShaderMath](MicroEngine.Shaders.ShaderMath.md) add nodes; nothing runs in C#.

@@ -39,5 +39,11 @@
   <!-- The samples use the same application-identity targets as any game built on the SDK packages
        (src/MicroEngine/build/MicroEngine.targets): a package reference imports them automatically, a project
        reference does not, so this file does. -->
+  <!-- Inside the repository the shader graphs a sample declares are not compiled by its build: the microengine tool a
+       developer installs is the published one, and this repository's tool is a project of its own. The compiled files
+       are committed and tests/MicroEngine.Cli.Tests (SampleShaderGraphTests) checks them against the graphs. -->
+  <PropertyGroup Condition="'$(MicroEngineUsePackages)' != 'true'">
+    <MicroEngineShaderGraphs>false</MicroEngineShaderGraphs>
+  </PropertyGroup>
   <Import Project="../src/MicroEngine/build/MicroEngine.targets" Condition="'$(MicroEngineUsePackages)' != 'true'" />
 </Project>

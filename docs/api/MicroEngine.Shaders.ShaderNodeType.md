@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A kind of node: its id, category, ports and properties, as an editor's palette lists it ([ShaderNodes](MicroEngine.Shaders.ShaderNodes.md)).
 A few node types have ports that depend on the node (<code>parameter</code> has the parameter's type, <code>function.call</code>

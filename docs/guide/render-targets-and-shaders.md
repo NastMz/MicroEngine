@@ -188,7 +188,8 @@ is pushed, with `GraphicsCapabilityException`. There is no stencil buffer.
 
 A material is one HLSL file, the fragment stage, compiled ahead of time by [`microengine shaders`](cli.md#shaders)
 from the game's `Shaders` folder into `Content/shaders`. The engine supplies the vertex stage. This one mirrors the
-picture above a water line and pushes it sideways with a wave that travels with time:
+picture above a water line and pushes it sideways with a wave that travels with time (the same water written in C#,
+with no HLSL, is a [shader graph](shader-graphs.md#distortion-and-several-inputs)):
 
 <!-- code: samples/Examples/Shaders/water.frag.hlsl -->
 ```hlsl

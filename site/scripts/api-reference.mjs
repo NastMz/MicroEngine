@@ -45,7 +45,7 @@ const guides = {
   'MicroEngine.Saves': ['Persistence', '../manual/persistence.md'],
   'MicroEngine.Scenes': ['Scenes', '../manual/scenes.md'],
   'MicroEngine.Sdl': ['Backends and platforms', '../manual/backends.md'],
-  'MicroEngine.Shaders': ['Render targets and shaders', '../guide/render-targets-and-shaders.md#a-shader-of-your-own-water'],
+  'MicroEngine.Shaders': ['Shader graphs', '../guide/shader-graphs.md'],
   'MicroEngine.Tiled': ['Maps from Tiled', '../manual/world.md#maps-from-tiled'],
   'MicroEngine.UI': ['UI widgets', '../manual/ui.md'],
   'MicroEngine.World': ['Tile maps and collision', '../manual/world.md'],

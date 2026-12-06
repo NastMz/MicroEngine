@@ -62,7 +62,7 @@ the per-backend toolchain). ADR number 0088 (#279 takes 0087).
 | T3 | S5, S7, S10 | inline | done | commit A (PR 1) |
 | T4 | S2, S11 | inline | done | commit B (PR 2) |
 | T5 | S5, S7, S9 | inline | done | commit C (PR 3) |
-| T6 | S6, S10, S11, S12 | inline | pending | |
+| T6 | S6, S10, S11, S12 | inline | done | commit D (PR 4) |
 
 - T1 the model (`MicroEngine.Shaders`: types, graph, nodes, links, parameters, functions), the node catalog and
   validation, with tests.
@@ -108,3 +108,14 @@ Route: inline for every task (no writer reason: one behaviour chain, each task d
   `shaders/<name>.frag.shader`, sets defaults once per material and refuses a file without a parameter the graph
   declares. Tests: MicroEngine.Tests 2 new (Debug run shows 6 allocation tests failing in Debug only; Release passes
   them), Cli.Tests 186 pass, Shaders.Tests 49 pass.
+- L6 (2026-12-06) T6 evidence: `samples/Examples/ShaderGraphs.cs` declares three graphs (pulse: tint and pulse;
+  water: the HLSL water node for node, distortion; dissolve: a second texture, a blend mode, fractal noise and an alpha
+  clip), drawn by the new "Shader graphs" screen with `Assets.Material(graph)`; their compiled files are committed and
+  `SampleShaderGraphTests` (Cli.Tests, Windows) compiles the same C# again and compares bytes. `Examples.csproj` sets
+  `MicroEngineShaderGraphs` as a developer's project would; `samples/Directory.Build.targets` turns it off inside the
+  repository (the installed tool is the published one). Captured on sdl-gpu (Direct3D 12): the water mirrors and
+  tints, the dissolve burns with a glowing edge, the pulse moves between the sprite's colours and gold over four
+  frames. Guide `docs/guide/shader-graphs.md` (published), coverage matrix `docs/evaluations/shader-graph-1.md`, ADR
+  0088, architecture and release notes. CI planner tests adjusted on PR 1: `MicroEngine.Shaders.Tests` references no
+  engine project. Not covered: Metal and WGSL (recorded), compiling off Windows (ADR 0087's compilers; the build
+  target's Windows condition widens then). Samples.Tests 133 pass, Cli.Tests 190 pass.

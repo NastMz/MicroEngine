@@ -199,6 +199,12 @@ parents, transforms and component records of the game's) as a model a tool reads
 `AssetScope` ([Levels as data](guide/levels-as-data.md)). Component types are registered with the metadata
 `System.Text.Json` generates for the game, so it uses no reflection.
 
+Shader graphs are `MicroEngine.Shaders`, an assembly of the `MicroEngine` package that references no engine assembly:
+materials as typed graphs of nodes, built from C# (`ShaderGraphBuilder`) or read from a versioned
+`.shadergraph.json` file, validated with a code per problem and generated as HLSL that `microengine shaders` compiles
+like a hand-written shader ([Shader graphs](guide/shader-graphs.md)). The core's `AssetCache.Material(graph)`
+loads a graph's compiled file; the tool loads a game's assembly to find its graphs at build time.
+
 Physics is two more assemblies of the
 `MicroEngine` package. `MicroEngine.Physics` (scene world and kernel only) is the 2D contract, `IPhysicsWorld2D`: bodies
 owned by entities, box shapes with collision layers, collide-and-slide moves that return their contacts, exact ray and
@@ -301,6 +307,7 @@ the namespace they had in `MicroEngine.dll`.
 | `MicroEngine.Hosting` | `MicroEngine.Hosting` | `HostBuilder` (the composition a game's `Configure` entry point fills), `LaunchRequest`, `ProfileSelection`, `HostEnvironment` |
 | `MicroEngine.Scene` | (`MicroEngine.Scenes`) | `IWorld`, `SceneWorld`, `EntityId`, `Transform`, `Attachments<T>`, `EntityChildren`, `IDestroyedCallback`, `WorldClock`, `SpatialIndex2D<T>`, `SpatialHandle` |
 | `MicroEngine.Definitions` | `MicroEngine.Definitions` | `SceneDefinition`, `EntityDefinition`, `DefinitionTypes`, `DefinitionType`, `DefinitionField`, `DefinitionContext`, `SceneInstance`, `SceneDefinitionFormat`, `AssetReference`, `EntityReference`, `DefinitionIssue`, `DefinitionException`, and the JSON converters for vectors, quaternions and colours |
+| `MicroEngine.Shaders` | `MicroEngine.Shaders` | `ShaderGraph`, `ShaderGraphNode`, `ShaderGraphParameter`, `ShaderGraphFunction`, `ShaderNodes`, `ShaderNodeType`, `ShaderType`, `ShaderGraphDiagnostic`, `ShaderGraphException`, `ShaderGraphFormat`, `ShaderGraphHlsl`, `ShaderGraphBuilder`, the typed values (`ShaderFloat` ... `ShaderFloat4x4`, `ShaderBool`, `ShaderTexture`) and `ShaderMath` |
 | `MicroEngine.Physics` | `MicroEngine.Physics` | `IPhysicsWorld2D`, `PhysicsCapabilities`, `PhysicsCapabilityException`, `BodyId`, `ShapeId`, `BodyDescription`, `ShapeDescription`, `QueryFilter`, `MoveResult`, `RayHit`, `SensorEvent`, `ContactEvent`, `PhysicsModule`, `PhysicsSystem`, `PhysicsSync` |
 | `MicroEngine.Physics.Tiles` | `MicroEngine.Physics.Tiles`, (`MicroEngine.World`) | `TilePhysicsWorld2D` (tile grids as static geometry, the swept mover, one-way platforms, moving solids); `TileLayer`, `TileGrid`, `TileFlags`, `ICollisionGrid`, `Autotile`, `TileMotion` (whose `Move` returns a `TileMoveResult`; it was `MoveResult`, the physics contract's name) |
 | `MicroEngine.Graphics2D` | (`MicroEngine.Graphics`) | `IRenderer2D`, `Renderer2D` (the batcher the `IRenderer` façade draws through), `BatchSettings`, `RenderState`, `SortMode`, `Camera2D`, `CanvasPresenter` (the canvas into the window, prescale included), `Material2D` (shaders of the game's own on the batcher, with parameters and textures), and the 2D drawing model: `IRenderer`, `Texture`, `IGraphicsDevice`, `TextureFilter`, `BlendMode`, `DrawOptions`, `PixelImage`, `Art`, `Sprite`, `SpriteAtlas`, `SpriteAtlasBuilder`, `AtlasData`, `Animator`, `ParticleSystem`, `LightMap`, `ParallaxLayer`, `RendererExtensions` |

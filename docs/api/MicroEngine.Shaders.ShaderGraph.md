@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A shader as a graph: typed nodes from [ShaderNodes](MicroEngine.Shaders.ShaderNodes.md) joined by links, named parameters a game sets, the
 stage's outputs and reusable functions. It is the canonical model of a material: the fluent C# builder

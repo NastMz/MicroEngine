@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 What [Read](MicroEngine.Shaders.ShaderGraphFormat.md#MicroEngine_Shaders_ShaderGraphFormat_Read_System_String_) found.
 

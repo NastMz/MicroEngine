@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 True or false in a graph being built: what comparisons give and [Select``1](MicroEngine.Shaders.ShaderMath.md#MicroEngine_Shaders_ShaderMath_Select__1_MicroEngine_Shaders_ShaderBool___0___0_) takes.
 

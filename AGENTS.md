@@ -64,6 +64,9 @@ sufficient without previous chats or agent memory.
   folder and the SDK. The samples had a pass of their own
   ([`odd/tasks/demo-modern-1/samples.md`](odd/tasks/demo-modern-1/samples.md)). DEMO-5, DEMO-6 and DEMO-7 (issues
   #114 to #116) are the next games and are not started.
+- Shader graphs: [`odd/tasks/shader-graph-1.md`](odd/tasks/shader-graph-1.md) (issue #190, ADR 0088): materials as
+  typed node graphs built from C# (`MicroEngine.Shaders`), compiled through `microengine shaders` at build time, with
+  the node baseline and its exclusions in [the evaluation](docs/evaluations/shader-graph-1.md).
 - Editor readiness and the 2D/3D boundary: [`odd/tasks/editor-foundation-1.md`](odd/tasks/editor-foundation-1.md)
   (issue #191, ADR 0085): definitions as data (`MicroEngine.Definitions`), the readiness and boundary matrices and the
   remediation order a 3D initiative starts from ([evaluation](docs/evaluations/editor-foundation-1.md)).
