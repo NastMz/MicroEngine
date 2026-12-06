@@ -4,8 +4,7 @@ namespace MicroEngine.Shaders;
 
 /// <summary>
 /// The node catalog: every node type a graph may use, by category. It is the industry baseline of Unity's Shader
-/// Graph, Unreal's Material Editor and Godot's VisualShader for 2D materials (the coverage matrix is in
-/// <c>docs/evaluations/shader-graph-1.md</c>): built-in inputs, constants and parameters, arithmetic and functions on
+/// Graph, Unreal's Material Editor and Godot's VisualShader for 2D materials: built-in inputs, constants and parameters, arithmetic and functions on
 /// floats and vectors, vector construction and swizzles, comparisons and branches, UV transforms, texture sampling,
 /// derivatives, colour conversions, adjustments and blend modes, gradients, noise and procedural shapes, matrices, and
 /// functions (subgraphs). An editor lists <see cref="All"/>; a graph names a type by its <see cref="ShaderNodeType.Id"/>.
