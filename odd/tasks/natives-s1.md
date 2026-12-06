@@ -85,3 +85,14 @@ Quoted from #261 and the owner's request (L1), verbatim.
   - Browser: `web/build.sh --dev` of Meadow Run with SDL from `MicroEngine.Native.SDL3.Browser`, then
     `node web/tests/run.mjs platform scripts repeat keyboard framerate audio gamepad --browsers chrome --games MeadowRun`:
     43 passed, 0 failed (Chrome 158, Windows). Firefox and the other games run in CI on the pull request.
+- L4 (2026-12-06, CI of PR #273 at 20a486d9): the per-runtime gates could not restore the bindings, which now depend on
+  the native packages made after them; the architecture table did not know `MicroEngine.Native.SDL3`; on the iOS
+  simulator codesign refused `SDL3.framework` ("unsealed contents present in the bundle root": CMake, Headers,
+  documents and the upstream signature); platforms.yml's N3 runtime jobs failed on macOS (`hdiutil` copied the image
+  without its volume folder, unlike 7-Zip) and on Android (the probe, outside the repository, built with the runner's
+  SDK 11 instead of global.json's). Fixes: the probes build with `-p:MicroEngineNativesProbe=true`, which drops the
+  bindings' native references; the table allows the bindings; shallow frameworks keep only binary, Info.plist and
+  resources (`Builder.TrimFramework`, driver test); the disk image is mounted under a root of its own; each probe gets
+  the repository's global.json. Local: unit suite 1766 passed, driver tests 39 passed, `generate sdl --check` passes,
+  win-x64 layout and smoke pass with no native packages in any feed, the iossimulator framework holds SDL3,
+  Info.plist and default.metallib. `The_list_allocates_nothing_per_frame` failed once on Linux and passes here.
