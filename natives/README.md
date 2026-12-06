@@ -103,6 +103,9 @@ paths inside the build tree.
 - `package.androidBind` names binding metadata next to the manifest (SDL's is `android/Metadata.xml`): the Android
   archive is then bound to C# (`AndroidLibrary Bind="true"`, so an app's activity can derive from the library's Java
   classes) and the metadata is packed as a `TransformFile`. Without it the archive is packed with `Bind="false"`.
+- `package.bindingsPackage: true` makes the generated bindings project the package `<package.id>`, depending on the
+  library's Desktop and Browser packages, for engine packages to consume (SDL). Without it the bindings project is not
+  packable (Box2D, whose natives `MicroEngine.Physics.Box2D` ships).
 - A capability is disabled only with a technical reason (ADR 0083); a capability the engine does not use yet stays on.
 - `"a.aar!/b"` reaches into an archive inside the downloaded archive; a folder (an Apple framework) can be an output.
 - A new library or version changes a manifest only. Checking a new pin: `natives fetch`, `natives build`,
@@ -121,7 +124,7 @@ again once it holds that id and version, so a package packed again would otherwi
 
 How engine packages consume them (SDL is the first):
 
-- The bindings project is the package `<package.id>` (`MicroEngine.Native.SDL3`, at the SDK's version). It depends on
+- With `package.bindingsPackage`, the bindings project is the package `<package.id>` (`MicroEngine.Native.SDL3`, at the SDK's version). It depends on
   `.Desktop` and `.Browser`, so a desktop or browser game gets SDL's binary through `MicroEngine.Sdl` alone.
 - `.Android` and `.iOS` are referenced only by the Android and iOS hosts of `microengine package`
   (`src/MicroEngine.Cli/Hosts/{android,ios}/Host.csproj`), at the game's engine version: the hosts are the only

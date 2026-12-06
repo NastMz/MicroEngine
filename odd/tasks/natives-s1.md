@@ -101,3 +101,7 @@ Quoted from #261 and the owner's request (L1), verbatim.
   probe finished ("probe done") but no line parsed: the console writes through NSLog, which prefixes each line; lines
   are now read from their `layout` or `smoke` word. Local: `generate sdl --check` with no native packages in any feed,
   win-x64 layout and smoke, driver tests 39 pass. iOS is checked only by platforms.yml.
+- L6 (2026-12-06, CI after merging main with B1 #275): `generate --check` failed for Box2D, whose committed bindings
+  project is not packable, because the generator made every bindings project a package. The package is now opt-in
+  (`package.bindingsPackage`, true for SDL); Box2D's project is generated as before. Local: `generate sdl --check` and
+  `generate box2d --check` pass, driver tests 43 pass. The Box2D determinism jobs failed only because its natives did.

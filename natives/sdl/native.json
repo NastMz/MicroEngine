@@ -25,7 +25,9 @@
     "description": "SDL 3 native libraries, as SDL releases them.",
     "license": "Zlib",
     // SDL's Java classes bound to C#: an Android app's activity derives from SDLActivity (the official AAR's).
-    "androidBind": "android/Metadata.xml"
+    "androidBind": "android/Metadata.xml",
+    // The bindings are the package MicroEngine.Sdl depends on (MicroEngine.Native.SDL3), which brings the natives.
+    "bindingsPackage": true
   },
   "tests": {
     // Calls into the loaded binary on each runtime (`natives verify --gates smoke`): the binary is the pinned release,

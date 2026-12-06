@@ -231,6 +231,11 @@ internal sealed record PackageInfo
     /// Java archive to C#, so an app's classes can derive from the library's; without it the archive is only included.
     /// </summary>
     public string? AndroidBind { get; init; }
+    /// <summary>
+    /// Whether the generated bindings are a package of their own (<see cref="Id"/>, depending on the Desktop and Browser
+    /// packages) that engine packages consume; otherwise the bindings project is not packable.
+    /// </summary>
+    public bool BindingsPackage { get; init; }
 }
 
 internal sealed class NativesException(string message) : Exception(message);
