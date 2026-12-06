@@ -9,6 +9,10 @@
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
   <ItemGroup>
+    <!-- Reads and merges the generated bindings (natives generate). -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="MicroEngine.Natives.Tests" />
   </ItemGroup>
 </Project>

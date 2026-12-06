@@ -14,6 +14,10 @@ internal sealed record Manifest
     public required Upstream Upstream { get; init; }
     public required PackageInfo Package { get; init; }
     public required Dictionary<string, RuntimeEntry> Runtimes { get; init; }
+    /// <summary>How the library's C# bindings are generated from its headers (NATIVES-1 §6.3); none when it has no bindings.</summary>
+    public BindingsSpec? Bindings { get; init; }
+    /// <summary>C sources built next to the library and bound by the same generator (NATIVES-1 §6.4).</summary>
+    public CompanionSpec? Companion { get; init; }
 
     /// <summary>The folder that holds native.json; set by <see cref="Load"/>.</summary>
     [JsonIgnore] public string Directory { get; init; } = "";
@@ -98,6 +102,12 @@ internal sealed record Manifest
                 foreach (var option in build.Options.Keys.Intersect(build.Disabled.Select(d => d.Option)))
                     errors.Add($"{at}.build: {option} is both in options and disabled.");
             }
+        }
+        if (Bindings is { } bindings) bindings.Validate(errors);
+        if (Companion is { } companion)
+        {
+            if (Bindings is null) errors.Add("companion: a companion needs bindings.");
+            companion.Validate(errors, this);
         }
         return errors;
     }

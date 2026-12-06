@@ -87,6 +87,8 @@ export const rules = [
   { pattern: /^samples\/PhysicsPlayground\//, checks: ['dotnet', 'box2d'], why: 'physics playground sample (joints and dynamics on Box2D)' },
   // sdk/tests/external.mjs copies the asset gallery and plays its tour from the packages (evidence.mjs: sdkSamples).
   { pattern: /^samples\/AssetGallery\//, checks: ['dotnet', 'sdk'], why: 'asset gallery (played by the SDK external project test)' },
+  // A library's bindings folder is generated (its coverage report included): natives.yml regenerates and compares it.
+  { pattern: /^natives\/[^/]+\/bindings\//, checks: ['dotnet', 'natives'], why: 'generated bindings and their coverage report (natives.yml compares them)' },
   { pattern: /^natives\/.*\.md$/i, checks: [], why: 'native pipeline documentation (not published)' },
   { pattern: /^natives\//, checks: ['dotnet', 'natives'], why: 'native dependencies (natives.yml) and their driver (its tests)' },
   { pattern: /^(tests|samples)\//, checks: ['dotnet'], why: 'game tests and samples' },

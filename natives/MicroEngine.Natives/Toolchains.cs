@@ -14,6 +14,7 @@ internal sealed record Toolchains
 
     public required LinuxContainer LinuxContainer { get; init; }
     public required EmscriptenToolchain Emscripten { get; init; }
+    public required BindingsToolchain Bindings { get; init; }
 
     public static Toolchains Load()
     {
@@ -84,6 +85,38 @@ internal sealed record EmscriptenToolchain
         yield return Path.Combine(web, "dotnet", "packs");
         if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } root) yield return Path.Combine(root, "packs");
     }
+}
+
+/// <summary>
+/// What bindings are generated with (NATIVES-1 §6.3): ClangSharpPInvokeGenerator, pinned here and installed into the work tree,
+/// parses a library's headers once per runtime with that runtime's target, against the compiler's freestanding headers
+/// and the hosted headers in <see cref="Headers"/>, which declare nothing: a library's API is read as the library
+/// declares it, the same on every machine, without any platform's SDK.
+/// </summary>
+internal sealed record BindingsToolchain
+{
+    /// <summary>The dotnet tool that generates C#.</summary>
+    public required string Tool { get; init; }
+    /// <summary>
+    /// Its pinned version. The driver installs it in its own folder of the work tree, not in the repository's tool
+    /// manifest: a tool with per-platform packages breaks the restore of the manifest's other tools on Linux.
+    /// </summary>
+    public required string Version { get; init; }
+    /// <summary>The folder of hosted C headers, relative to natives/.</summary>
+    public required string Headers { get; init; }
+    /// <summary>The C target of each runtime: its clang triple and the type rules ClangSharp applies (windows or unix).</summary>
+    public required Dictionary<string, BindingsTarget> Targets { get; init; }
+
+    public string HeadersPath() => Path.Combine(Repository.NativesRoot(), Headers);
+
+    public BindingsTarget Target(string rid) =>
+        Targets.TryGetValue(rid, out var target) ? target : throw new NativesException($"toolchains.json has no bindings target for {rid}.");
+}
+
+internal sealed record BindingsTarget
+{
+    public required string Triple { get; init; }
+    public required string Types { get; init; }
 }
 
 /// <summary>CMake, Ninja, Docker and archive tools, found the same way on every system.</summary>

@@ -147,6 +147,7 @@ test('the native manifests, toolchains and driver run the natives check and the 
   for (const file of ['natives/sdl/native.json', 'natives/toolchains.json', 'natives/MicroEngine.Natives/Builder.cs'])
     assert.deepEqual(plan([file]), { ...none, dotnet: true, natives: true }, file);
   assert.deepEqual(plan(['natives/README.md']), none);
+  assert.deepEqual(plan(['natives/sdl/bindings/coverage.md']), { ...none, dotnet: true, natives: true }, 'a generated coverage report is compared');
   assert.deepEqual(plan(['tests/MicroEngine.Natives.Tests/DriverTests.cs']), { ...none, dotnet: true });
   assert.deepEqual(plan(['.github/workflows/natives.yml']), everything, 'daily CI runs natives.yml');
   assert.equal(plan(['src/MicroEngine/Core/GameLoop.cs']).natives, false, 'the engine does not consume the pipeline yet');
