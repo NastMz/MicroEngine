@@ -309,6 +309,10 @@ public sealed class AudioDecoderTests
         Step(mixer, 70);
         Assert.IsTrue(Collected(second), "replaced, and its voice has ended");
         Assert.IsFalse(Collected(third) || Collected(replaced));
+        // The mixer and the device are what holds those two: optimized code lets them go after their last use, and the
+        // collections above would take the sounds with them.
+        GC.KeepAlive(mixer);
+        GC.KeepAlive(device);
     }
 
     [TestMethod]
