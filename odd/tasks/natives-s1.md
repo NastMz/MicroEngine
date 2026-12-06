@@ -96,3 +96,8 @@ Quoted from #261 and the owner's request (L1), verbatim.
   the repository's global.json. Local: unit suite 1766 passed, driver tests 39 passed, `generate sdl --check` passes,
   win-x64 layout and smoke pass with no native packages in any feed, the iossimulator framework holds SDL3,
   Info.plist and default.metallib. `The_list_allocates_nothing_per_frame` failed once on Linux and passes here.
+- L5 (2026-12-06, CI at 1aa907ba): the bindings job's value check (`dotnet run` of a program on the bindings) also
+  restored the native packages; it now passes `MicroEngineNativesProbe` as the probes do. In the iOS simulator the
+  probe finished ("probe done") but no line parsed: the console writes through NSLog, which prefixes each line; lines
+  are now read from their `layout` or `smoke` word. Local: `generate sdl --check` with no native packages in any feed,
+  win-x64 layout and smoke, driver tests 39 pass. iOS is checked only by platforms.yml.

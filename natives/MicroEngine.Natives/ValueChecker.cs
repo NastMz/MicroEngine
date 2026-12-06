@@ -90,7 +90,7 @@ internal sealed class ValueChecker(Manifest manifest, Toolchains toolchains, Bui
 
             """);
         File.WriteAllText(Path.Combine(dir, "Program.cs"), program.ToString());
-        return Lines(Shell.Run("dotnet", ["run", "--project", Path.Combine(dir, "Values.csproj"), "-c", "Release", "--", ""], capture: true));
+        return Lines(Shell.Run("dotnet", ["run", "--project", Path.Combine(dir, "Values.csproj"), "-c", "Release", "-p:MicroEngineNativesProbe=true", "--", ""], capture: true));
     }
 
     static List<string> Lines(string text) => text.ReplaceLineEndings("\n").Split('\n', StringSplitOptions.RemoveEmptyEntries).Select(l => l.Trim()).ToList();

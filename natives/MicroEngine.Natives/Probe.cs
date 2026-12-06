@@ -122,7 +122,11 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
         var calls = new List<(int, string)>();
         foreach (var line in printed.ReplaceLineEndings("\n").Split('\n'))
         {
-            var parts = line.Trim().Split(' ');
+            // A host may prefix each line (the iOS simulator's console writes through NSLog: "date Probe[pid:tid] ...").
+            var all = line.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            var start = Array.FindIndex(all, p => p is "layout" or "smoke");
+            if (start < 0) continue;
+            var parts = all[start..];
             if (parts is ["layout", var type, "#size", var size]) layouts.Add((type, "", long.Parse(size)));
             else if (parts is ["layout", var t, var field, var offset]) layouts.Add((t, field, long.Parse(offset)));
             else if (parts is ["smoke", var index, var value]) calls.Add((int.Parse(index), value));
