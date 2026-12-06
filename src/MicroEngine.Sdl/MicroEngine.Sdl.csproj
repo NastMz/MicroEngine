@@ -11,31 +11,13 @@
     <ProjectReference Include="../MicroEngine.Graphics.SdlGpu/MicroEngine.Graphics.SdlGpu.csproj" PrivateAssets="all" />
     <!-- The tier-1 device of browser pages (the same name, WebGL 2 on the page's canvas), carried the same way. -->
     <ProjectReference Include="../MicroEngine.Graphics.WebGL/MicroEngine.Graphics.WebGL.csproj" PrivateAssets="all" />
-    <!-- SDL3 bindings and native SDL3 3.5.0 for every desktop and mobile runtime (osu!'s maintained package, MIT). -->
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <!-- SDL 3's C# bindings, generated from its headers (natives/README.md). Packed as MicroEngine.Native.SDL3, which
+         brings SDL for desktop runtimes and browsers; Android and iOS apps get it from their hosts. -->
+    <ProjectReference Include="../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
     <!-- OGG Vorbis decoding in managed code, so music streams on every platform without another native library. -->
     <PackageReference Include="NVorbis" Version="[0.10.5]" />
     <InternalsVisibleTo Include="MicroEngine.Desktop.Tests" />
   </ItemGroup>
-  <!-- Browser builds link SDL compiled as a static WebAssembly library by the emscripten of .NET's wasm-tools workload
-       (native/build.sh; ppy.SDL3-CS has no browser build). web/setup.sh builds it into its toolchain folder, CI in its
-       own cached job; the package carries it, and build/MicroEngine.Sdl.props tells the browser host where it is.
-       Release packs (-p:MicroEngineRelease=true, or -p:MicroEngineRequireWebSdl=true) require it. -->
-  <PropertyGroup>
-    <_WebTools>$(MICROENGINE_WEB_TOOLS)</_WebTools>
-    <_WebTools Condition="'$(_WebTools)' == ''">$([System.Environment]::GetFolderPath(SpecialFolder.UserProfile))/.microengine/web-tools</_WebTools>
-    <MicroEngineWebSdl Condition="'$(MicroEngineWebSdl)' == ''">$(_WebTools)/sdl-web/browser-wasm/SDL3.a</MicroEngineWebSdl>
-    <MicroEngineRequireWebSdl Condition="'$(MicroEngineRequireWebSdl)' == ''">$(MicroEngineRelease)</MicroEngineRequireWebSdl>
-  </PropertyGroup>
-  <ItemGroup>
-    <None Include="build/MicroEngine.Sdl.props" Pack="true" PackagePath="build/;buildTransitive/" />
-    <None Include="$(MicroEngineWebSdl)" Condition="Exists('$(MicroEngineWebSdl)')" Pack="true" PackagePath="native/browser-wasm/SDL3.a" />
-    <!-- SDL's licence travels with the SDL binary it covers: the same file browser packages ship in licenses/. -->
-    <None Include="../MicroEngine.Cli/Notices/SDL-LICENSE.txt" Condition="Exists('$(MicroEngineWebSdl)')" Pack="true" PackagePath="native/browser-wasm/SDL-LICENSE.txt" Link="SDL-LICENSE.txt" Visible="false" />
-  </ItemGroup>
-  <Target Name="_RequireWebSdl" BeforeTargets="_GetPackageFiles" Condition="'$(MicroEngineRequireWebSdl)' == 'true' and !Exists('$(MicroEngineWebSdl)')">
-    <Error Text="SDL for the web is missing ($(MicroEngineWebSdl)); run web/setup.sh before packing a release." />
-  </Target>
   <ItemGroup>
     <_SdlBundledProject Include="../MicroEngine.Graphics.SdlGpu/MicroEngine.Graphics.SdlGpu.csproj" />
     <_SdlBundledProject Include="../MicroEngine.Graphics.WebGL/MicroEngine.Graphics.WebGL.csproj" />

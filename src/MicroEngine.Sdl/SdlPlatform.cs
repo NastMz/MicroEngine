@@ -11,8 +11,12 @@ using WebGlBackend = MicroEngine.Graphics.WebGL;
 using MicroEngine.Input;
 using MicroEngine.Kernel;
 using MicroEngine.Platform;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
+
+// SDL's event watch (WatchLifecycle) returns C's bool: an [UnmanagedCallersOnly] method with bool in its signature is
+// accepted only in an assembly without runtime marshalling, as SDL's bindings are (ADR 0083).
+[assembly: System.Runtime.CompilerServices.DisableRuntimeMarshalling]
 
 namespace MicroEngine.Sdl;
 
@@ -33,8 +37,7 @@ namespace MicroEngine.Sdl;
 /// delay, no wait while suspended); the window is the page's canvas, sized from the canvas after start; a hidden page
 /// suspends the game; touches, safe-area insets, density and vibration come from the page (<see cref="BrowserPage"/>);
 /// sound plays through the page's AudioWorklet (<see cref="SdlAudioDevice"/>); full screen and the window's place
-/// belong to the page. A few SDL calls go through declarations of the engine's own there (<c>SdlWeb</c>), because .NET's
-/// WebAssembly interpreter mispasses SDL3-CS's 64-bit enum parameters.
+/// belong to the page.
 /// </remarks>
 public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDisplayControl, IDisplayPacing, IPreciseDelay, IMonotonicClock, IScreenView, IViewCapture, IScreenEffects
 {
@@ -91,7 +94,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         return new("sdl", "SDL 3 in a browser page: WebGL canvas, page input and Web Audio sound", request => new SdlPlatform(request, null, page))
         {
             CheckSupport = () => OperatingSystem.IsBrowser() ? null : "a browser page profile runs only in a browser",
-            // SDL for the web is built without SDL_GPU (native/build.sh): a page draws with SDL_Renderer on WebGL, or
+            // SDL for the web is built without SDL_GPU (natives/sdl/native.json): a page draws with SDL_Renderer on WebGL, or
             // with the tier-1 device on WebGL 2 (MicroEngine.Graphics.WebGL), which games select by the same name.
             GraphicsDevices = [RendererDevice, GpuDevice],
         };
@@ -121,7 +124,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         {
             var names = new List<string>();
             for (int i = 0, n = SDL_GetNumRenderDrivers(); i < n; i++)
-                if (SDL_GetRenderDriver(i) is { } name) names.Add(name);
+                if (SdlText.Of(SDL_GetRenderDriver(i)) is { } name) names.Add(name);
             return names;
         }
     }
@@ -154,45 +157,49 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         Unattended = request.Unattended;
         Letterbox = _settings.Letterbox;
         _captureScale = Math.Max(1, request.CaptureScale);
-        SDL_SetHint(SDL_HINT_APP_NAME, _settings.Title);
+        SdlText.SetHint(SDL_HINT_APP_NAME, _settings.Title);
         // The game's identity (its project's ApplicationTitle and ApplicationId): the name and id desktops group
         // windows by (Wayland's app id, X11's class), so a packaged game is not shown under a generic name.
-        if (request.Identity is { } identity) SDL_SetAppMetadata(identity.Title, identity.Version, identity.Id);
+        if (request.Identity is { } identity)
+            fixed (byte* title = SdlText.Utf8(identity.Title))
+            fixed (byte* version = SdlText.Utf8(identity.Version))
+            fixed (byte* id = SdlText.Utf8(identity.Id))
+                SDL_SetAppMetadata(title, version, id);
         // Mobile systems deliver input to the game's thread through the event queue; keep mouse and touch apart.
-        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
+        SdlText.SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+        SdlText.SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
         // By default SDL on Android blocks inside event polling while the app is paused and sends the background and
         // foreground events together on resume, so the loop would never see the suspension (music on, progress unsaved).
-        SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
+        SdlText.SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "0");
         // Diagnostics: SDL logs every event it delivers (1 = without motion, 2 = all). Read through .NET, because on
         // mobile hosts .NET's environment variables never reach the native environment SDL reads its hints from.
         if (Environment.GetEnvironmentVariable("MICROENGINE_SDL_EVENT_LOGGING") is { Length: > 0 } logging)
-            SDL_SetHint(SDL_HINT_EVENT_LOGGING, logging);
+            SdlText.SetHint(SDL_HINT_EVENT_LOGGING, logging);
         bool mobile = _mobile = OperatingSystem.IsAndroid() || OperatingSystem.IsIOS();
         var graphics = _settings.Graphics;
         // Pixel-art games are wide; without this SDL lets a phone turn the window to portrait.
-        if (mobile) SDL_SetHint(SDL_HINT_ORIENTATIONS, (request.Identity?.Orientation ?? AppOrientation.Landscape) switch
+        if (mobile) SdlText.SetHint(SDL_HINT_ORIENTATIONS, (request.Identity?.Orientation ?? AppOrientation.Landscape) switch
         {
             AppOrientation.Portrait => "Portrait PortraitUpsideDown",
             AppOrientation.Any => "LandscapeLeft LandscapeRight Portrait PortraitUpsideDown",
             _ => "LandscapeLeft LandscapeRight",
         });
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO))
-            throw new InvalidOperationException($"SDL could not start its video subsystem: {SDL_GetError()}");
+        if (!SDL_Init(SDL_INIT_VIDEO))
+            throw new InvalidOperationException($"SDL could not start its video subsystem: {SdlText.Error()}");
         Mark("video", ref started);
         int scale = request.Scale ?? _settings.Scale;
-        var flags = SDL_WindowFlags.SDL_WINDOW_RESIZABLE;
+        var flags = SDL_WINDOW_RESIZABLE;
         // A page's canvas keeps one pixel per CSS pixel, as the page's touches and insets are measured (and as raylib's
         // was): with SDL's high pixel density the backing store and the canvas's CSS size stop following the page.
-        if (!_browser) flags |= SDL_WindowFlags.SDL_WINDOW_HIGH_PIXEL_DENSITY;
+        if (!_browser) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
         // A window placed on a chosen display or opened full screen is shown once it is there, so it never appears
         // first where the system would have put it.
         bool placed = !mobile && (graphics.Display is not null || graphics.WindowMode != WindowMode.Windowed);
-        if (request.Hidden || placed) flags |= SDL_WindowFlags.SDL_WINDOW_HIDDEN;
-        if (mobile) flags |= SDL_WindowFlags.SDL_WINDOW_FULLSCREEN;
+        if (request.Hidden || placed) flags |= SDL_WINDOW_HIDDEN;
+        if (mobile) flags |= SDL_WINDOW_FULLSCREEN;
         var (windowWidth, windowHeight) = mobile ? (_settings.VirtualWidth * scale, _settings.VirtualHeight * scale) : InitialWindowSize(scale);
-        _window = _browser ? SdlWeb.CreateWindow(_settings.Title, windowWidth, windowHeight, flags) : SDL_CreateWindow(_settings.Title, windowWidth, windowHeight, flags);
+        fixed (byte* title = SdlText.Utf8(_settings.Title)) _window = SDL_CreateWindow(title, windowWidth, windowHeight, flags);
         if (_window == null) throw Fail("SDL could not open a window");
         if (placed)
         {
@@ -206,11 +213,11 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         if (graphics.Gpu != GpuPreference.Automatic)
         {
             string lowPower = graphics.Gpu == GpuPreference.PowerSaving ? "1" : "0";
-            SDL_SetHint(SDL_HINT_RENDER_GPU_LOW_POWER, lowPower);
-            SDL_SetHint(SDL_HINT_RENDER_METAL_PREFER_LOW_POWER_DEVICE, lowPower);
+            SdlText.SetHint(SDL_HINT_RENDER_GPU_LOW_POWER, lowPower);
+            SdlText.SetHint(SDL_HINT_RENDER_METAL_PREFER_LOW_POWER_DEVICE, lowPower);
         }
         _surface = new HostSurface((nint)_window, PixelSize, () => SDL_GetWindowPixelDensity(_window) is > 0 and var d ? d : 1,
-            () => (WindowFlags() & SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0);
+            () => (WindowFlags() & SDL_WINDOW_MINIMIZED) != 0);
         // A page paces its own frames (requestAnimationFrame): SDL's VSync needs a main loop SDL owns, which it never has there.
         _paced = !request.Hidden && request.WaitForDisplay && !_browser;
         // The graphics device on SDL's renderer: the game's preferred APIs first (SDL tries a comma-separated list in
@@ -220,7 +227,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         if (!gpu && !string.Equals(graphics.Device ?? RendererDevice, RendererDevice, StringComparison.OrdinalIgnoreCase))
         {
             SDL_DestroyWindow(_window);
-            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
             throw new PlatformConfigurationException($"SDL has no graphics device '{graphics.Device}'; it offers: {RendererDevice}, {GpuDevice}.");
         }
         if (gpu)
@@ -236,7 +243,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         {
             _device = CreateRendererDevice(present, graphics, renderer);
             _sdl = ((SdlRendererDevice)_device).Renderer;
-            RendererName = SDL_GetRendererName(_sdl) ?? "unknown";
+            RendererName = SdlText.Of(SDL_GetRendererName(_sdl)) ?? "unknown";
         }
         Mark("renderer", ref started);
         // A page may be smaller than the virtual canvas (a small iframe); the canvas then scales down instead of being cropped.
@@ -262,7 +269,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         // A host that shows a start screen asks for the gamepad subsystem to start after it (StartGamepads); without one,
         // a window that showed the game's first frame and then froze would be worse than one that appears a moment later.
         if (!request.StartGamepadsAfterFirstFrame) StartGamepads();
-        _focused = (WindowFlags() & SDL_WindowFlags.SDL_WINDOW_INPUT_FOCUS) != 0;
+        _focused = (WindowFlags() & SDL_WINDOW_INPUT_FOCUS) != 0;
         _capabilities.Add<IDisplayControl>(this);
         _capabilities.Add<IPlatformDiagnostics>(this);
         _capabilities.Add<IDisplayPacing>(this);
@@ -284,7 +291,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         if (!_browser)
         {
             _self = GCHandle.Alloc(this);
-            SDL_AddEventWatch(&WatchLifecycle, GCHandle.ToIntPtr(_self));
+            SDL_AddEventWatch(&WatchLifecycle, (void*)GCHandle.ToIntPtr(_self));
         }
         _start = SDL_GetTicksNS();
     }
@@ -305,7 +312,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         if (created is Dev.GraphicsDeviceBase device) return device;
         created?.Dispose();
         SDL_DestroyWindow(_window);
-        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
         throw new InvalidOperationException(_browser
             ? $"The graphics device '{GpuDevice}' cannot start in this page: {why}. Use the graphics device {RendererDevice} (tier 0, no shaders) or a browser with WebGL 2."
             : $"SDL's graphics device '{GpuDevice}' cannot start here: {why}. Run with --graphics {RendererDevice} (tier 0, no 3D) or on a system with Direct3D 12, Vulkan or Metal.");
@@ -327,7 +334,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         catch (InvalidOperationException e)
         {
             SDL_DestroyWindow(_window);
-            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
             throw new InvalidOperationException(renderer is null
                 ? $"SDL could not create a renderer: {e.Message}"
                 : $"SDL could not create its '{renderer}' renderer (drivers here: {string.Join(", ", RenderDrivers)}): {e.Message}", e);
@@ -354,7 +361,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
             {
                 ["sdl"] = $"{SDL_GetVersion() / 1000000}.{SDL_GetVersion() / 1000 % 1000}.{SDL_GetVersion() % 1000}",
                 ["renderer"] = RendererName,
-                ["videoDriver"] = SDL_GetCurrentVideoDriver() ?? "unknown",
+                ["videoDriver"] = SdlText.Of(SDL_GetCurrentVideoDriver()) ?? "unknown",
             };
             int vsync;
             if (_sdl == null) facts["vsync"] = _vsync ? "1" : "0";
@@ -422,8 +429,8 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     /// <summary>Whether the system took the app away (a phone app in the background, a hidden page); no frame runs meanwhile.</summary>
     public bool Suspended => _suspended;
 
-    /// <summary>The window's flags (through the engine's own declaration in a browser: <c>SdlWeb</c>).</summary>
-    private SDL_WindowFlags WindowFlags() => _browser ? SdlWeb.GetWindowFlags(_window) : SDL_GetWindowFlags(_window);
+    /// <summary>The window's flags.</summary>
+    private ulong WindowFlags() => SDL_GetWindowFlags(_window);
     /// <summary>The touch screen (also the <see cref="ITouchScreen"/> capability).</summary>
     public ITouchScreen Touch => _touch;
 
@@ -433,9 +440,9 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     /// the background is latched until the loop has seen it, even if the app came back before it polled.
     /// </summary>
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]
-    private static SDLBool WatchLifecycle(IntPtr self, SDL_Event* e)
+    private static bool WatchLifecycle(void* self, SDL_Event* e)
     {
-        if (GCHandle.FromIntPtr(self).Target is not SdlPlatform platform) return true;
+        if (GCHandle.FromIntPtr((nint)self).Target is not SdlPlatform platform) return true;
         switch ((SDL_EventType)e->type)
         {
             case SDL_EventType.SDL_EVENT_WILL_ENTER_BACKGROUND:
@@ -456,12 +463,14 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     private string? Adapter()
     {
         if (_sdl == null) return _device.Capabilities.Adapter is { } named ? $"{named} ({_device.Capabilities.ApiName})" : null;
-        nint gpu = SDL_GetPointerProperty(SDL_GetRendererProperties(_sdl), SDL_PROP_RENDERER_GPU_DEVICE_POINTER, 0);
+        nint gpu;
+        fixed (byte* key = SDL_PROP_RENDERER_GPU_DEVICE_POINTER) gpu = (nint)SDL_GetPointerProperty(SDL_GetRendererProperties(_sdl), key, null);
         if (gpu != 0)
         {
             var props = SDL_GetGPUDeviceProperties((SDL_GPUDevice*)gpu);
-            string? name = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_NAME_STRING, null);
-            string? driver = SDL_GetStringProperty(props, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, null);
+            string? name, driver;
+            fixed (byte* key = SDL_PROP_GPU_DEVICE_NAME_STRING) name = SdlText.Of(SDL_GetStringProperty(props, key, null));
+            fixed (byte* key = SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING) driver = SdlText.Of(SDL_GetStringProperty(props, key, null));
             return name is null ? null : driver is null ? name : $"{name} ({driver})";
         }
         return OperatingSystem.IsWindows() ? Direct3DAdapter() : null;
@@ -473,7 +482,8 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     /// </summary>
     private string? Direct3DAdapter()
     {
-        nint device = SDL_GetPointerProperty(SDL_GetRendererProperties(_sdl), SDL_PROP_RENDERER_D3D11_DEVICE_POINTER, 0);
+        nint device;
+        fixed (byte* key = SDL_PROP_RENDERER_D3D11_DEVICE_POINTER) device = (nint)SDL_GetPointerProperty(SDL_GetRendererProperties(_sdl), key, null);
         if (device == 0) return null;
         nint dxgi = 0, adapter = 0;
         try
@@ -518,7 +528,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         since = now;
     }
 
-    private static InvalidOperationException Fail(string what) => new($"{what}: {SDL_GetError()}");
+    private static InvalidOperationException Fail(string what) => new($"{what}: {SdlText.Error()}");
 
     /// <summary>The game's icon on its window and taskbar entry (Windows also shows the executable's own icon).</summary>
     private void SetWindowIcon(PixelImage icon)
@@ -526,7 +536,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         byte[] rgba = icon.ToRgba();
         fixed (byte* pixels = rgba)
         {
-            var surface = SDL_CreateSurfaceFrom(icon.Width, icon.Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, (IntPtr)pixels, icon.Width * 4);
+            var surface = SDL_CreateSurfaceFrom(icon.Width, icon.Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, pixels, icon.Width * 4);
             if (surface == null) return;
             SDL_SetWindowIcon(_window, surface);
             SDL_DestroySurface(surface);
@@ -725,8 +735,8 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     {
         _gamepadsStarted = true;
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD))
-            _log.Write(LogLevel.Warning, "input", $"gamepads unavailable ({SDL_GetError()})");
+        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD))
+            _log.Write(LogLevel.Warning, "input", $"gamepads unavailable ({SdlText.Error()})");
         Mark("gamepad", ref started);
     }
 
@@ -784,7 +794,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
                 for (int i = 0; i < count; i++)
                 {
                     var mode = SDL_GetCurrentDisplayMode(ids[i]);
-                    list.Add(new DisplayInfo(i, SDL_GetDisplayName(ids[i]) ?? "", mode == null ? 0 : mode->w, mode == null ? 0 : mode->h,
+                    list.Add(new DisplayInfo(i, SdlText.Of(SDL_GetDisplayName(ids[i])) ?? "", mode == null ? 0 : mode->w, mode == null ? 0 : mode->h,
                         mode == null ? 0 : mode->refresh_rate, SDL_GetDisplayContentScale(ids[i]), ids[i] == primary));
                 }
             }
@@ -828,7 +838,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     {
         get
         {
-            if ((WindowFlags() & SDL_WindowFlags.SDL_WINDOW_FULLSCREEN) == 0) return WindowMode.Windowed;
+            if ((WindowFlags() & SDL_WINDOW_FULLSCREEN) == 0) return WindowMode.Windowed;
             return SDL_GetWindowFullscreenMode(_window) == null ? WindowMode.Fullscreen : WindowMode.ExclusiveFullscreen;
         }
     }
@@ -856,7 +866,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
             if (index < 0 || index >= count) return false;
             var mode = WindowMode;
             if (mode != WindowMode.Windowed) SDL_SetWindowFullscreen(_window, false);
-            int position = (int)SDL_WINDOWPOS_CENTERED_DISPLAY(ids[index]);
+            int position = SDL_WINDOWPOS_CENTERED_DISPLAY((int)ids[index]);
             bool moved = SDL_SetWindowPosition(_window, position, position);
             SDL_SyncWindow(_window);
             if (mode != WindowMode.Windowed) SetWindowMode(mode);
@@ -872,7 +882,7 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         _disposed = true;
         if (_self.IsAllocated)
         {
-            SDL_RemoveEventWatch(&WatchLifecycle, GCHandle.ToIntPtr(_self));
+            SDL_RemoveEventWatch(&WatchLifecycle, (void*)GCHandle.ToIntPtr(_self));
             _self.Free();
         }
         (_audio as IDisposable)?.Dispose();
@@ -882,8 +892,8 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         _page?.Feed.Clear(); // a new run on the same page starts with no touches of this one
         _device?.Dispose(); // destroys SDL's renderer
         if (_window != null) SDL_DestroyWindow(_window);
-        if (_gamepadsStarted) SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_GAMEPAD);
-        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+        if (_gamepadsStarted) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
 
     internal SDL_Window* Window => _window;

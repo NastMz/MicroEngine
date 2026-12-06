@@ -1,5 +1,7 @@
-using SDL;
-using static SDL.SDL3;
+using System.Runtime.InteropServices;
+using System.Text;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace Arch1.Graphics.Sdl;
 
@@ -12,9 +14,10 @@ public sealed unsafe class SdlWindowSurface : ISurface, IDisposable
     public SdlWindowSurface(string title, int width, int height, bool hidden = true)
     {
         SdlRuntime.EnsureVideo();
-        var flags = hidden ? SDL_WindowFlags.SDL_WINDOW_HIDDEN : 0;
-        _window = SDL_CreateWindow(title, width, height, flags);
-        if (_window == null) throw new InvalidOperationException($"SDL_CreateWindow: {SDL_GetError()}");
+        var flags = hidden ? SDL_WINDOW_HIDDEN : 0;
+        fixed (byte* utf8Title = Encoding.UTF8.GetBytes(title + "\0"))
+            _window = SDL_CreateWindow(utf8Title, width, height, flags);
+        if (_window == null) throw new InvalidOperationException($"SDL_CreateWindow: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     /// <inheritdoc />
@@ -40,7 +43,7 @@ public sealed unsafe class SdlWindowSurface : ISurface, IDisposable
         get
         {
             var (w, h) = PixelSize;
-            return (SDL_GetWindowFlags(_window) & SDL_WindowFlags.SDL_WINDOW_MINIMIZED) != 0 || w == 0 || h == 0;
+            return (SDL_GetWindowFlags(_window) & SDL_WINDOW_MINIMIZED) != 0 || w == 0 || h == 0;
         }
     }
 
@@ -89,20 +92,20 @@ public static class SdlRuntime
     private static bool _video;
 
     /// <summary>SDL version string of the loaded native library, e.g. "3.5.0 (SDL-3.5.0-...)".</summary>
-    public static string Version
+    public static unsafe string Version
     {
         get
         {
             var v = SDL_GetVersion();
-            return $"{v / 1000000}.{v / 1000 % 1000}.{v % 1000} ({SDL_GetRevision()})";
+            return $"{v / 1000000}.{v / 1000 % 1000}.{v % 1000} ({Marshal.PtrToStringUTF8((nint)SDL_GetRevision())})";
         }
     }
 
     /// <summary>Initialises the SDL video subsystem once.</summary>
-    public static void EnsureVideo()
+    public static unsafe void EnsureVideo()
     {
         if (_video) return;
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) throw new InvalidOperationException($"SDL_Init: {SDL_GetError()}");
+        if (!SDL_Init(SDL_INIT_VIDEO)) throw new InvalidOperationException($"SDL_Init: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         _video = true;
     }
 
@@ -112,7 +115,7 @@ public static class SdlRuntime
         SDL_Event e;
         var running = true;
         while (SDL_PollEvent(&e))
-            if (e.Type == SDL_EventType.SDL_EVENT_QUIT) running = false;
+            if (e.type == (uint)SDL_EventType.SDL_EVENT_QUIT) running = false;
         return running;
     }
 }

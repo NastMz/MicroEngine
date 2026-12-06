@@ -2,8 +2,8 @@ using MicroEngine.Core;
 using MicroEngine.Input;
 using MicroEngine.NativeChecks;
 using MicroEngine.Sdl;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Desktop.Tests;
 
@@ -30,10 +30,14 @@ public sealed unsafe class SdlKeyboardTests
         try { _platform = new SdlPlatform(new PlatformRequest(new GameSettings("keyboard test", 160, 90, 2)) { WaitForDisplay = false, Mute = true }); }
         catch (InvalidOperationException e) { Native.Require(false, $"SDL cannot open a window here: {e.Message}"); }
         for (int i = 0; i < 5; i++) Frame();
-        using var windows = SDL_GetWindows();
-        Assert.IsTrue(windows is { Count: > 0 }, $"SDL lists the game's window ({SDL_GetError()}).");
-        int x, y;
-        Assert.IsTrue(SDL_GetWindowPosition(windows[0], &x, &y), SDL_GetError());
+        int count, x, y;
+        SDL_Window** windows = SDL_GetWindows(&count);
+        try
+        {
+            Assert.IsTrue(windows != null && count > 0, $"SDL lists the game's window ({SdlText.Error()}).");
+            Assert.IsTrue(SDL_GetWindowPosition(windows[0], &x, &y), SdlText.Error());
+        }
+        finally { SDL_free(windows); }
         // With the pointer over the window it has the keyboard focus (XTest.MovePointer).
         _x!.MovePointer(x + 160, y + 90);
         for (int i = 0; i < 5; i++) Frame();

@@ -3,8 +3,8 @@ using MicroEngine.Core;
 using MicroEngine.Input;
 using MicroEngine.Raylib;
 using MicroEngine.Sdl;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Desktop.Tests;
 
@@ -426,7 +426,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
     {
         if (OperatingSystem.IsMacOS()) Assert.Inconclusive("windows can only be opened on the main thread on macOS");
         // The hidden window never has focus, and SDL keeps pad input from unfocused windows.
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        SdlText.SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     }
 
     protected override IPlatform? Open(PlatformRequest request)
@@ -460,7 +460,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
             e.button.type = pressed ? SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP;
             e.button.timestamp = SDL_GetTicksNS();
             e.button.windowID = SDL_GetWindowID(Window(host));
-            e.button.which = (SDL_MouseID)1;
+            e.button.which = (uint)1;
             e.button.button = 1;
             e.button.down = pressed;
             e.button.x = at.X;
@@ -471,7 +471,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
             e.motion.type = SDL_EventType.SDL_EVENT_MOUSE_MOTION;
             e.motion.timestamp = SDL_GetTicksNS();
             e.motion.windowID = SDL_GetWindowID(Window(host));
-            e.motion.which = (SDL_MouseID)1;
+            e.motion.which = (uint)1;
             e.motion.x = at.X;
             e.motion.y = at.Y;
         }
@@ -484,7 +484,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
         e.button.type = down ? SDL_EventType.SDL_EVENT_MOUSE_BUTTON_DOWN : SDL_EventType.SDL_EVENT_MOUSE_BUTTON_UP;
         e.button.timestamp = SDL_GetTicksNS();
         e.button.windowID = SDL_GetWindowID(Window(host));
-        e.button.which = (SDL_MouseID)1;
+        e.button.which = (uint)1;
         // SDL's numbers: 1 left, 2 middle, 3 right, 4 and 5 the side buttons.
         e.button.button = button switch { PointerButton.Primary => 1, PointerButton.Middle => 2, PointerButton.Secondary => 3, PointerButton.Back => 4, _ => 5 };
         e.button.down = down;
@@ -499,7 +499,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
         e.motion.type = SDL_EventType.SDL_EVENT_MOUSE_MOTION;
         e.motion.timestamp = SDL_GetTicksNS();
         e.motion.windowID = SDL_GetWindowID(Window(host));
-        e.motion.which = (SDL_MouseID)1;
+        e.motion.which = (uint)1;
         e.motion.x = at.X;
         e.motion.y = at.Y;
         e.motion.xrel = by.X;
@@ -513,7 +513,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
         e.wheel.type = SDL_EventType.SDL_EVENT_MOUSE_WHEEL;
         e.wheel.timestamp = SDL_GetTicksNS();
         e.wheel.windowID = SDL_GetWindowID(Window(host));
-        e.wheel.which = (SDL_MouseID)1;
+        e.wheel.which = (uint)1;
         e.wheel.y = notches;
         e.wheel.direction = SDL_MouseWheelDirection.SDL_MOUSEWHEEL_NORMAL;
         return SDL_PushEvent(&e);
@@ -553,7 +553,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
 
     protected override bool PadButton(IPlatform host, object pad, bool down)
     {
-        var (_, joystick) = ((SDL_JoystickID, nint))pad;
+        var (_, joystick) = ((uint, nint))pad;
         bool ok = SDL_SetJoystickVirtualButton((SDL_Joystick*)joystick, (int)SDL_GamepadButton.SDL_GAMEPAD_BUTTON_SOUTH, down);
         SDL_UpdateJoysticks();
         return ok;
@@ -561,7 +561,7 @@ public sealed unsafe class SdlInputConformance : InputConformance
 
     protected override bool UnplugPad(IPlatform host, object pad)
     {
-        var (id, joystick) = ((SDL_JoystickID, nint))pad;
+        var (id, joystick) = ((uint, nint))pad;
         SDL_CloseJoystick((SDL_Joystick*)joystick);
         return SDL_DetachVirtualJoystick(id);
     }

@@ -14,7 +14,7 @@
   <ItemGroup>
     <!-- No threads on this runtime: the feeder sink and the blocking runner are desktop/phone only. -->
     <Compile Include="../Shared/*.cs" Exclude="../Shared/FeederSink.cs;../Shared/Runner.cs" />
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <ProjectReference Include="../../../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(Sdl3WasmLib)' != ''">
     <!-- File name SDL3.a so the P/Invoke module "SDL3" binds to it. -->

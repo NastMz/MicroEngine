@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
 using P5.Audio;
-using static SDL.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 [assembly: SupportedOSPlatform("browser")]
 
@@ -10,7 +10,7 @@ using static SDL.SDL3;
 // requestAnimationFrame (the browser owns the loop).
 Console.WriteLine("P5 web probe: ready");
 
-public static partial class Probe
+public static unsafe partial class Probe
 {
     private static IAudioSink? _sink;
     private static ProbeMixer? _mixer;
@@ -24,7 +24,10 @@ public static partial class Probe
     [JSExport]
     public static string Init(string mode, int targetMs, int rate, int framesHint)
     {
-        if (framesHint > 0) SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, framesHint.ToString());
+        if (framesHint > 0)
+            fixed (byte* name = SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES)
+            fixed (byte* value = System.Text.Encoding.UTF8.GetBytes(framesHint.ToString() + "\0"))
+                SDL_SetHint(name, value);
         var format = new AudioFormat(rate, 2);
         int target = rate * targetMs / 1000;
         _sink = mode switch
@@ -48,7 +51,7 @@ public static partial class Probe
     [JSExport]
     public static string Report() => _run!.Report(
         $"browser-wasm {RuntimeInformation.FrameworkDescription}",
-        _sink is SdlSink s ? $"\"sdlCallbacks\":{s.Callbacks},\"sdlDriver\":\"{SDL_GetCurrentAudioDriver()}\"" : "\"sdlCallbacks\":0");
+        _sink is SdlSink s ? $"\"sdlCallbacks\":{s.Callbacks},\"sdlDriver\":\"{Marshal.PtrToStringUTF8((nint)SDL_GetCurrentAudioDriver())}\"" : "\"sdlCallbacks\":0");
 
     [JSExport]
     public static string Offline() => Determinism.Run();

@@ -17,6 +17,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../Shared/*.cs" />
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <ProjectReference Include="../../../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
+    <!-- SDL's Android libraries and SDLActivity, from the official AAR (the local natives feed in this repository). -->
+    <PackageReference Include="MicroEngine.Native.SDL3.Android" Version="$(MicroEngineVersion)" />
   </ItemGroup>
 </Project>

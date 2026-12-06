@@ -1,7 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P3Gpu;
 
@@ -10,31 +10,31 @@ public sealed record ShaderReflection(int Samplers, int StorageTextures, int Sto
 /// <summary>Thin SDL_GPU helpers: shaders from offline blobs, uploads through transfer buffers, readback with a fence.</summary>
 public static unsafe class Gpu
 {
-    public const SDL_GPUShaderFormat AllFormats =
-        SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL;
+    public const uint AllFormats =
+        SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
 
     public static void Ok(bool ok, string what)
     {
-        if (!ok) throw new InvalidOperationException($"{what}: {SDL_GetError()}");
+        if (!ok) throw new InvalidOperationException($"{what}: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     public static T* NotNull<T>(T* pointer, string what) where T : unmanaged
-        => pointer != null ? pointer : throw new InvalidOperationException($"{what}: {SDL_GetError()}");
+        => pointer != null ? pointer : throw new InvalidOperationException($"{what}: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
 
     /// <summary>Loads <c>shaders/name.{dxil|spv|msl}</c> for the device's backend; resource counts come from the JSON reflection.</summary>
     public static SDL_GPUShader* LoadShader(SDL_GPUDevice* device, string name)
     {
-        var driver = SDL_GetGPUDeviceDriver(device);
+        var driver = Marshal.PtrToStringUTF8((nint)SDL_GetGPUDeviceDriver(device));
         var (extension, format, entry) = driver switch
         {
-            "direct3d12" => ("dxil", SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL, "main"),
-            "vulkan" => ("spv", SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV, "main"),
-            "metal" => ("msl", SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL, "main0"),
+            "direct3d12" => ("dxil", SDL_GPU_SHADERFORMAT_DXIL, "main"),
+            "vulkan" => ("spv", SDL_GPU_SHADERFORMAT_SPIRV, "main"),
+            "metal" => ("msl", SDL_GPU_SHADERFORMAT_MSL, "main0"),
             _ => throw new NotSupportedException($"no shader blobs for driver {driver}"),
         };
         var directory = Path.Combine(AppContext.BaseDirectory, "shaders");
         var code = File.ReadAllBytes(Path.Combine(directory, $"{name}.{extension}"));
-        if (format == SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL) code = [.. code, 0]; // MSL source is NUL-terminated
+        if (format == SDL_GPU_SHADERFORMAT_MSL) code = [.. code, 0]; // MSL source is NUL-terminated
         var reflection = JsonSerializer.Deserialize<ShaderReflection>(File.ReadAllText(Path.Combine(directory, $"{name}.json")))!;
         var entryBytes = System.Text.Encoding.UTF8.GetBytes(entry + "\0");
         fixed (byte* codePointer = code)
@@ -56,7 +56,7 @@ public static unsafe class Gpu
         }
     }
 
-    public static SDL_GPUBuffer* CreateBuffer<T>(SDL_GPUDevice* device, SDL_GPUBufferUsageFlags usage, ReadOnlySpan<T> data) where T : unmanaged
+    public static SDL_GPUBuffer* CreateBuffer<T>(SDL_GPUDevice* device, uint usage, ReadOnlySpan<T> data) where T : unmanaged
     {
         var bytes = MemoryMarshal.AsBytes(data);
         var info = new SDL_GPUBufferCreateInfo { usage = usage, size = (uint)bytes.Length };
@@ -79,7 +79,7 @@ public static unsafe class Gpu
         {
             type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D,
             format = SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
-            usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER,
+            usage = SDL_GPU_TEXTUREUSAGE_SAMPLER,
             width = (uint)width, height = (uint)height, layer_count_or_depth = 1, num_levels = 1,
         };
         var texture = NotNull(SDL_CreateGPUTexture(device, &info), "SDL_CreateGPUTexture");
@@ -95,7 +95,7 @@ public static unsafe class Gpu
         return texture;
     }
 
-    public static SDL_GPUTexture* CreateTarget(SDL_GPUDevice* device, SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int width, int height)
+    public static SDL_GPUTexture* CreateTarget(SDL_GPUDevice* device, SDL_GPUTextureFormat format, uint usage, int width, int height)
     {
         var info = new SDL_GPUTextureCreateInfo
         {
@@ -115,7 +115,7 @@ public static unsafe class Gpu
             SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_D32_FLOAT_S8_UINT,
         ];
         var support = candidates.Select(f => (Format: f, Ok: (bool)SDL_GPUTextureSupportsFormat(device, f,
-            SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))).ToArray();
+            SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET))).ToArray();
         var chosen = support.First(s => s.Ok).Format;
         return (chosen, string.Join(", ", support.Select(s => $"{s.Format.ToString().Replace("SDL_GPU_TEXTUREFORMAT_", "")}={(s.Ok ? "yes" : "no")}")));
     }
@@ -150,8 +150,8 @@ public static unsafe class Gpu
     {
         var bytes = new byte[width * height * 4];
         var mapped = SDL_MapGPUTransferBuffer(device, transfer, false);
-        if (mapped == IntPtr.Zero) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {SDL_GetError()}");
-        Marshal.Copy(mapped, bytes, 0, bytes.Length);
+        if (mapped == null) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
+        Marshal.Copy((nint)mapped, bytes, 0, bytes.Length);
         SDL_UnmapGPUTransferBuffer(device, transfer);
         SDL_ReleaseGPUTransferBuffer(device, transfer);
         return new Image(width, height, bytes);
@@ -161,9 +161,10 @@ public static unsafe class Gpu
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         fixed (byte* pixels = image.Rgba)
+        fixed (byte* file = System.Text.Encoding.UTF8.GetBytes(path + "\0"))
         {
-            var surface = NotNull(SDL_CreateSurfaceFrom(image.Width, image.Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, (IntPtr)pixels, image.Width * 4), "SDL_CreateSurfaceFrom");
-            Ok(SDL_SavePNG(surface, path), "SDL_SavePNG");
+            var surface = NotNull(SDL_CreateSurfaceFrom(image.Width, image.Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, pixels, image.Width * 4), "SDL_CreateSurfaceFrom");
+            Ok(SDL_SavePNG(surface, file), "SDL_SavePNG");
             SDL_DestroySurface(surface);
         }
     }
@@ -173,8 +174,8 @@ public static unsafe class Gpu
         var info = new SDL_GPUTransferBufferCreateInfo { usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size = (uint)bytes.Length };
         var transfer = NotNull(SDL_CreateGPUTransferBuffer(device, &info), "SDL_CreateGPUTransferBuffer");
         var mapped = SDL_MapGPUTransferBuffer(device, transfer, false);
-        if (mapped == IntPtr.Zero) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {SDL_GetError()}");
-        bytes.CopyTo(new Span<byte>((void*)mapped, bytes.Length));
+        if (mapped == null) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
+        bytes.CopyTo(new Span<byte>(mapped, bytes.Length));
         SDL_UnmapGPUTransferBuffer(device, transfer);
         return transfer;
     }

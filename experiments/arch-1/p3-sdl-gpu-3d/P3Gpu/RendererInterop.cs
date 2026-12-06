@@ -1,7 +1,9 @@
 using System.Numerics;
-using SDL;
+using System.Runtime.InteropServices;
+using System.Text;
+using MicroEngine.Native.SDL3;
 using static P3Gpu.Gpu;
-using static SDL.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P3Gpu;
 
@@ -17,34 +19,51 @@ public static unsafe class RendererInterop
     {
         var mode = deviceFirst ? "device-first" : "renderer-first";
         var c = new Checks($"renderer/{options.Driver}/{mode}");
-        SDL_SetHint(SDL_HINT_GPU_DRIVER, options.Driver);
-        var window = NotNull(SDL_CreateWindow($"P3 SDL_Renderer gpu {options.Driver} {mode}", Scene.Width, Scene.Height, options.Hidden ? SDL_WindowFlags.SDL_WINDOW_HIDDEN : 0), "SDL_CreateWindow");
+        var driver = Encoding.UTF8.GetBytes(options.Driver + "\0");
+        fixed (byte* driverHint = SDL_HINT_GPU_DRIVER)
+        fixed (byte* driverName = driver)
+            SDL_SetHint(driverHint, driverName);
+        SDL_Window* window;
+        fixed (byte* title = Encoding.UTF8.GetBytes($"P3 SDL_Renderer gpu {options.Driver} {mode}" + "\0"))
+            window = NotNull(SDL_CreateWindow(title, Scene.Width, Scene.Height, options.Hidden ? SDL_WINDOW_HIDDEN : 0), "SDL_CreateWindow");
 
         SDL_GPUDevice* device;
         SDL_Renderer* renderer;
         if (deviceFirst)
         {
             // The app creates the device (forcing the backend) and hands it to SDL_CreateGPURenderer.
-            device = NotNull(SDL_CreateGPUDevice(AllFormats, options.Debug, options.Driver), $"SDL_CreateGPUDevice {options.Driver}");
+            fixed (byte* driverName = driver)
+                device = NotNull(SDL_CreateGPUDevice(AllFormats, options.Debug, driverName), $"SDL_CreateGPUDevice {options.Driver}");
             renderer = NotNull(SDL_CreateGPURenderer(device, window), "SDL_CreateGPURenderer");
         }
         else
         {
             // The renderer creates the device; the app borrows it with SDL_GetGPURendererDevice.
-            if (options.Debug) SDL_SetHint(SDL_HINT_RENDER_GPU_DEBUG, "1");
+            fixed (byte* gpuDebugHint = SDL_HINT_RENDER_GPU_DEBUG)
+            fixed (byte* one = "1\0"u8)
+                if (options.Debug) SDL_SetHint(gpuDebugHint, one);
             var props = SDL_CreateProperties();
-            SDL_SetStringProperty(props, SDL_PROP_RENDERER_CREATE_NAME_STRING, "gpu");
-            SDL_SetPointerProperty(props, SDL_PROP_RENDERER_CREATE_WINDOW_POINTER, (IntPtr)window);
-            SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_SPIRV_BOOLEAN, true);
-            SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN, true);
-            SDL_SetBooleanProperty(props, SDL_PROP_RENDERER_CREATE_GPU_SHADERS_MSL_BOOLEAN, true);
+            fixed (byte* name = SDL_PROP_RENDERER_CREATE_NAME_STRING)
+            fixed (byte* gpu = "gpu\0"u8)
+            fixed (byte* windowProperty = SDL_PROP_RENDERER_CREATE_WINDOW_POINTER)
+            fixed (byte* spirv = SDL_PROP_RENDERER_CREATE_GPU_SHADERS_SPIRV_BOOLEAN)
+            fixed (byte* dxil = SDL_PROP_RENDERER_CREATE_GPU_SHADERS_DXIL_BOOLEAN)
+            fixed (byte* msl = SDL_PROP_RENDERER_CREATE_GPU_SHADERS_MSL_BOOLEAN)
+            {
+                SDL_SetStringProperty(props, name, gpu);
+                SDL_SetPointerProperty(props, windowProperty, window);
+                SDL_SetBooleanProperty(props, spirv, true);
+                SDL_SetBooleanProperty(props, dxil, true);
+                SDL_SetBooleanProperty(props, msl, true);
+            }
             renderer = NotNull(SDL_CreateRendererWithProperties(props), "SDL_CreateRendererWithProperties gpu");
             SDL_DestroyProperties(props);
             device = NotNull(SDL_GetGPURendererDevice(renderer), "SDL_GetGPURendererDevice");
         }
-        Console.WriteLine($"  renderer={SDL_GetRendererName(renderer)}");
+        Console.WriteLine($"  renderer={Marshal.PtrToStringUTF8((nint)SDL_GetRendererName(renderer))}");
         PureGpu.Report(device, 0);
-        c.True("interop", "the renderer runs on the requested SDL_GPU backend", SDL_GetGPUDeviceDriver(device) == options.Driver, SDL_GetGPUDeviceDriver(device) ?? "null");
+        var actualDriver = Marshal.PtrToStringUTF8((nint)SDL_GetGPUDeviceDriver(device));
+        c.True("interop", "the renderer runs on the requested SDL_GPU backend", actualDriver == options.Driver, actualDriver ?? "null");
 
         var mesh = new Mesh3D(device);
         var scene = Wrap(renderer, mesh.Color);
@@ -54,7 +73,7 @@ public static unsafe class RendererInterop
         var stateInfo = new SDL_GPURenderStateCreateInfo { fragment_shader = invertShader };
         var invert = NotNull(SDL_CreateGPURenderState(renderer, &stateInfo), "SDL_CreateGPURenderState");
         var amount = new Vector4(1, 0, 0, 0);
-        Ok(SDL_SetGPURenderStateFragmentUniforms(invert, 0, (IntPtr)(&amount), 16), "SDL_SetGPURenderStateFragmentUniforms");
+        Ok(SDL_SetGPURenderStateFragmentUniforms(invert, 0, &amount, 16), "SDL_SetGPURenderStateFragmentUniforms");
         var invertRect = new SDL_FRect { x = Scene.Width - 100, y = Scene.Height - 80, w = 40, h = 40 };
 
         float[] captures = [0, -30];
@@ -93,7 +112,7 @@ public static unsafe class RendererInterop
             {
                 SDL_ClearError();
                 var image = ReadPixels(renderer);
-                var error = SDL_GetError();
+                var error = Marshal.PtrToStringUTF8((nint)SDL_GetError());
                 if (!string.IsNullOrEmpty(error)) Console.WriteLine($"  OBSERVE SDL_GetError after the frame: {error}");
                 var path = Path.Combine(options.Out, $"renderer-{options.Driver}-{mode}{options.Suffix}-angle{angle:+0;-0;0}.png");
                 SavePng(image, path);
@@ -160,14 +179,21 @@ public static unsafe class RendererInterop
     private static SDL_Texture* Wrap(SDL_Renderer* renderer, SDL_GPUTexture* texture)
     {
         var props = SDL_CreateProperties();
-        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER, (long)SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888);
-        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER, (long)SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC);
-        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER, Scene.Width);
-        SDL_SetNumberProperty(props, SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER, Scene.Height);
-        SDL_SetPointerProperty(props, SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER, (IntPtr)texture);
+        fixed (byte* format = SDL_PROP_TEXTURE_CREATE_FORMAT_NUMBER)
+        fixed (byte* access = SDL_PROP_TEXTURE_CREATE_ACCESS_NUMBER)
+        fixed (byte* width = SDL_PROP_TEXTURE_CREATE_WIDTH_NUMBER)
+        fixed (byte* height = SDL_PROP_TEXTURE_CREATE_HEIGHT_NUMBER)
+        fixed (byte* gpuTexture = SDL_PROP_TEXTURE_CREATE_GPU_TEXTURE_POINTER)
+        {
+            SDL_SetNumberProperty(props, format, (long)SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888);
+            SDL_SetNumberProperty(props, access, (long)SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC);
+            SDL_SetNumberProperty(props, width, Scene.Width);
+            SDL_SetNumberProperty(props, height, Scene.Height);
+            SDL_SetPointerProperty(props, gpuTexture, texture);
+        }
         var wrapped = NotNull(SDL_CreateTextureWithProperties(renderer, props), "SDL_CreateTextureWithProperties (wrap GPU texture)");
         SDL_DestroyProperties(props);
-        Ok(SDL_SetTextureBlendMode(wrapped, SDL_BlendMode.SDL_BLENDMODE_NONE), "SDL_SetTextureBlendMode");
+        Ok(SDL_SetTextureBlendMode(wrapped, SDL_BLENDMODE_NONE), "SDL_SetTextureBlendMode");
         Ok(SDL_SetTextureScaleMode(wrapped, SDL_ScaleMode.SDL_SCALEMODE_NEAREST), "SDL_SetTextureScaleMode");
         return wrapped;
     }
@@ -176,8 +202,8 @@ public static unsafe class RendererInterop
     {
         var texture = NotNull(SDL_CreateTexture(renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC, 4, 4), "SDL_CreateTexture");
         var pixels = Scene.TexturePixels(kind);
-        fixed (byte* p = pixels) Ok(SDL_UpdateTexture(texture, null, (IntPtr)p, 16), "SDL_UpdateTexture");
-        Ok(SDL_SetTextureBlendMode(texture, SDL_BlendMode.SDL_BLENDMODE_BLEND), "SDL_SetTextureBlendMode");
+        fixed (byte* p = pixels) Ok(SDL_UpdateTexture(texture, null, p, 16), "SDL_UpdateTexture");
+        Ok(SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND), "SDL_SetTextureBlendMode");
         Ok(SDL_SetTextureScaleMode(texture, SDL_ScaleMode.SDL_SCALEMODE_NEAREST), "SDL_SetTextureScaleMode");
         return texture;
     }

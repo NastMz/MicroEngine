@@ -1,7 +1,9 @@
+using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.JavaScript;
 using System.Runtime.Versioning;
-using SDL;
-using static SDL.SDL3;
+using System.Text;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 [assembly: SupportedOSPlatform("browser")]
 
@@ -16,7 +18,7 @@ public static unsafe partial class Probe
     private static SDL_Renderer* _renderer;
     private static SDL_Texture* _target;
     private static SDL_AudioStream* _stream;
-    private static SDL_AudioDeviceID _device;
+    private static uint _device;
     private static long _frames;
     private static double _x;
     private static int _keys, _mouse, _fingers;
@@ -28,19 +30,25 @@ public static unsafe partial class Probe
     [JSExport]
     public static string Init()
     {
-        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
-        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0");
-        if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO | SDL_InitFlags.SDL_INIT_AUDIO | SDL_InitFlags.SDL_INIT_GAMEPAD))
-            return "SDL_Init: " + SDL_GetError();
-        // SDL3-CS declares the flags as an enum with a 64-bit underlying type; the Mono interpreter on wasm32 calls such
-        // a P/Invoke with a 32-bit slot ("function signature mismatch" in do_icall). A plain ulong parameter works.
-        fixed (byte* title = "SdlProbe"u8)
-            _window = CreateWindow(title, 960, 540, (ulong)SDL_WindowFlags.SDL_WINDOW_RESIZABLE);
-        if (_window == null) return "SDL_CreateWindow: " + SDL_GetError();
+        fixed (byte* touchMouseEvents = SDL_HINT_TOUCH_MOUSE_EVENTS)
+        fixed (byte* mouseTouchEvents = SDL_HINT_MOUSE_TOUCH_EVENTS)
+        fixed (byte* off = "0\0"u8)
+        {
+            SDL_SetHint(touchMouseEvents, off);
+            SDL_SetHint(mouseTouchEvents, off);
+        }
+        if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
+            return "SDL_Init: " + Marshal.PtrToStringUTF8((nint)SDL_GetError());
+        // The flags are a plain ulong (SDL_WindowFlags is a 64-bit typedef). With ppy.SDL3-CS, which declared them as an
+        // enum with a 64-bit underlying type, the Mono interpreter on wasm32 called the P/Invoke with a 32-bit slot
+        // ("function signature mismatch" in do_icall), so this probe declared its own SDL_CreateWindow with a ulong.
+        fixed (byte* title = "SdlProbe\0"u8)
+            _window = SDL_CreateWindow(title, 960, 540, SDL_WINDOW_RESIZABLE);
+        if (_window == null) return "SDL_CreateWindow: " + Marshal.PtrToStringUTF8((nint)SDL_GetError());
         _renderer = SDL_CreateRenderer(_window, (byte*)null);
-        if (_renderer == null) return "SDL_CreateRenderer: " + SDL_GetError();
+        if (_renderer == null) return "SDL_CreateRenderer: " + Marshal.PtrToStringUTF8((nint)SDL_GetError());
         _target = SDL_CreateTexture(_renderer, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, SDL_TextureAccess.SDL_TEXTUREACCESS_TARGET, 320, 180);
-        if (_target == null) return "SDL_CreateTexture: " + SDL_GetError();
+        if (_target == null) return "SDL_CreateTexture: " + Marshal.PtrToStringUTF8((nint)SDL_GetError());
         SDL_SetTextureScaleMode(_target, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
         var spec = new SDL_AudioSpec { format = SDL_AudioFormat.SDL_AUDIO_F32LE, channels = 2, freq = 48000 };
         _device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
@@ -48,14 +56,11 @@ public static unsafe partial class Probe
         if (_device != 0)
         {
             _stream = SDL_CreateAudioStream(&spec, &spec);
-            if (_stream != null && SDL_BindAudioStream(_device, _stream)) audio = SDL_GetCurrentAudioDriver() ?? "?";
+            if (_stream != null && SDL_BindAudioStream(_device, _stream)) audio = Marshal.PtrToStringUTF8((nint)SDL_GetCurrentAudioDriver()) ?? "?";
         }
         int v = SDL_GetVersion();
-        return $"|sdl={v / 1000000}.{v / 1000 % 1000}.{v % 1000} video={SDL_GetCurrentVideoDriver()} renderer={SDL_GetRendererName(_renderer)} audio={audio}";
+        return $"|sdl={v / 1000000}.{v / 1000 % 1000}.{v % 1000} video={Marshal.PtrToStringUTF8((nint)SDL_GetCurrentVideoDriver())} renderer={Marshal.PtrToStringUTF8((nint)SDL_GetRendererName(_renderer))} audio={audio}";
     }
-
-    [System.Runtime.InteropServices.DllImport("SDL3", EntryPoint = "SDL_CreateWindow")]
-    private static extern SDL_Window* CreateWindow(byte* title, int w, int h, ulong flags);
 
     /// <summary>One frame: events, draw, audio top-up. Returns false after SDL_EVENT_QUIT.</summary>
     [JSExport]
@@ -91,9 +96,12 @@ public static unsafe partial class Probe
         verts[2] = new SDL_Vertex { position = new SDL_FPoint { x = 100, y = 160 }, color = new SDL_FColor { r = 0, g = 0, b = 1, a = 1 } };
         SDL_RenderGeometry(_renderer, null, verts, 3, null, 0);
         SDL_SetRenderDrawColor(_renderer, 255, 255, 255, 255);
-        SDL_RenderDebugText(_renderer, 4, 4, $"frame {_frames}");
-        SDL_RenderDebugText(_renderer, 4, 16, $"keys {_keys} last {_lastKey}");
-        SDL_RenderDebugText(_renderer, 4, 28, $"mouse {_mouse} fingers {_fingers} tone {(_tone ? "on" : "off")}");
+        fixed (byte* line = Encoding.UTF8.GetBytes($"frame {_frames}\0"))
+            SDL_RenderDebugText(_renderer, 4, 4, line);
+        fixed (byte* line = Encoding.UTF8.GetBytes($"keys {_keys} last {_lastKey}\0"))
+            SDL_RenderDebugText(_renderer, 4, 16, line);
+        fixed (byte* line = Encoding.UTF8.GetBytes($"mouse {_mouse} fingers {_fingers} tone {(_tone ? "on" : "off")}\0"))
+            SDL_RenderDebugText(_renderer, 4, 28, line);
         SDL_SetRenderTarget(_renderer, null);
         int w, h;
         SDL_GetCurrentRenderOutputSize(_renderer, &w, &h);
@@ -122,7 +130,7 @@ public static unsafe partial class Probe
             _phase += 2 * Math.PI * 440 / Rate;
             buffer[2 * i] = buffer[2 * i + 1] = s;
         }
-        fixed (float* p = buffer) SDL_PutAudioStreamData(_stream, (IntPtr)p, buffer.Length * 4);
+        fixed (float* p = buffer) SDL_PutAudioStreamData(_stream, p, buffer.Length * 4);
     }
 
     /// <summary>Diagnostics for the page and tests: "frames keys mouse fingers queuedBytes tone".</summary>

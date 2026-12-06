@@ -1,5 +1,5 @@
 using System.Diagnostics;
-using static SDL.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P5.Audio;
 
@@ -35,7 +35,7 @@ public static class Runner
         }
         string report = run.Report(platform, $"\"sdlCallbacks\":{sdl.Callbacks}");
         sink.Dispose();
-        SDL_QuitSubSystem(SDL.SDL_InitFlags.SDL_INIT_AUDIO);
+        SDL_QuitSubSystem(SDL_INIT_AUDIO);
         return report;
     }
 }

@@ -125,6 +125,11 @@ The prototype's `IAudioSink` (`Shared/AudioSink.cs`) carries more members (`Star
 | Android | Emulator AVD `Medium_Phone_API_36.1` (Android 16, x86_64 image, software GPU), .NET for Android 36.1.118 (Mono), SDL's AAudio driver, low-latency mode |
 | Desktop audio | Default WASAPI playback device, 48 kHz, SDL device period 480 frames |
 
+The code now builds against MicroEngine's generated SDL3 bindings (`natives/sdl/bindings`, ADR 0083), which carry no
+native library: the desktop probe needs the SDL3 library of `natives/` next to the executable, and the Android probe
+does not build until SDL's Java classes (`SDLActivity`, which `ppy.SDL3-CS` bound) are bound from SDL's AAR. The
+results below were measured with `ppy.SDL3-CS` 2026.1002.1 (SDL 3.5.0).
+
 ## Method
 
 One scenario (`Shared/Scenario.cs`), driven one frame at a time so a blocking 60 Hz loop and `requestAnimationFrame`

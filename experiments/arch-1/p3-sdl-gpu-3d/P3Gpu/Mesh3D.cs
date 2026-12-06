@@ -1,7 +1,7 @@
 using System.Numerics;
-using SDL;
+using MicroEngine.Native.SDL3;
 using static P3Gpu.Gpu;
-using static SDL.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P3Gpu;
 
@@ -27,8 +27,8 @@ public sealed unsafe class Mesh3D : IDisposable
         _device = device;
         (DepthFormat, DepthSupport) = PickDepthFormat(device);
         Color = CreateTarget(device, SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM,
-            SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER, Scene.Width, Scene.Height);
-        _depth = CreateTarget(device, DepthFormat, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, Scene.Width, Scene.Height);
+            SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, Scene.Width, Scene.Height);
+        _depth = CreateTarget(device, DepthFormat, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, Scene.Width, Scene.Height);
 
         var vertex = LoadShader(device, "mesh.vert");
         var fragment = LoadShader(device, "color.frag");
@@ -70,9 +70,9 @@ public sealed unsafe class Mesh3D : IDisposable
 
         _vertexBuffers = new SDL_GPUBuffer*[Scene.Objects.Length];
         for (var i = 0; i < Scene.Objects.Length; i++)
-            _vertexBuffers[i] = CreateBuffer<MeshVertex>(device, SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX, Scene.Objects[i].Vertices);
-        _indices = CreateBuffer<ushort>(device, SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_INDEX, Scene.CubeIndices);
-        _probes = CreateBuffer<MeshVertex>(device, SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX, Scene.Probes);
+            _vertexBuffers[i] = CreateBuffer<MeshVertex>(device, SDL_GPU_BUFFERUSAGE_VERTEX, Scene.Objects[i].Vertices);
+        _indices = CreateBuffer<ushort>(device, SDL_GPU_BUFFERUSAGE_INDEX, Scene.CubeIndices);
+        _probes = CreateBuffer<MeshVertex>(device, SDL_GPU_BUFFERUSAGE_VERTEX, Scene.Probes);
     }
 
     /// <summary>Clears colour and depth, draws the probes and the cubes (near first) with a camera at <paramref name="angle"/>.</summary>
@@ -97,7 +97,7 @@ public sealed unsafe class Mesh3D : IDisposable
         {
             SDL_BindGPUGraphicsPipeline(pass, _pipeline);
             var identity = Matrix4x4.Identity;
-            SDL_PushGPUVertexUniformData(cmd, 0, (IntPtr)(&identity), 64);
+            SDL_PushGPUVertexUniformData(cmd, 0, &identity, 64);
             var probes = new SDL_GPUBufferBinding { buffer = _probes };
             SDL_BindGPUVertexBuffers(pass, 0, &probes, 1);
             SDL_DrawGPUPrimitives(pass, (uint)Scene.Probes.Length, 1, 0, 0);
@@ -108,7 +108,7 @@ public sealed unsafe class Mesh3D : IDisposable
             for (var i = 0; i < Scene.Objects.Length; i++)
             {
                 var mvp = Scene.Objects[i].World * viewProjection; // row vectors: world, then view, then projection
-                SDL_PushGPUVertexUniformData(cmd, 0, (IntPtr)(&mvp), 64);
+                SDL_PushGPUVertexUniformData(cmd, 0, &mvp, 64);
                 var binding = new SDL_GPUBufferBinding { buffer = _vertexBuffers[i] };
                 SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
                 SDL_DrawGPUIndexedPrimitives(pass, (uint)Scene.CubeIndices.Length, 1, 0, 0, 0);
