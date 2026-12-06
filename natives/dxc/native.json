@@ -60,7 +60,9 @@
     "license": "NCSA"
   },
   // Every recipe builds the `dxc` target only (the program and the library it loads), with the settings of DXC's own
-  // cmake/caches/PredefinedParams.cmake, its tests off, and the fixed version file. The program finds the library next
+  // cmake/caches/PredefinedParams.cmake, its tests off, and the fixed version file. No git query (the sources are an
+  // archive, and the build would touch a file in the read-only source tree), and no regeneration of the generated
+  // sources the archive already holds (it compares them with the output of whichever clang-format the machine has). The program finds the library next
   // to it on Windows; elsewhere `microengine shaders` adds that folder to the library path, because LLVM's build sets
   // the program's search path to ../lib.
   "runtimes": {
@@ -69,7 +71,8 @@
         "toolchain": "msvc",
         // The C runtime linked in (/MT), so a machine without Visual C++'s redistributable runs it.
         "options": { "LLVM_USE_CRT_RELEASE": "MT",
-          "HLSL_ENABLE_FIXED_VER": "ON", "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
           "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
           "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
@@ -82,7 +85,8 @@
       "build": {
         "toolchain": "linux-container",
         "options": {
-          "HLSL_ENABLE_FIXED_VER": "ON", "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
           "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
           "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
@@ -97,7 +101,8 @@
       "build": {
         "toolchain": "apple",
         "options": {
-          "HLSL_ENABLE_FIXED_VER": "ON", "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
           "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
           "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
@@ -110,7 +115,8 @@
       "build": {
         "toolchain": "apple",
         "options": {
-          "HLSL_ENABLE_FIXED_VER": "ON", "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
           "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
           "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",

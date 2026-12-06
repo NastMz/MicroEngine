@@ -115,5 +115,14 @@ Evaluation [`docs/evaluations/shaders-xplat-1.md`](../../docs/evaluations/shader
   pass, and the tool compiled the repository's shaders with it to the same bytes as the hand build. The Linux
   container build was not finished locally (Docker Desktop stopped responding); CI builds Linux and macOS, and the
   shaders tests compare their output with the committed files there.
+- L4 (2026-12-06) First CI run of #281 (head e915459):
+  - DXC win-x64 failed in DXC's check of its generated sources against the runner's clang-format; fixed with
+    `HLSL_DISABLE_SOURCE_GENERATION`.
+  - DXC linux-x64 failed touching `utils/GetCommitInfo.py` in the read-only source mount; fixed with
+    `HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO=OFF`. The DXIL's compiler string comes from the fixed version alone.
+  - SPIRV-Cross linux-x64 and osx-x64 failed the exports gate: they export C++ standard library template
+    instantiations (`_Z*`), which are now listed in `privateExports`.
+  - The `shader-tools` matrix used the default fail-fast, so one failure cancelled the macOS DXC jobs; it now runs
+    with `fail-fast: false`.
 - Next: CI on the pull request (Linux and macOS `--check`), a manual platforms.yml run for the Metal step, the
   conclusion posted on #279. Follow-ups: win-arm64 and linux-arm64 recipes.

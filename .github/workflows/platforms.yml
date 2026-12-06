@@ -117,6 +117,7 @@ jobs:
     if: >-
       github.event_name == 'schedule' || inputs.macos || inputs.android || inputs.ios || inputs.web-mobile
     strategy:
+      fail-fast: false # a failure in one library does not cancel the other's runtimes
       matrix:
         library: [dxc, spirv-cross]
     uses: ./.github/workflows/natives.yml

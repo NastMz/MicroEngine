@@ -67,6 +67,9 @@
     "include": ".",
     "headers": [ "spirv_cross_c.h" ],
     "api": ".",
+    "privateExports": [
+      { "name": "_Z*", "reason": "C++ symbols (Itanium-mangled): instantiations of the C++ standard library's templates (std::unordered_set and the like) that libstdc++ and libc++ declare with default visibility, so -fvisibility=hidden leaves them exported from the Linux and macOS builds. Not part of the C API; Windows exports none." }
+    ],
     "skipHeaders": [
       { "name": "GLSL.std.450.h", "reason": "The GLSL.std.450 extended instruction set, for SPIR-V producers and SPIRV-Cross's C++ sources; the C API neither includes nor takes it." }
     ],

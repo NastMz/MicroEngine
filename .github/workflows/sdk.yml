@@ -79,6 +79,7 @@ jobs:
   shader-tools:
     name: ${{ matrix.library }} package
     strategy:
+      fail-fast: false # a failure in one library does not cancel the other's runtimes
       matrix:
         library: [dxc, spirv-cross]
     uses: ./.github/workflows/natives.yml

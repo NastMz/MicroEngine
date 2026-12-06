@@ -117,6 +117,7 @@ jobs:
       inputs.dotnet || inputs.windows || inputs.macos || inputs.native || inputs.build != '[]'
       || inputs.native-packages != '[]' || inputs.web-games != '[]'
     strategy:
+      fail-fast: false # a failure in one library does not cancel the other's runtimes
       matrix:
         library: [dxc, spirv-cross]
     uses: ./.github/workflows/natives.yml
