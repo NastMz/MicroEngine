@@ -18,6 +18,7 @@
     <Project Path="src/MicroEngine.Text.Shaping/MicroEngine.Text.Shaping.csproj" />
     <Project Path="src/MicroEngine.Tiled/MicroEngine.Tiled.csproj" />
     <Project Path="src/MicroEngine.Definitions/MicroEngine.Definitions.csproj" />
+    <Project Path="src/MicroEngine.Shaders/MicroEngine.Shaders.csproj" />
     <Project Path="src/MicroEngine.Navigation/MicroEngine.Navigation.csproj" />
     <Project Path="src/MicroEngine.Ecs/MicroEngine.Ecs.csproj" />
     <Project Path="src/MicroEngine.Aseprite/MicroEngine.Aseprite.csproj" />
@@ -91,6 +92,7 @@
     <Project Path="tests/MicroEngine.Physics.Box2D.Tests/MicroEngine.Physics.Box2D.Tests.csproj" />
     <Project Path="tests/MicroEngine.Tiled.Tests/MicroEngine.Tiled.Tests.csproj" />
     <Project Path="tests/MicroEngine.Definitions.Tests/MicroEngine.Definitions.Tests.csproj" />
+    <Project Path="tests/MicroEngine.Shaders.Tests/MicroEngine.Shaders.Tests.csproj" />
     <Project Path="tests/MicroEngine.Navigation.Tests/MicroEngine.Navigation.Tests.csproj" />
     <Project Path="tests/MicroEngine.Ecs.Tests/MicroEngine.Ecs.Tests.csproj" />
     <Project Path="tests/MicroEngine.Aseprite.Tests/MicroEngine.Aseprite.Tests.csproj" />

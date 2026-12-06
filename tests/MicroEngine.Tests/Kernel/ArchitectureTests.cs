@@ -15,7 +15,7 @@ public sealed class ArchitectureTests
     private const string Kernel = "MicroEngine.Kernel", Platform = "MicroEngine.Platform", Graphics = "MicroEngine.Graphics",
         Content = "MicroEngine.Content", Graphics2D = "MicroEngine.Graphics2D", Text = "MicroEngine.Text", Input = "MicroEngine.Input", InputTouch = "MicroEngine.Input.Touch",
         Audio = "MicroEngine.Audio", Scene = "MicroEngine.Scene", Physics = "MicroEngine.Physics", PhysicsTiles = "MicroEngine.Physics.Tiles", Box2D = "MicroEngine.Physics.Box2D",
-        TextShaping = "MicroEngine.Text.Shaping", Tiled = "MicroEngine.Tiled", Aseprite = "MicroEngine.Aseprite", Navigation = "MicroEngine.Navigation", Ecs = "MicroEngine.Ecs", Definitions = "MicroEngine.Definitions", UI = "MicroEngine.UI", Saves = "MicroEngine.Saves", Achievements = "MicroEngine.Achievements", Hosting = "MicroEngine.Hosting",
+        TextShaping = "MicroEngine.Text.Shaping", Tiled = "MicroEngine.Tiled", Aseprite = "MicroEngine.Aseprite", Navigation = "MicroEngine.Navigation", Ecs = "MicroEngine.Ecs", Definitions = "MicroEngine.Definitions", Shaders = "MicroEngine.Shaders", UI = "MicroEngine.UI", Saves = "MicroEngine.Saves", Achievements = "MicroEngine.Achievements", Hosting = "MicroEngine.Hosting",
         Testing = "MicroEngine.Testing",
         // The transitional entity adapter of the demo migrations, deleted: no project may reference it again.
         Migration = "MicroEngine.Migration.Entities",
@@ -23,7 +23,7 @@ public sealed class ArchitectureTests
         Core = "MicroEngine", Sdl = "MicroEngine.Sdl", Raylib = "MicroEngine.Raylib", Desktop = "MicroEngine.Desktop", Cli = "MicroEngine.Cli";
 
     private static readonly string[] Abstractions = [Kernel, Platform, Graphics, Content];
-    private static readonly string[] Modules = [Graphics2D, Text, Input, InputTouch, Audio, Scene, Physics, PhysicsTiles, UI, Saves, Achievements, Hosting, Definitions];
+    private static readonly string[] Modules = [Graphics2D, Text, Input, InputTouch, Audio, Scene, Physics, PhysicsTiles, UI, Saves, Achievements, Hosting, Definitions, Shaders];
 
     /// <summary>Each engine assembly and the engine assemblies it may reference.</summary>
     internal static readonly Dictionary<string, string[]> Allowed = new()
@@ -66,6 +66,9 @@ public sealed class ArchitectureTests
         // Definitions (ADR 0085): scene compositions as data over content and the scene world; no 2D or 3D layer, so a
         // 3D module, an editor or a tool uses them without the 2D implementation.
         [Definitions] = [Kernel, Platform, Content, Scene],
+        // Shader graphs (ADR 0088): a material as a typed graph, its file and the HLSL it generates; no engine reference,
+        // so an editor or a build tool reads and writes graphs with nothing else of the engine.
+        [Shaders] = [],
         [Testing] = [.. Abstractions, .. Modules, Core],
         // Transitional until the modules leave it: the defaults, presets and Game façade over every module.
         [Core] = [.. Abstractions, .. Modules],

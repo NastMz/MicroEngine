@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shader graphs (ADR 0088): a material as a typed graph of nodes, the canonical model a C# builder, a file and a
+       future node editor share. The model, the node catalog, validation, the versioned *.shadergraph.json format and
+       HLSL generation. It references no engine assembly and calls no shader compiler: `microengine shaders` compiles
+       the HLSL it generates like any other source, so the graph's meaning never depends on a backend's registers. It
+       is not a package of its own: the MicroEngine package carries MicroEngine.Shaders.dll
+       (src/MicroEngine/MicroEngine.csproj). Marked AOT-compatible: nothing in it uses reflection. -->
+  <PropertyGroup>
+    <RootNamespace>MicroEngine.Shaders</RootNamespace>
+    <Description>MicroEngine shader graphs: a typed node model, its catalog, validation, a versioned file format, HLSL generation and a fluent C# builder. Shipped inside the MicroEngine package.</Description>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+</Project>

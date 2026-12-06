@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = path.join(repo, 'docs', 'api');
 const check = process.argv.includes('--check');
-const assemblies = ['MicroEngine.Kernel', 'MicroEngine.Platform', 'MicroEngine.Graphics', 'MicroEngine.Graphics2D', 'MicroEngine.Text', 'MicroEngine.Text.Shaping', 'MicroEngine.Input', 'MicroEngine.Input.Touch', 'MicroEngine.UI', 'MicroEngine.Hosting', 'MicroEngine.Content', 'MicroEngine.Definitions', 'MicroEngine.Audio', 'MicroEngine.Scene', 'MicroEngine.Physics', 'MicroEngine.Physics.Tiles', 'MicroEngine.Physics.Box2D', 'MicroEngine.Saves', 'MicroEngine.Achievements', 'MicroEngine', 'MicroEngine.Sdl', 'MicroEngine.Raylib', 'MicroEngine.Desktop', 'MicroEngine.Tiled', 'MicroEngine.Navigation', 'MicroEngine.Ecs', 'MicroEngine.Aseprite'];
+const assemblies = ['MicroEngine.Kernel', 'MicroEngine.Platform', 'MicroEngine.Graphics', 'MicroEngine.Graphics2D', 'MicroEngine.Text', 'MicroEngine.Text.Shaping', 'MicroEngine.Input', 'MicroEngine.Input.Touch', 'MicroEngine.UI', 'MicroEngine.Hosting', 'MicroEngine.Content', 'MicroEngine.Definitions', 'MicroEngine.Shaders', 'MicroEngine.Audio', 'MicroEngine.Scene', 'MicroEngine.Physics', 'MicroEngine.Physics.Tiles', 'MicroEngine.Physics.Box2D', 'MicroEngine.Saves', 'MicroEngine.Achievements', 'MicroEngine', 'MicroEngine.Sdl', 'MicroEngine.Raylib', 'MicroEngine.Desktop', 'MicroEngine.Tiled', 'MicroEngine.Navigation', 'MicroEngine.Ecs', 'MicroEngine.Aseprite'];
 const version = fs.readFileSync(path.join(repo, 'Directory.Build.props'), 'utf8').match(/<MicroEngineVersion>([^<]+)</)[1];
 
 // Where each namespace is explained in the manual: every page of the namespace links its guide.
@@ -45,6 +45,7 @@ const guides = {
   'MicroEngine.Saves': ['Persistence', '../manual/persistence.md'],
   'MicroEngine.Scenes': ['Scenes', '../manual/scenes.md'],
   'MicroEngine.Sdl': ['Backends and platforms', '../manual/backends.md'],
+  'MicroEngine.Shaders': ['Render targets and shaders', '../guide/render-targets-and-shaders.md#a-shader-of-your-own-water'],
   'MicroEngine.Tiled': ['Maps from Tiled', '../manual/world.md#maps-from-tiled'],
   'MicroEngine.UI': ['UI widgets', '../manual/ui.md'],
   'MicroEngine.World': ['Tile maps and collision', '../manual/world.md'],
@@ -102,6 +103,7 @@ const namespaceSummaries = {
   'MicroEngine.Raylib': 'The raylib platform for desktops (in the published SDK, also the browser platform).',
   'MicroEngine.Scenes': 'The scene stack (scenes, transitions, coroutines and tweens) and the scene world: entity ids, transforms with a hierarchy, typed attachments, interpolation for drawing and world clocks; and the spatial index a game creates to find what is near a place.',
   'MicroEngine.Sdl': 'The SDL 3 platform: Windows, Linux, macOS, Android, iOS and browsers (WebAssembly), with the browser launcher and the browser page it reads.',
+  'MicroEngine.Shaders': 'Shader graphs: materials as typed graphs of nodes (a catalog of math, vector, matrix, logic, texture coordinate, texture, derivative, colour, noise and shape nodes), parameters a game sets by name, reusable functions, validation with a code, node and port for each problem, and the HLSL `microengine shaders` compiles into the formats every device runs.',
   'MicroEngine.Tiled': 'Maps made in the Tiled editor (optional package): the map loaded through the assets, its tile, object, image and group layers, objects and typed properties, tilesets and tiles, collision grids from a tile property, and the sprites that draw tile layers and tile objects.',
   'MicroEngine.UI': 'Widgets: labels, buttons, panels, stacks, text fields, dialogue boxes, menus, typewriter text, toasts, themes, focus and the UI input layer.',
   'MicroEngine.World': 'Tile layers, collision grids, swept movement against tiles (`TileMotion`), autotiling and drawing tiles.',
