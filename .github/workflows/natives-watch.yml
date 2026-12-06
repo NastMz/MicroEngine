@@ -1,8 +1,9 @@
 # Native updates and provenance (ADR 0084, natives/README.md "Updates and provenance", docs/ci.md "Native updates"):
 # watches every library of natives/ for upstream releases and proposes each one as a validated pull request, and
 # remakes every runtime from nothing to compare it with the cached one and attest it. It names no library.
-#   plan      upstream tags newer than each pin that the manifest's update policy accepts (`natives outdated --json`);
-#             a release whose branch natives/update-<library>-<tag> already exists is not proposed again
+#   plan      by hand (weekly only as the fallback, see below): upstream tags newer than each pin that the manifest's
+#             update policy accepts (`natives outdated --json`); a release whose branch natives/update-<library>-<tag>
+#             already exists is not proposed again
 #   update    on that branch: the pin moved (`natives update`: tag, version, commit, URLs and every SHA-256, the source
 #             archive's signature and recorded commit checked), the bindings regenerated (`natives generate`), pushed.
 #             On a Renovate branch (renovate/natives-*), which moves only a manifest's tag, the same command completes
@@ -17,8 +18,8 @@
 # result) does not run on them until someone pushes to the branch or closes and reopens the pull request; the
 # validate job is the check meanwhile. A secret NATIVES_UPDATE_TOKEN (a fine-grained token or an app's, with contents
 # and pull-requests write) is used instead when it exists, and then CI runs as for any pull request.
-# With Renovate installed (.github/renovate.json), set the repository variable NATIVES_WATCHER=renovate so the weekly
-# run stops proposing releases (Renovate does) and only rebuilds.
+# Renovate (renovate.json) proposes upstream releases, so the weekly run only rebuilds; it also proposes them when the
+# repository variable NATIVES_WATCHER is "schedule" (the fallback without Renovate). By hand it always proposes.
 # Actions are pinned by commit; the comment names the release.
 name: natives-watch
 
@@ -52,7 +53,7 @@ concurrency:
 jobs:
   plan:
     name: Upstream releases
-    if: github.event_name != 'schedule' || vars.NATIVES_WATCHER != 'renovate'
+    if: github.event_name != 'schedule' || vars.NATIVES_WATCHER == 'schedule'
     runs-on: ubuntu-latest
     outputs:
       updates: ${{ steps.plan.outputs.updates }}

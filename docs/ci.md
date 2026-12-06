@@ -13,7 +13,7 @@ starts it (the experimental platforms also monthly).
 | Daily CI | [`ci.yml`](../.github/workflows/ci.yml) | every pull request, every push to `main` | site previews; production only when `main` changes the published site, always with the released demos |
 | Full validation | [`validate.yml`](../.github/workflows/validate.yml) | every night on `main` (every supported check); Actions → validate → Run workflow (any ref) | nothing |
 | Experimental platforms | [`platforms.yml`](../.github/workflows/platforms.yml) | manually, from validate, and on the 1st of each month | nothing |
-| Native updates | [`natives-watch.yml`](../.github/workflows/natives-watch.yml) | every Monday on `main`; by hand; pushes to Renovate's `renovate/natives-*` branches | an update branch and its pull request (or an issue), build attestations ([Native updates and provenance](#native-updates-and-provenance)) |
+| Native updates | [`natives-watch.yml`](../.github/workflows/natives-watch.yml) | pushes to Renovate's `renovate/natives-*` branches; by hand; every Monday on `main` (rebuild) | an update branch and its pull request (or an issue), build attestations ([Native updates and provenance](#native-updates-and-provenance)) |
 | Release | [`release.yml`](../.github/workflows/release.yml) | Actions → release → Run workflow (ref; version optional) | a demo release and the site that serves it |
 | SDK release | [`sdk-release.yml`](../.github/workflows/sdk-release.yml) | after ci passes on `main` (ends at once unless `main` documents an unpublished version), or by hand to resume | the SDK on nuget.org after the `nuget` environment's approval, then the site |
 | Rollback | [`rollback.yml`](../.github/workflows/rollback.yml) | manually | an earlier production deployment |
@@ -598,40 +598,55 @@ toolchain drifted; with no cached runtime it notes that nothing was compared) an
 
 ### Native updates and provenance
 
-[`natives-watch.yml`](../.github/workflows/natives-watch.yml) proposes each upstream release of a library in
-`natives/` as a branch that `natives.yml` has validated ([natives/README.md](../natives/README.md#updates-and-provenance)).
-It names no library: what it watches and accepts is each manifest's `upstream.updates` policy.
+Upstream releases of the libraries in `natives/` reach `main` as pull requests that `natives.yml` has validated
+([natives/README.md](../natives/README.md#updates-and-provenance)). Renovate proposes them ([Dependency
+updates](#dependency-updates)): its regex manager reads each manifest's `repository` and `tag` (in that order, with
+`version` between them) and moves the tag alone on a branch `renovate/natives-<library>-…`. Its push starts
+[`natives-watch.yml`](../.github/workflows/natives-watch.yml), which completes the pin on that branch
+(`natives update <library> --pending`: version, commit, URLs and every SHA-256, the source archive's signature and
+recorded commit checked; nothing written when any fails), regenerates the bindings, pushes, and runs `natives.yml` on
+it. Renovate reads tags with their prefix kept (`release-`, `v`), so SDL's development releases (`prerelease-`,
+`preview-`) are never proposed; a tag the manifest's update policy still refuses fails the manifest check on that
+branch, and its pull request is closed. Nothing in either names a library.
 
-| Job | What it does |
+| Job of `natives-watch.yml` | What it does |
 | --- | --- |
-| `plan` | `natives outdated --json`: the newest tag each policy accepts that is newer than the pin; a release whose branch `natives/update-<library>-<tag>` exists is not proposed again |
-| `update` | on that branch, from `main`: `natives update <library> <tag>` (tag, version, commit, URLs and every SHA-256; the source archive's signature and recorded commit checked; nothing written when any fails), `natives generate` for a library with bindings (a coverage failure is left to the validation), one commit, pushed |
+| `plan` | by hand, or weekly when the repository variable `NATIVES_WATCHER` is `schedule` (the fallback without Renovate): `natives outdated --json`, the newest tag each policy accepts that is newer than the pin; a release whose branch `natives/update-<library>-<tag>` exists is not proposed again. On a Renovate push: that branch |
+| `update` | on the branch (from `main`, or Renovate's): `natives update` (`--pending` on Renovate's), `natives generate` for a library with bindings (a coverage failure is left to the validation), one commit, pushed |
 | `validate` | `natives.yml` on the branch: every runtime made and verified, bindings compared, values checked, packed |
-| `propose` | a pull request whose body gives the validation's result; when the repository does not let workflows create pull requests, an issue "Native update ready: <library> <tag>" with the link that opens it (commented on, not duplicated, the next week) |
-| `rebuild` | weekly and by hand (`rebuild`): `natives.yml` with `cold`, granted `id-token` and `attestations` write |
+| `propose` | not on Renovate's branches, which have their pull request: a pull request whose body gives the validation's result; when the repository does not let workflows create pull requests, an issue "Native update ready: <library> <tag>" with the link that opens it (commented on, not duplicated, later) |
+| `rebuild` | every Monday and by hand (`rebuild`): `natives.yml` with `cold`, granted `id-token` and `attestations` write |
 
 By hand: Actions → natives-watch → Run workflow, with a library and optionally a tag its policy accepts (an older one
-too: that is how an update is simulated without waiting for upstream). Locally the same steps are
-`natives outdated`, `natives update <library> [tag]` and `natives generate <library>`.
+too: that is how an update is rehearsed without waiting for upstream). Locally the same steps are `natives outdated`,
+`natives update <library> [tag]` and `natives generate <library>`. The driver's watcher is kept because it knows each
+manifest's update policy and needs nothing installed: it is the rehearsal path and the fallback if Renovate is removed.
 
-What the owner decides, none of which the workflow needs to run:
+Pushes and pull requests made with the workflow's own token start no workflow, so after `natives-watch.yml` pushes
+to a branch, daily CI (and the required **CI result**) runs on it only once someone pushes to it or closes and
+reopens its pull request; `validate` is the check meanwhile. A secret `NATIVES_UPDATE_TOKEN` (a fine-grained token or
+a GitHub App's, with contents and pull-requests write on this repository) is used instead when it exists, and CI then
+runs on its own. The repository does not let workflows create pull requests (Settings → Actions → General), which is
+why `propose` falls back to an issue.
 
-- **Pull requests from the workflow.** The repository does not let workflows create pull requests, so the watcher
-  opens an issue with the link instead. Enabling Settings → Actions → General → "Allow GitHub Actions to create and
-  approve pull requests" lets it open the pull request itself.
-- **CI on the update branch.** Pushes and pull requests made with the workflow's token start no workflow, so daily CI
-  (and the required **CI result**) runs only once someone pushes to the branch or closes and reopens the pull request.
-  A secret `NATIVES_UPDATE_TOKEN` (a fine-grained token or a GitHub App's, with contents and pull-requests write on
-  this repository) is used instead of the workflow's token when it exists, and CI then runs on its own.
-- **Renovate.** [`.github/renovate.json`](../.github/renovate.json) is ready and read only once the Renovate GitHub
-  app is installed on the repository. Its regex manager reads each manifest's `repository` and `tag` (which must stay
-  in that order, with `version` between them) and moves the tag alone on a branch `renovate/natives-*`; this workflow
-  then completes the pin on that branch (`natives update <library> --pending`), pushes and validates it. Renovate does
-  not know a manifest's update policy: a tag the policy refuses (an SDL development release, say) fails the manifest
-  check on that branch, and its pull request is closed. With Renovate installed, set the repository variable
-  `NATIVES_WATCHER=renovate` so the weekly run stops proposing releases and only rebuilds. The same configuration pins
-  the repository's actions by commit and keeps them current (`helpers:pinGitHubActionDigests`); without Renovate,
-  only `natives.yml` and `natives-watch.yml` are pinned by commit today.
+### Dependency updates
+
+[Renovate](https://docs.renovatebot.com/) (installed on the repository by the owner, 2026-12-05) reads
+[`renovate.json`](../renovate.json). What it proposes arrives as ordinary pull requests and runs the checks its
+changed paths need; nothing is merged automatically. A dependency dashboard issue lists what is pending or waiting for
+approval.
+
+| Ecosystem | Enabled | How |
+| --- | --- | --- |
+| Natives (`natives/*/native.json`, regex manager) | yes | one pull request per library and release, Mondays; completed and validated by `natives-watch.yml` ([above](#native-updates-and-provenance)); labels `dependencies`, `natives` |
+| GitHub Actions (every workflow) | yes | pinned by commit (ADR 0084) and kept current, all in one pull request on the 1st of the month; label `ci` |
+| npm (`site/`, `media/*`, `web/tests`) | yes | minor and patch updates in one pull request a month |
+| NuGet (projects, `.config/dotnet-tools.json`) | yes | minor and patch updates in one pull request a month |
+| Major updates (Actions, npm, NuGet) and the .NET SDK (`global.json`, which carries the browser workload's Emscripten) | on approval | proposed only once ticked on the dependency dashboard |
+| MicroEngine's own packages (`MicroEngine.*` in samples) | no | versioned by `sdk/version.mjs` ([releasing](releasing.md#versions)) |
+| `experiments/` | no | not maintained |
+
+At most five Renovate pull requests are open at once and two are opened per hour. Security fixes skip the schedule.
 
 ### Browser tests
 

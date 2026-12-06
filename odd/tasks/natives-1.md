@@ -206,4 +206,17 @@ Quoted fragments are the owner's words, verbatim (L1).
   Not run: `natives-watch.yml` on GitHub (schedule and dispatch exist only once it is on main); the cold rebuild and
   attestations on GitHub; Renovate (not installed); actions outside the two natives workflows are still pinned by tag
   (Renovate's pinning, or a separate change); the Box2D workflows (B1).
+- L6b (2026-12-05, owner via the triage session): the owner installed the Renovate app, which opened its onboarding
+  pull request #271 (`renovate.json` with `config:recommended`); "Sí, que lo haga U1": the U1 pull request carries the
+  final configuration, #271 is neither merged, closed nor pushed to (Renovate closes it once a configuration lands on
+  main). Done: `renovate.json` at the root (`.github/renovate.json` removed), validated with
+  `renovate-config-validator --strict` as repository configuration. Enabled: the natives regex manager (per library
+  and release, Mondays; depName from the repository URL; tags compared with their prefix kept, so SDL's `prerelease-`
+  and `preview-` tags are never proposed, checked against SDL's tags), GitHub Actions (pinned by commit, as ADR 0084
+  and NATIVES-1 §6.7 decided; one grouped pull request a month), npm and NuGet (minor and patch grouped monthly);
+  majors and the .NET SDK only on dependency-dashboard approval; `MicroEngine.*` disabled (sdk/version.mjs owns them);
+  `experiments/` ignored; test folders not ignored (the preset's default would skip `tests/` projects); at most 5 open
+  and 2 per hour; labels `dependencies`, `natives`, `ci`. The weekly `natives-watch.yml` run now only rebuilds unless
+  `NATIVES_WATCHER=schedule`; the driver's watcher stays for rehearsals by hand and as the fallback without Renovate.
+  The planner gives a root `renovate.json` no checks (test added).
 - Next: T4 (#261), T7 (#264).

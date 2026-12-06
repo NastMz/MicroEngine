@@ -120,9 +120,10 @@ the bindings, such as SDL's `SDL_GetVersion() == SDL_VERSION`), the bindings (`n
 and its coverage gate reports what the new headers add), and any review: the result is a pull request.
 
 Provenance, per runtime: `build.json` records the key, the upstream tag and commit, the artifact URL or the toolchain
-and, for container builds, every installed package. In CI, [`natives-watch.yml`](../.github/workflows/natives-watch.yml)
-proposes each upstream release as a validated branch and pull request, and every week remakes every runtime from
-nothing, compares it with the cached one and attests its files with `actions/attest-build-provenance`
+and, for container builds, every installed package. In CI, Renovate proposes each upstream release by moving a manifest's tag, and
+[`natives-watch.yml`](../.github/workflows/natives-watch.yml) completes the pin on that branch and validates it (by
+hand it also proposes a release itself); every week it remakes every runtime from nothing, compares it with the
+cached one and attests its files with `actions/attest-build-provenance`
 ([docs/ci.md](../docs/ci.md#native-updates-and-provenance)); `gh attestation verify <file> --repo NastMz/MicroEngine`
 checks a downloaded runtime file against those attestations.
 
@@ -235,4 +236,4 @@ others where a Linux runner runs the runtime; `platforms.yml` runs them on Andro
 
 [`natives.yml`](../.github/workflows/natives.yml) runs the same commands for every runtime of every manifest
 ([docs/ci.md](../docs/ci.md#native-dependencies)); [`natives-watch.yml`](../.github/workflows/natives-watch.yml) runs
-`outdated`, `update` and `generate` for upstream releases ([Updates and provenance](#updates-and-provenance)).
+`update` and `generate` on Renovate's update branches, and `outdated` too when started by hand ([Updates and provenance](#updates-and-provenance)).

@@ -101,7 +101,7 @@ test('manual workflows are linted, not exercised', () => {
   assert.deepEqual(plan(['.github/workflows/validate.yml']), { ...none, workflows: true });
   assert.deepEqual(plan(['.github/workflows/natives-watch.yml']), { ...none, workflows: true });
   assert.deepEqual(plan(['.github/copilot-instructions.md']), none);
-  assert.deepEqual(plan(['.github/renovate.json']), none);
+  assert.deepEqual(plan(['renovate.json']), none);
 });
 
 test('every input of an SDK package or of the external project test runs the SDK check', () => {

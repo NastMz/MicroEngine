@@ -56,6 +56,8 @@ export const rules = [
   // Publication freeze (freeze.mjs): lifting it on main deploys the site main accumulated meanwhile.
   { pattern: /^\.github\/phase-freeze$/, checks: ['layout'], why: 'publication freeze' },
   { pattern: /^\.github\//, checks: [], why: 'other repository settings' },
+  // Renovate's configuration: what it proposes arrives as pull requests that run their own checks (docs/ci.md).
+  { pattern: /^renovate\.json$/, checks: [], why: 'Renovate configuration' },
   { pattern: /^src\/MicroEngine\.Cli\/Hosts\/web\//, checks: ['full', 'sdk', 'web'], why: 'browser host (microengine package web)' },
   { pattern: /^src\/MicroEngine\.Cli\/Hosts\//, checks: ['mobile', 'sdk'], why: 'phone hosts (microengine package android, ios)' },
   { pattern: /^src\/MicroEngine\.Cli\//, checks: ['dotnet', 'windows', 'sdk'], why: 'microengine tool' },
