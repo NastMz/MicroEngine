@@ -393,6 +393,19 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
         var (built, log) = Shell.Capture("dotnet", ["build", Path.Combine(dir, "Probe.csproj"), "-c", "Release", "-nologo", "-v", "q", "-p:MicroEngineNativesProbe=true", "-o", bin], dir);
         if (built != 0) throw new NativesException($"the iOS program did not build:\n{Tail(log)}");
         var app = Directory.GetDirectories(bin, "*.app").FirstOrDefault() ?? throw new NativesException($"no .app in {bin}.");
+        // DIAGNOSTIC (temporary)
+        {
+            var exe = Path.Combine(app, Path.GetFileNameWithoutExtension(app));
+            Console.Error.WriteLine($"DIAG symbols={symbols.Count} archives={natives.Count(n => n.EndsWith(".a", StringComparison.Ordinal))} exe={exe} exists={File.Exists(exe)}");
+            Console.Error.WriteLine("DIAG ls app: " + string.Join(", ", Directory.GetFileSystemEntries(app).Select(Path.GetFileName)));
+            foreach (var list in Directory.GetFiles(dir, "mtouch-symbols.list", SearchOption.AllDirectories))
+                Console.Error.WriteLine($"DIAG {list}: {File.ReadAllLines(list).Length} lines, me_api_version={File.ReadAllText(list).Contains("me_api_version")}");
+            var (_, nmAll) = Shell.Capture("nm", ["-m", exe]);
+            foreach (var l in nmAll.Split('\n').Where(l => l.Contains("me_api_version") || l.Contains("_b2IsValidFloat") || l.Contains("me_box2d_version"))) Console.Error.WriteLine("DIAG nm: " + l);
+            var (_, dyld) = Shell.Capture("dyld_info", ["-exports", exe]);
+            Console.Error.WriteLine("DIAG dyld exports lines=" + dyld.Split('\n').Length + " me_api=" + dyld.Contains("me_api_version"));
+            Console.Error.WriteLine("DIAG build log tail:\n" + Tail(log));
+        }
         var (booted, devices) = Shell.Capture("xcrun", ["simctl", "list", "devices", "booted"]);
         if (booted != 0 || !devices.Contains("(Booted)")) throw new NativesException($"{rid} runs in a booted iOS simulator; none is booted (xcrun simctl boot).");
         Shell.Run("xcrun", ["simctl", "install", "booted", app], capture: true);
