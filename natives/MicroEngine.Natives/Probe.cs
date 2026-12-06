@@ -120,7 +120,8 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
         {
             "browser" => RunBrowser(dir, natives, browser),
             "android" => RunAndroid(dir, rid, natives, output),
-            "ios" => RunIos(dir, rid, natives),
+            "ios" => RunIos(dir, rid, natives, Exports.Imports(bindings)
+                .Where(i => libraries.Contains(i.Library) && i.AppliesTo(platform)).Select(i => i.Symbol).Distinct().Order(StringComparer.Ordinal).ToList()),
             _ => RunDesktop(dir, rid, natives),
         };
         var layouts = new List<(string, string, long)>();
@@ -342,9 +343,11 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
     /// <summary>
     /// An app for the iOS simulator with the runtime's frameworks or static archives, installed on the booted simulator and launched with
     /// its output attached (xcrun simctl). A device runtime runs on a device, which no machine here offers. Needs macOS,
-    /// Xcode and the ios workload.
+    /// Xcode and the ios workload. The app's executable exports only the symbols .NET knows it needs
+    /// (-exported_symbols_list) and the native linker drops the rest, so every function the bindings import from a
+    /// static archive is named as a ReferenceNativeSymbol: kept, exported and found through the main program.
     /// </summary>
-    (string, string) RunIos(string dir, string rid, List<string> natives)
+    (string, string) RunIos(string dir, string rid, List<string> natives, List<string> symbols)
     {
         if (rid != "iossimulator-arm64") throw new NativesException($"{rid} runs on an iOS device; the simulator runs iossimulator-arm64.");
         if (!OperatingSystem.IsMacOS()) throw new NativesException($"{rid} runs in the iOS simulator, on macOS.");
@@ -379,6 +382,9 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
                 {string.Concat(natives.Select(n => n.EndsWith(".a", StringComparison.Ordinal)
                     ? $"<NativeReference Include=\"{n}\" Kind=\"Static\" ForceLoad=\"true\" />"
                     : $"<NativeReference Include=\"{Path.GetDirectoryName(n)}\" Kind=\"Framework\" />"))}
+                {(natives.Any(n => n.EndsWith(".a", StringComparison.Ordinal))
+                    ? string.Concat(symbols.Select(s => $"<ReferenceNativeSymbol Include=\"{s}\" SymbolType=\"Function\" />"))
+                    : "")}
               </ItemGroup>
             </Project>
 
