@@ -31,6 +31,7 @@ flowchart TB
   box2d["Physics.Box2D<br/>(optional package)"]
   physics["Physics"]
   g3d["Graphics3D<br/>(repository only)"]
+  definitions["Definitions"]
   scene["Scene"]
   graphics["Graphics"]
   input["Input"]
@@ -50,6 +51,9 @@ flowchart TB
   core --> touch
   core --> audio
   core --> tiles
+  core --> definitions
+  definitions --> scene
+  definitions --> content
   ui --> text
   ui --> input
   achievements --> saves
@@ -188,6 +192,13 @@ for games modelled as components and systems ([Entity Component Systems](guide/e
 is the only engine assembly that references an ECS library, and no other assembly, tool, template or demo
 references it (the architecture test checks both).
 
+Levels as data are `MicroEngine.Definitions`, an assembly of the `MicroEngine` package that references the scene
+world, content, the kernel and the platform contracts, and nothing 2D: a scene's composition (entities with ids, names,
+parents, transforms and component records of the game's) as a model a tool reads and writes, a versioned
+`.scene.json` file with migration steps, validation, and instantiation into an `IWorld` with assets owned by an
+`AssetScope` ([Levels as data](guide/levels-as-data.md)). Component types are registered with the metadata
+`System.Text.Json` generates for the game, so it uses no reflection.
+
 Physics is two more assemblies of the
 `MicroEngine` package. `MicroEngine.Physics` (scene world and kernel only) is the 2D contract, `IPhysicsWorld2D`: bodies
 owned by entities, box shapes with collision layers, collide-and-slide moves that return their contacts, exact ray and
@@ -289,6 +300,7 @@ the namespace they had in `MicroEngine.dll`.
 | `MicroEngine.Content` | `MicroEngine.Content` | `AssetStore` (`Game.Assets`), `Asset<T>`, `AssetScope`, `AssetLoaderRegistry`, `IAssetLoader<T>`, `IAssetImporter`, `ZipContentSource`, `ListedContentSource` |
 | `MicroEngine.Hosting` | `MicroEngine.Hosting` | `HostBuilder` (the composition a game's `Configure` entry point fills), `LaunchRequest`, `ProfileSelection`, `HostEnvironment` |
 | `MicroEngine.Scene` | (`MicroEngine.Scenes`) | `IWorld`, `SceneWorld`, `EntityId`, `Transform`, `Attachments<T>`, `EntityChildren`, `IDestroyedCallback`, `WorldClock`, `SpatialIndex2D<T>`, `SpatialHandle` |
+| `MicroEngine.Definitions` | `MicroEngine.Definitions` | `SceneDefinition`, `EntityDefinition`, `DefinitionTypes`, `DefinitionType`, `DefinitionField`, `DefinitionContext`, `SceneInstance`, `SceneDefinitionFormat`, `AssetReference`, `EntityReference`, `DefinitionIssue`, `DefinitionException`, and the JSON converters for vectors, quaternions and colours |
 | `MicroEngine.Physics` | `MicroEngine.Physics` | `IPhysicsWorld2D`, `PhysicsCapabilities`, `PhysicsCapabilityException`, `BodyId`, `ShapeId`, `BodyDescription`, `ShapeDescription`, `QueryFilter`, `MoveResult`, `RayHit`, `SensorEvent`, `ContactEvent`, `PhysicsModule`, `PhysicsSystem`, `PhysicsSync` |
 | `MicroEngine.Physics.Tiles` | `MicroEngine.Physics.Tiles`, (`MicroEngine.World`) | `TilePhysicsWorld2D` (tile grids as static geometry, the swept mover, one-way platforms, moving solids); `TileLayer`, `TileGrid`, `TileFlags`, `ICollisionGrid`, `Autotile`, `TileMotion` (whose `Move` returns a `TileMoveResult`; it was `MoveResult`, the physics contract's name) |
 | `MicroEngine.Graphics2D` | (`MicroEngine.Graphics`) | `IRenderer2D`, `Renderer2D` (the batcher the `IRenderer` façade draws through), `BatchSettings`, `RenderState`, `SortMode`, `Camera2D`, `CanvasPresenter` (the canvas into the window, prescale included), `Material2D` (shaders of the game's own on the batcher, with parameters and textures), and the 2D drawing model: `IRenderer`, `Texture`, `IGraphicsDevice`, `TextureFilter`, `BlendMode`, `DrawOptions`, `PixelImage`, `Art`, `Sprite`, `SpriteAtlas`, `SpriteAtlasBuilder`, `AtlasData`, `Animator`, `ParticleSystem`, `LightMap`, `ParallaxLayer`, `RendererExtensions` |

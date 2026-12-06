@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const out = path.join(repo, 'docs', 'api');
 const check = process.argv.includes('--check');
-const assemblies = ['MicroEngine.Kernel', 'MicroEngine.Platform', 'MicroEngine.Graphics', 'MicroEngine.Graphics2D', 'MicroEngine.Text', 'MicroEngine.Text.Shaping', 'MicroEngine.Input', 'MicroEngine.Input.Touch', 'MicroEngine.UI', 'MicroEngine.Hosting', 'MicroEngine.Content', 'MicroEngine.Audio', 'MicroEngine.Scene', 'MicroEngine.Physics', 'MicroEngine.Physics.Tiles', 'MicroEngine.Physics.Box2D', 'MicroEngine.Saves', 'MicroEngine.Achievements', 'MicroEngine', 'MicroEngine.Sdl', 'MicroEngine.Raylib', 'MicroEngine.Desktop', 'MicroEngine.Tiled', 'MicroEngine.Navigation', 'MicroEngine.Ecs', 'MicroEngine.Aseprite'];
+const assemblies = ['MicroEngine.Kernel', 'MicroEngine.Platform', 'MicroEngine.Graphics', 'MicroEngine.Graphics2D', 'MicroEngine.Text', 'MicroEngine.Text.Shaping', 'MicroEngine.Input', 'MicroEngine.Input.Touch', 'MicroEngine.UI', 'MicroEngine.Hosting', 'MicroEngine.Content', 'MicroEngine.Definitions', 'MicroEngine.Audio', 'MicroEngine.Scene', 'MicroEngine.Physics', 'MicroEngine.Physics.Tiles', 'MicroEngine.Physics.Box2D', 'MicroEngine.Saves', 'MicroEngine.Achievements', 'MicroEngine', 'MicroEngine.Sdl', 'MicroEngine.Raylib', 'MicroEngine.Desktop', 'MicroEngine.Tiled', 'MicroEngine.Navigation', 'MicroEngine.Ecs', 'MicroEngine.Aseprite'];
 const version = fs.readFileSync(path.join(repo, 'Directory.Build.props'), 'utf8').match(/<MicroEngineVersion>([^<]+)</)[1];
 
 // Where each namespace is explained in the manual: every page of the namespace links its guide.
@@ -28,6 +28,7 @@ const guides = {
   'MicroEngine.Audio.Retro': ['Synthesized sound effects', '../manual/audio.md#synthesized-sound-effects'],
   'MicroEngine.Content': ['Assets', '../manual/assets.md#handles-loaders-and-content-sources'],
   'MicroEngine.Core': ['Game lifecycle and time', '../manual/lifecycle.md'],
+  'MicroEngine.Definitions': ['Levels as data', '../guide/levels-as-data.md'],
   'MicroEngine.Desktop': ['Backends and platforms', '../manual/backends.md'],
   'MicroEngine.Graphics': ['Graphics', '../manual/rendering.md'],
   'MicroEngine.Graphics.Devices': ['The graphics device', '../manual/rendering.md#the-graphics-device'],
@@ -83,6 +84,7 @@ const namespaceSummaries = {
   'MicroEngine.Audio.Retro': 'Retro sound in code: sound effects described by parameters (in the spirit of sfxr), the synthesizer that renders them, instruments and waveforms, and the tiny step sequencer behind `Song`.',
   'MicroEngine.Content': 'Content: the asset store under Game.Assets (typed handles, scopes that share and release, the loader registry, the reserved import step) and content sources beyond folders (zip archives, files a host lists).',
   'MicroEngine.Core': 'The game and its loop: `Game`, settings, runners and sessions, launchers and platform composition, scripted input, saves, content files, achievements, application identity, the headless platform.',
+  'MicroEngine.Definitions': 'Levels as data: scene compositions with stable ids, transforms and component records registered with source-generated metadata, asset and entity references, a versioned file format with migration steps, validation, inspection of fields and instantiation into a world.',
   'MicroEngine.Desktop': 'The desktop launcher with the official desktop platforms (SDL 3, raylib, SDL software, headless).',
   'MicroEngine.Graphics': 'Drawing: the renderer contract, images in code and from PNG, sprites and atlases, animation, camera, parallax, particles, light, the pixel font.',
   'MicroEngine.Graphics.Devices': 'The graphics device contract every backend implements: capabilities and the typed capability error, textures, render targets, samplers, buffers, pipelines, command lists with passes, readback and the surface target; the core validation backends inherit and the CPU reference device.',

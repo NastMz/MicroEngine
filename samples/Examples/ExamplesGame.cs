@@ -69,6 +69,7 @@ public sealed class ExamplesGame : Game
         ("A cutscene (waiting for tweens)", g => new CutsceneExample()),
         ("Effects and HUD numbers (one-shot clips)", g => new EffectsExample()),
         ("A duel (phases, pauses and kept time)", g => new PhasesExample()),
+        ("A level as data (definitions)", g => new DefinitionsExample()),
 
 
     ];

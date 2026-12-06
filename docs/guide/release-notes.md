@@ -6,6 +6,21 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 
 ## Next release
 
+### Levels as data
+
+- **A level a tool can read and write.** `MicroEngine.Definitions`, in the core package, describes a scene's
+  composition as data: entities with ids, names, parents and transforms, and components that are records of the
+  game's, registered once under a name with the metadata `System.Text.Json` generates. `AssetReference` and
+  `EntityReference` name an asset or another entity. The same level is built in C# or read from a `.scene.json` file
+  that records a version and brings older files up to date with migration steps; `DefinitionTypes.Validate` lists
+  every problem with its entity and component, and `Instantiate` puts the level into a world, its assets owned by the
+  scope you pass. A tool lists a component's fields and edits one without running the game. No reflection, so trimmed
+  and NativeAOT builds keep it. See [levels as data](levels-as-data.md).
+- **Vectors, quaternions and colours in JSON.** `Vector2JsonConverter`, `Vector3JsonConverter`,
+  `QuaternionJsonConverter` and `ColorJsonConverter` write `[x, y]`, `[x, y, z]`, `[x, y, z, w]` and `"#rrggbb"`.
+- **What is attached to an entity, whatever its type.** `IWorld.AttachmentsOf(entity, list)` lists an entity's
+  attachments, for an inspector or a debugger of live state.
+
 ### Shaders in browsers
 
 - **`.shader` files carry GLSL ES 3.00.** `microengine shaders` adds code for WebGL 2 to every shader it compiles

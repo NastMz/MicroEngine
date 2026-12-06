@@ -1039,4 +1039,33 @@ public sealed class WorldRulesTests
         for (int i = 0; i < ids.Length; i++)
             if (world.DrawPosition2D(ids[i]) != new Vector2(i + 8, 3)) Assert.Fail($"entity {i} did not move in step 3 and is drawn at {world.DrawPosition2D(ids[i])}");
     }
+
+    [TestMethod]
+    public void An_entitys_attachments_are_listed_without_their_types_in_the_order_the_world_first_stored_each_type()
+    {
+        var world = new SceneWorld();
+        var a = world.Create();
+        var b = world.Create();
+        world.Attach(b, new Health(3));
+        world.Attach(a, new Tag("a"));
+        var health = world.Attach(a, new Health(7));
+        world.Attach(a, new Derived());
+
+        var found = new List<object> { "kept" };
+        Assert.AreEqual(3, world.AttachmentsOf(a, found));
+        CollectionAssert.AreEqual(new object[] { "kept", health, world.Get<Tag>(a), world.Get<Derived>(a) }, found);
+
+        found.Clear();
+        world.Detach<Tag>(a);
+        Assert.AreEqual(2, world.AttachmentsOf(a, found));
+        CollectionAssert.AreEqual(new object[] { health, world.Get<Derived>(a) }, found);
+
+        // Destroyed this step: still listed, as TryGet still finds them; once the step ends the id is stale.
+        world.Destroy(a);
+        found.Clear();
+        Assert.AreEqual(2, world.AttachmentsOf(a, found));
+        world.EndStep();
+        Assert.ThrowsExactly<InvalidOperationException>(() => world.AttachmentsOf(a, found));
+        Assert.ThrowsExactly<InvalidOperationException>(() => world.AttachmentsOf(EntityId.None, found));
+    }
 }

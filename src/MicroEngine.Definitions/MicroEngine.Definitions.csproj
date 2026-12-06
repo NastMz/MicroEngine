@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Definitions (ADR 0085): what a game configures, as data a tool can read and write without running the game's code.
+       A scene's composition (entities with stable ids, transforms, parents and component records registered with the
+       game's source-generated JsonTypeInfo), asset and entity references, the versioned *.scene.json format with
+       migration steps, validation and instantiation into a world. It references the kernel, the platform contracts,
+       content and the scene world only: no 2D or 3D implementation, so a 3D module, an editor or a command-line tool can
+       use it (the architecture test checks it). It is not a package of its own: the MicroEngine package carries
+       MicroEngine.Definitions.dll (src/MicroEngine/MicroEngine.csproj). Marked AOT-compatible: nothing in it uses
+       reflection. -->
+  <PropertyGroup>
+    <RootNamespace>MicroEngine.Definitions</RootNamespace>
+    <Description>MicroEngine definitions: scene compositions as data (stable ids, transforms, registered component records), references, a versioned file format, validation and instantiation. Shipped inside the MicroEngine package.</Description>
+    <IsPackable>false</IsPackable>
+    <IsAotCompatible>true</IsAotCompatible>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MicroEngine.Kernel/MicroEngine.Kernel.csproj" />
+    <ProjectReference Include="../MicroEngine.Platform/MicroEngine.Platform.csproj" />
+    <ProjectReference Include="../MicroEngine.Content/MicroEngine.Content.csproj" />
+    <ProjectReference Include="../MicroEngine.Scene/MicroEngine.Scene.csproj" />
+  </ItemGroup>
+</Project>

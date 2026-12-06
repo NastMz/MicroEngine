@@ -64,10 +64,12 @@ test("this repository's graph: a game change stays inside that game, an engine c
   const box2dTests = 'tests/MicroEngine.Physics.Box2D.Tests/MicroEngine.Physics.Box2D.Tests.csproj';
   const graphicsTests = 'tests/MicroEngine.Graphics.Tests/MicroEngine.Graphics.Tests.csproj';
   const graphics3dTests = 'tests/MicroEngine.Graphics3D.Tests/MicroEngine.Graphics3D.Tests.csproj';
-  assert.deepEqual(affectedScope(real, ['src/MicroEngine.Graphics/Devices/Device.cs']), { tests: everyTest.filter(p => p !== box2dTests), games: 'all' });
-  assert.deepEqual(affectedScope(real, ['src/MicroEngine.Physics/IPhysicsWorld2D.cs']), { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests].includes(p)), games: 'all' });
+  // Levels as data reference the scene world, content, the platform contracts and the kernel only.
+  const definitionsTests = 'tests/MicroEngine.Definitions.Tests/MicroEngine.Definitions.Tests.csproj';
+  assert.deepEqual(affectedScope(real, ['src/MicroEngine.Graphics/Devices/Device.cs']), { tests: everyTest.filter(p => ![box2dTests, definitionsTests].includes(p)), games: 'all' });
+  assert.deepEqual(affectedScope(real, ['src/MicroEngine.Physics/IPhysicsWorld2D.cs']), { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests, definitionsTests].includes(p)), games: 'all' });
   assert.deepEqual(affectedScope(real, ['src/MicroEngine/Core/GameRunner.cs']),
-    { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests, box2dTests].includes(p)), games: 'all' });
+    { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests, box2dTests, definitionsTests].includes(p)), games: 'all' });
   assert.deepEqual(affectedScope(real, ['natives/MicroEngine.Natives/Builder.cs']).tests, [nativesTests], 'the driver reaches only its tests');
   // A change to the 3D path reaches its own tests and the native tests that drive it on SDL_GPU, and no game.
   assert.deepEqual(affectedScope(real, ['src/MicroEngine.Graphics3D/Renderer3D.cs']).tests,

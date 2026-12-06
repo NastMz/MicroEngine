@@ -136,6 +136,33 @@ public T Attach<T>(EntityId entity, T attachment) where T : class
 
 The entity is stale or destroyed.
 
+### <a id="MicroEngine_Scenes_SceneWorld_AttachmentsOf_MicroEngine_Scenes_EntityId_System_Collections_Generic_List_System_Object__"></a> AttachmentsOf\(EntityId, List<object\>\)
+
+Adds every attachment of <code class="paramref">entity</code> to <code class="paramref">into</code>, whatever its type, and returns how
+many it added: what an inspector, a debugger or a test lists without knowing the game's types. The order is the
+order in which this world first stored each attachment type. Each object is the attachment itself (cast it, or
+ask for its type); an entity destroyed this step still lists its attachments, as [TryGet``1](MicroEngine.Scenes.IWorld.md#MicroEngine_Scenes_IWorld_TryGet__1_MicroEngine_Scenes_EntityId___0__) finds them.
+
+```csharp
+public int AttachmentsOf(EntityId entity, List<object> into)
+```
+
+#### Parameters
+
+`entity` [EntityId](MicroEngine.Scenes.EntityId.md)
+
+`into` [List](https://learn.microsoft.com/dotnet/api/system.collections.generic.list\-1)<[object](https://learn.microsoft.com/dotnet/api/system.object)\>
+
+#### Returns
+
+ [int](https://learn.microsoft.com/dotnet/api/system.int32)
+
+#### Exceptions
+
+ [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
+
+The id is stale or was not issued by this world.
+
 ### <a id="MicroEngine_Scenes_SceneWorld_BeginDraw_System_Int64_System_Single_"></a> BeginDraw\(long, float\)
 
 Sets [Blend](MicroEngine.Scenes.SceneWorld.md#MicroEngine_Scenes_SceneWorld_Blend) for this frame: <code class="paramref">engineBlend</code> when this world stepped in

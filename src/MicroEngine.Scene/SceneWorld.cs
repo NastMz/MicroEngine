@@ -284,6 +284,20 @@ public sealed class SceneWorld : IWorld, IStateHashed
     /// <inheritdoc/>
     public Attachments<T> All<T>() where T : class => new(this, ExistingStore<T>());
 
+    /// <inheritdoc/>
+    public int AttachmentsOf(EntityId entity, List<object> into)
+    {
+        ArgumentNullException.ThrowIfNull(into);
+        int slot = Resolve(entity), added = 0;
+        foreach (var store in _storeList)
+            if (store.Find(slot) is { } attachment)
+            {
+                into.Add(attachment);
+                added++;
+            }
+        return added;
+    }
+
     private AttachmentStore<T> StoreFor<T>() where T : class
     {
         int index = AttachmentType<T>.Index;

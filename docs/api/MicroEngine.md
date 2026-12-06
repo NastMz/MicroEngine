@@ -18,6 +18,8 @@ Guide: [Graphics](../manual/rendering.md)
 
  [MicroEngine.Core](MicroEngine.Core.md)
 
+ [MicroEngine.Definitions](MicroEngine.Definitions.md)
+
  [MicroEngine.Desktop](MicroEngine.Desktop.md)
 
  [MicroEngine.Ecs](MicroEngine.Ecs.md)

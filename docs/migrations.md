@@ -6,6 +6,12 @@ it. Newest first.
 
 ## Next release
 
+### `IWorld` has `AttachmentsOf`
+
+`IWorld` gains `int AttachmentsOf(EntityId entity, List<object> into)`. A game that uses `SceneWorld` needs no change;
+a class of its own that implements `IWorld` must add the method: it adds each object attached to the entity to `into`
+and returns how many it added.
+
 ### `.shader` files are format version 3
 
 `microengine shaders` writes format version 3: the same file with GLSL ES 3.00 added, which browsers run. An earlier
