@@ -159,7 +159,7 @@ internal sealed class Generator(Manifest manifest, Toolchains toolchains, Builde
         var rspFile = output + ".rsp";
         File.WriteAllLines(rspFile, rsp);
         // The generator's exit code counts its diagnostics, warnings included: a failure is a skipped file or an error.
-        var (_, log) = Shell.Capture("dotnet", ["tool", "run", toolchains.Bindings.Tool, "--", "@" + rspFile], Repository.Root());
+        var (_, log) = Shell.Capture(Tool(), ["@" + rspFile], Repository.Root());
         File.WriteAllText(output + ".log", log);
         if (!File.Exists(output) || Regex.IsMatch(log, @"(^|\s)(fatal )?error:|Skipping '", RegexOptions.Multiline))
             throw new NativesException($"{toolchains.Bindings.Tool} failed for {target.Triple}:\n{string.Join('\n', log.Split('\n').Where(l => l.Contains("error") || l.Contains("Skipping")).Take(20))}");
@@ -174,17 +174,18 @@ internal sealed class Generator(Manifest manifest, Toolchains toolchains, Builde
 
     string Clang => Path.Combine(toolchains.Emscripten.Packs().Sdk, "bin", OperatingSystem.IsWindows() ? "clang.exe" : "clang");
 
-    string? toolVersion;
+    string ToolVersion() => toolchains.Bindings.Version;
 
-    string ToolVersion()
+    /// <summary>The generator's executable, installed at its pinned version into the work tree the first time.</summary>
+    string Tool()
     {
-        if (toolVersion is not null) return toolVersion;
-        var manifestFile = Path.Combine(Repository.Root(), ".config", "dotnet-tools.json");
-        using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllText(manifestFile));
-        foreach (var tool in json.RootElement.GetProperty("tools").EnumerateObject())
-            if (string.Equals(tool.Name, toolchains.Bindings.Tool, StringComparison.OrdinalIgnoreCase))
-                return toolVersion = tool.Value.GetProperty("version").GetString()!;
-        throw new NativesException($"{toolchains.Bindings.Tool} is not pinned in .config/dotnet-tools.json.");
+        var folder = Path.Combine(work, "tools", $"{toolchains.Bindings.Tool}-{toolchains.Bindings.Version}".ToLowerInvariant());
+        // The launcher dotnet writes: an executable, or on Windows a .cmd for a tool with per-platform packages.
+        string? Launcher() => (OperatingSystem.IsWindows() ? new[] { ".exe", ".cmd" } : [""])
+            .Select(extension => Path.Combine(folder, toolchains.Bindings.Tool + extension)).FirstOrDefault(File.Exists);
+        if (Launcher() is { } installed) return installed;
+        Shell.Run("dotnet", ["tool", "install", toolchains.Bindings.Tool, "--version", toolchains.Bindings.Version, "--tool-path", folder]);
+        return Launcher() ?? throw new NativesException($"dotnet tool install wrote no launcher for {toolchains.Bindings.Tool} in {folder}.");
     }
 
     /// <summary>The names the hand-written files of the bindings folder declare in the class (ported macros and inline functions).</summary>

@@ -97,7 +97,7 @@ Quoted fragments are the owner's words, verbatim (L1).
   new branch from origin/main … push and open the PR when its checks pass locally, and do not merge it." T2 on
   `feat/natives-n2`.
   Done: `natives generate <library> [--check]` and `natives values <library>`; ClangSharpPInvokeGenerator 23.1.5
-  pinned as a local tool; one pass per runtime (8 clang triples in `toolchains.json`), parsed freestanding with the
+  pinned in `toolchains.json` and installed by the driver into its work tree; one pass per runtime (8 clang triples in `toolchains.json`), parsed freestanding with the
   workload clang's builtin headers and `natives/bindings-headers/` (no platform SDK, the same on every host); passes
   merged with Roslyn (annotations, integer casts, literal suffixes and same-sized integers set aside; C `long` as
   `CLong`; platform-only declarations marked `[SupportedOSPlatform]`; real differences dropped with what uses them),
@@ -118,4 +118,12 @@ Quoted fragments are the owner's words, verbatim (L1).
   Not run: `natives.yml` on GitHub (on the pull request); generation on Linux or macOS (CI runs it on Linux); any
   binding called against a loaded SDL on any runtime, the companion included (S1, #261); the bindings packed or
   consumed by an engine package (S1).
-- Next: T3 (#260), only once T2's pull request is open.
+- L4b (2026-12-06): the first CI run of #268 failed in `.NET tests (Linux)` and `Native bindings`: with
+  ClangSharpPInvokeGenerator in `.config/dotnet-tools.json`, `dotnet tool restore` on Linux (SDK 10.0.403/404) reports
+  the docfx package as holding only `ClangSharpPInvokeGenerator` and fails ("Restore partially failed"); reproduced in
+  the `mcr.microsoft.com/dotnet/sdk:10.0` container, not on Windows. Listing docfx first avoids it, but the manifest's
+  order is not stable, so the generator left the manifest: `toolchains.json` pins its version and the driver installs
+  it with `--tool-path` into its work tree (on Windows the launcher is a `.cmd`). Seen working: install and a
+  generation in the Linux container; `generate sdl --check` from a clean tool folder on Windows; driver and planner
+  tests.
+- Next: T3 (#260): the owner handed its start to the triage session.

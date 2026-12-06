@@ -107,8 +107,9 @@ or in a browser build until then.
 `natives generate <library>` turns the library's headers into C# that calls it, with no layer between them: one
 `partial` static class of blittable `[DllImport]` functions and constants, with the structs, unions, enums and
 function pointers they use, under `[assembly: DisableRuntimeMarshalling]` (trimming- and NativeAOT-safe). The
-generator is [ClangSharpPInvokeGenerator](https://github.com/dotnet/ClangSharp), pinned in `.config/dotnet-tools.json`
-(`dotnet tool restore`).
+generator is [ClangSharpPInvokeGenerator](https://github.com/dotnet/ClangSharp), pinned in `toolchains.json` and
+installed by the driver into its work tree (`tools/`) the first time. It stays out of the repository's tool manifest:
+its per-platform packages make `dotnet tool restore` fail for the manifest's other tools on Linux.
 
 - **One pass per runtime.** Each runtime's headers are parsed for its own target (`bindings.targets` in
   `toolchains.json`: a clang triple and the generator's `types` setting), so what differs between platforms (C
