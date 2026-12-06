@@ -88,8 +88,8 @@ jobs:
         run: |
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
           natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
-          natives check $LIBRARY | tee -a "$GITHUB_STEP_SUMMARY"
-          rows=$(natives list $LIBRARY --json)
+          natives check "$LIBRARY" | tee -a "$GITHUB_STEP_SUMMARY"
+          rows=$(natives list "$LIBRARY" --json)
           skipped='[]'
           if [ "$APPLE" != true ]; then
             skipped=$(echo "$rows" | jq -c '[.[] | select(.toolchain == "apple")]')
