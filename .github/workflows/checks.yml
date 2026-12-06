@@ -108,35 +108,38 @@ jobs:
       apple: false
       prefix: checks-sdl
 
-  # SPIRV-Cross's package (natives/spirv-cross), which the microengine tool restores for `microengine shaders`.
-  # TEMPORARY (issue #279, SHADERS-XPLAT-1): SPIRV-Cross is built for win-x64 only until shader compiling is
-  # cross-platform; then it returns to every desktop runtime and this call stays as it is.
-  spirv-cross:
-    name: SPIRV-Cross package
+  # The packages of the microengine tool's shader compilers (natives/dxc, natives/spirv-cross): `microengine shaders`
+  # runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every desktop runtime is made, the macOS
+  # ones on macOS runners. Built from their sources and cached by their keys, so this is cache hits after the first run.
+  shader-tools:
+    name: ${{ matrix.library }} package
     if: >-
       inputs.dotnet || inputs.windows || inputs.macos || inputs.native || inputs.build != '[]'
       || inputs.native-packages != '[]' || inputs.web-games != '[]'
+    strategy:
+      matrix:
+        library: [dxc, spirv-cross]
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref }}
       gates: false
-      library: spirv-cross
-      apple: false
-      prefix: checks-spirv-cross
+      library: ${{ matrix.library }}
+      apple: true
+      prefix: checks-${{ matrix.library }}
 
   # Fast tier: the engine and the four games' tests (headless simulation) on Linux, the cheapest runner. Native tests
   # (a real window, keyboard or sound server) are filtered out here and run in native-linux. Tests that only apply to
   # another system ([OSCondition]) are reported as skipped with their reason in the job summary, not as failures.
   dotnet-linux:
     name: .NET tests (Linux)
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: inputs.dotnet
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -180,17 +183,17 @@ jobs:
   # tier that did not run (not needed, or already passed for these inputs) lets a job that is still needed start.
   dotnet-windows:
     name: .NET tests (Windows)
-    needs: [dotnet-linux, natives, spirv-cross]
+    needs: [dotnet-linux, natives, shader-tools]
     if: >-
       !cancelled() && inputs.windows
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
-      && needs.natives.result == 'success' && needs.spirv-cross.result == 'success'
+      && needs.natives.result == 'success' && needs.shader-tools.result == 'success'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -228,18 +231,18 @@ jobs:
   # step skips the evidence steps, so a failure never becomes evidence.
   dotnet-macos:
     name: .NET tests (macOS, informative)
-    needs: [dotnet-linux, natives, spirv-cross]
+    needs: [dotnet-linux, natives, shader-tools]
     if: >-
       !cancelled() && inputs.macos
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
-      && needs.natives.result == 'success' && needs.spirv-cross.result == 'success'
+      && needs.natives.result == 'success' && needs.shader-tools.result == 'success'
     runs-on: macos-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -277,11 +280,11 @@ jobs:
   # X server, audio through a virtual PulseAudio sink, and the games' scripted runs compared with each backend's Linux reference.
   native-linux:
     name: Native Linux (SDL and raylib, Xvfb)
-    needs: [dotnet-linux, natives, spirv-cross]
+    needs: [dotnet-linux, natives, shader-tools]
     if: >-
       !cancelled() && inputs.native
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
-      && needs.natives.result == 'success' && needs.spirv-cross.result == 'success'
+      && needs.natives.result == 'success' && needs.shader-tools.result == 'success'
     runs-on: ubuntu-latest
     env:
       MICROENGINE_NATIVE_TESTS: '1'
@@ -293,7 +296,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -390,7 +393,7 @@ jobs:
   # building never publishes a demo: the release's verify job plays exactly these packages before anything is public.
   build-demos:
     name: Build ${{ matrix.game }} (WebAssembly)
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: inputs.build != '[]'
     runs-on: ubuntu-latest
     permissions:
@@ -406,7 +409,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -439,7 +442,7 @@ jobs:
   # reference) and only then stored under its content key. A stored package is never rebuilt; a release copies it.
   build-native:
     name: Package ${{ matrix.game }} for ${{ matrix.target }}
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: inputs.native-packages != '[]'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -459,7 +462,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -570,7 +573,7 @@ jobs:
   # (web/tests/measure.mjs), reported.
   browser-engine:
     name: Browser engine ${{ matrix.game }}
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: inputs.web-games != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -587,7 +590,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
