@@ -97,9 +97,10 @@ public sealed class ShaderReflection
 /// gets the typed <see cref="GraphicsCapabilityException"/>, as for any undeclared capability.
 /// </summary>
 /// <remarks>
-/// The file is UTF-8 JSON: <c>{"format":"microengine-shader","version":2,"stage":"vertex"|"fragment","source":...,
+/// The file is UTF-8 JSON: <c>{"format":"microengine-shader","version":3,"stage":"vertex"|"fragment","source":...,
 /// "resources":{"samplers":n,"uniformBuffers":n},"reflection":{"blocks":[{"name":...,"slot":n,"size":n,"uniforms":[{"name":...,
-/// "offset":n,"size":n}]}],"textures":[{"name":...,"slot":n}]},"code":{"dxil"|"spirv"|"msl":{"entry":...,"base64":...}}}</c>.
+/// "offset":n,"size":n}]}],"textures":[{"name":...,"slot":n}]},"code":{"dxil"|"spirv"|"msl"|"glsl-es":{"entry":...,"base64":...}}}</c>.
+/// Version 3 adds the <c>glsl-es</c> code; versions 1 and 2 are still read.
 /// A version 1 file has no <c>reflection</c> and is still read: its shader works, with <see cref="Reflection"/> null,
 /// so its parameters can only be set by slot. Binding rules are SDL_GPU's (see <see cref="ShaderResources"/>).
 /// </remarks>
@@ -109,10 +110,10 @@ public sealed class CompiledShader
     public const string FileExtension = ".shader";
 
     /// <summary>The file format version this assembly writes; it reads this one and every earlier one.</summary>
-    public const int FormatVersion = 2;
+    public const int FormatVersion = 3;
 
     private const string Magic = "microengine-shader";
-    private static readonly (ShaderFormat Format, string Name)[] Names = [(ShaderFormat.Dxil, "dxil"), (ShaderFormat.SpirV, "spirv"), (ShaderFormat.Msl, "msl")];
+    private static readonly (ShaderFormat Format, string Name)[] Names = [(ShaderFormat.Dxil, "dxil"), (ShaderFormat.SpirV, "spirv"), (ShaderFormat.Msl, "msl"), (ShaderFormat.GlslEs, "glsl-es")];
     private readonly Dictionary<ShaderFormat, ShaderCode> _code;
 
     /// <summary>Creates a compiled shader from its code in one or more formats.</summary>
@@ -136,7 +137,7 @@ public sealed class CompiledShader
         if (code.Count == 0) throw new ArgumentException("a compiled shader needs code in at least one format", nameof(code));
         foreach (var (format, c) in code)
         {
-            if (format is not (ShaderFormat.Dxil or ShaderFormat.SpirV or ShaderFormat.Msl)) throw new ArgumentException($"{format} is not exactly one shader format", nameof(code));
+            if (format is not (ShaderFormat.Dxil or ShaderFormat.SpirV or ShaderFormat.Msl or ShaderFormat.GlslEs)) throw new ArgumentException($"{format} is not exactly one shader format", nameof(code));
             if (c.Bytes.IsEmpty || string.IsNullOrEmpty(c.EntryPoint)) throw new ArgumentException($"{format}: empty code or entry point", nameof(code));
         }
         Stage = stage;
@@ -165,14 +166,14 @@ public sealed class CompiledShader
 
     /// <summary>
     /// The description to give a device with <paramref name="capabilities"/>: the format its API runs natively
-    /// (DXIL on Direct3D 12, MSL on Metal, SPIR-V on Vulkan), otherwise the first format both sides have.
+    /// (DXIL on Direct3D 12, MSL on Metal, SPIR-V on Vulkan, GLSL ES on WebGL 2), otherwise the first format both sides have.
     /// </summary>
     /// <exception cref="GraphicsCapabilityException">The device declares no custom shaders (<see cref="GraphicsFeatures.Shaders"/>), or none of the formats this shader was compiled for.</exception>
     public ShaderDescription DescriptionFor(GraphicsCapabilities capabilities)
     {
         ArgumentNullException.ThrowIfNull(capabilities);
         if (!capabilities.Has(GraphicsFeatures.Shaders)) throw new GraphicsCapabilityException("CreateShader", capabilities.Backend, GraphicsFeatures.Shaders);
-        var preferred = capabilities.ApiName switch { "direct3d12" => ShaderFormat.Dxil, "metal" => ShaderFormat.Msl, "vulkan" => ShaderFormat.SpirV, _ => ShaderFormat.None };
+        var preferred = capabilities.ApiName switch { "direct3d12" => ShaderFormat.Dxil, "metal" => ShaderFormat.Msl, "vulkan" => ShaderFormat.SpirV, "webgl2" => ShaderFormat.GlslEs, _ => ShaderFormat.None };
         ShaderFormat chosen = preferred != ShaderFormat.None && (capabilities.ShaderFormats & preferred) != 0 && _code.ContainsKey(preferred) ? preferred
             : Names.Select(n => n.Format).FirstOrDefault(f => (capabilities.ShaderFormats & f) != 0 && _code.ContainsKey(f));
         if (chosen == ShaderFormat.None)

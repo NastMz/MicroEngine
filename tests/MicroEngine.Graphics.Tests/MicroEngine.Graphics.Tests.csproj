@@ -1,8 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- The graphics device contract (its core validation, handles and counters, and the device conformance suite run
        against the CPU reference device) and the 2D layer over it (batcher, camera). It references only
-       MicroEngine.Graphics and MicroEngine.Graphics2D (and through them the kernel and the platform contracts), so both
-       are proven usable without the rest of the engine. The suite itself lives in
+       MicroEngine.Graphics, MicroEngine.Graphics2D and the browser device MicroEngine.Graphics.WebGL (and through them the
+       kernel and the platform contracts), so they are proven usable without the rest of the engine. The suite itself lives in
        tests/Shared/Graphics and also runs against the native devices in tests/MicroEngine.Desktop.Tests. -->
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
@@ -16,6 +16,8 @@
   <ItemGroup>
     <ProjectReference Include="../../src/MicroEngine.Graphics/MicroEngine.Graphics.csproj" />
     <ProjectReference Include="../../src/MicroEngine.Graphics2D/MicroEngine.Graphics2D.csproj" />
+    <!-- The browser tier-1 device's .NET half, against a recorded page context (WebGlDeviceTests). -->
+    <ProjectReference Include="../../src/MicroEngine.Graphics.WebGL/MicroEngine.Graphics.WebGL.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../Shared/Graphics/*.cs" LinkBase="Shared/Graphics" />

@@ -243,11 +243,12 @@ run ([Configuration](../reference/configuration.md)).
 
 `GraphicsSettings.Device` (the launcher's `--graphics`) chooses the graphics
 device on platforms that offer more than one. The SDL platform offers `sdl-renderer`, its default (SDL's 2D renderer,
-tier 0), and `sdl-gpu` (SDL_GPU on Direct3D 12, Vulkan or Metal, tier 1: custom shaders, depth and
-[the 3D path](rendering.md#the-3d-path)); a profile lists what it offers in `PlatformProfile.GraphicsDevices`. A game
+tier 0), and `sdl-gpu` (SDL_GPU on Direct3D 12, Vulkan or Metal, and WebGL 2 in browsers, tier 1: custom shaders,
+depth and [the 3D path](rendering.md#the-3d-path)); a profile lists what it offers in `PlatformProfile.GraphicsDevices`. A game
 that needs tier 1 sets `Graphics = new GraphicsSettings { Device = "sdl-gpu" }` in its `GameSettings`. A platform that
 does not offer the named device refuses to start (the launcher then tries the next one and says why), and `sdl-gpu`
-where SDL_GPU cannot start stops with the reason: a game never runs on another device than the one it asked for. On
+where SDL_GPU (or, in a browser, WebGL 2) cannot start stops with the reason: a game never runs on another device than
+the one it asked for. On
 `sdl-gpu`, VSync is chosen when the window opens (`SetVSync` cannot change it) and on-screen touch controls are not
 drawn.
 

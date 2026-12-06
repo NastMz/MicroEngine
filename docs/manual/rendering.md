@@ -238,7 +238,7 @@ Every backend draws by the same rules.
 - Drawing a disposed texture throws `ObjectDisposedException`, and a texture created by another graphics device
   throws `ArgumentException`, on every backend; nothing is drawn. A render target drawn into itself throws
   `InvalidOperationException`.
-- A material draws through its shader on a device that runs shaders (`sdl-gpu`) and with its declared fallback on
+- A material draws through its shader on a device that runs shaders (`sdl-gpu`, browsers included) and with its declared fallback on
   every other, the headless platform included; its parameters are checked by name the same way on all of them.
   `Game.Graphics.SupportsShaders` says which.
 - Captures are opaque (alpha 255) on every backend.
@@ -317,7 +317,7 @@ public override void Enter() =>
 - The ready effects are `ColorGrade`, `Blur`, `Bloom`, `Vignette`, `Scanlines`, `Crt` and `ShaderEffect` (a pass
   through a material of the game's own); a game writes others by deriving from `PostEffect`.
 - A chain runs on every platform. Where the device runs no shaders (`Game.Graphics.SupportsShaders` is false: every
-  device but `sdl-gpu`, browser builds included), `Vignette` and `Scanlines` draw the same picture, `ColorGrade`,
+  device but `sdl-gpu`), `Vignette` and `Scanlines` draw the same picture, `ColorGrade`,
   `Blur`, `Bloom` and `Crt` draw a stated simpler form, and `ShaderEffect` is left out. `effect.SupportOn(Game.Graphics)`
   answers `Full`, `Reduced` or `None`.
 - A chain with no enabled effect costs nothing. The chain owns the targets its effects need and the engine releases a
@@ -742,7 +742,13 @@ public interface IGraphicsDevice : IDisposable
   as everything tier 0 offers. `Capabilities.ApiName` and `Capabilities.Adapter` say which API and adapter SDL chose,
   software Vulkan included; check them after creation rather than assuming the requested API. Depth formats are
   declared per adapter (some have no 24-bit depth): pick one that `Capabilities.Supports(format,
-  TextureUsage.DepthStencil)` accepts. Matrices follow System.Numerics (right-handed `CreateLookAt` and
+  TextureUsage.DepthStencil)` accepts.
+- **The programmable device in browsers.** In a browser page the same name, `sdl-gpu`, is `WebGlDevice`
+  (`MicroEngine.Graphics.WebGL`, also carried by `MicroEngine.Sdl`): the contract on WebGL 2 at tier 1, running the
+  GLSL ES that `microengine shaders` writes into every `.shader` file. `Capabilities.ApiName` is `webgl2`. It offers
+  what the desktop device offers except BGRA and block-compressed textures; 16-bit float render targets exist where the
+  browser has float colour buffers, and `Capabilities.Limits` are the browser's (uniform space is smaller on phones).
+  Readback completes at once. Matrices follow System.Numerics (right-handed `CreateLookAt` and
   `CreatePerspectiveFieldOfView`, uploaded as they are, `mul(M, v)` in HLSL), front faces are counter-clockwise and
   depth runs from 0 (near) to 1 (far).
 - **Shaders compiled ahead of time.** Custom shaders are HLSL
@@ -790,7 +796,7 @@ a 3D renderer:
 
 ## Limitations
 
-- Shaders run on the `sdl-gpu` device only; elsewhere a material draws with its fallback and a post-processing effect
+- Shaders run on the `sdl-gpu` device only (SDL_GPU on desktops, WebGL 2 in browsers); elsewhere a material draws with its fallback and a post-processing effect
   with a shader draws its simpler form or nothing. A material is a fragment shader; there is no stencil buffer and no
   multisampling.
 - Images load as 32-bit RGBA textures; mip levels exist on `sdl-gpu` and on raylib on desktop only. A device texture in another format (a single channel, a

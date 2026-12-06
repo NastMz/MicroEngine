@@ -4,6 +4,15 @@ What changes between SDK versions and how to update a game. MicroEngine is in Al
 a version may change public APIs incompatibly, and when it does, the change is listed here with the version that makes
 it. Newest first.
 
+## Next release
+
+### `.shader` files are format version 3
+
+`microengine shaders` writes format version 3: the same file with GLSL ES 3.00 added, which browsers run. An earlier
+SDK refuses version 3 files with a message to recompile, so a game and its `.shader` files move to this SDK together.
+Version 1 and 2 files still load on this SDK; compile them again so their shaders run in browsers too
+(`microengine shaders`, then commit the files).
+
 ## 0.7.0-alpha.1
 
 ### `Wait.Seconds` and tweens in seconds can end one update earlier

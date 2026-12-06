@@ -5,13 +5,14 @@
 // States: loading -> ready -> playing -> ended (-> playing again), or failed. A page that embeds the package in
 // an iframe receives the same states as messages: { source: 'microengine', game, state, detail }.
 import { dotnet } from './_framework/dotnet.js';
+import { createWebGlImports } from './webgl.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('canvas'), screen = $('screen'), message = $('message'), progress = $('progress');
 const play = $('play'), detail = $('detail'), bar = $('bar'), notice = $('notice');
 const soundButton = $('sound'), fullscreenButton = $('fullscreen');
 
-let state = 'loading', game = { id: 'unknown', title: 'MicroEngine', dev: false }, exports, script = '';
+let state = 'loading', game = { id: 'unknown', title: 'MicroEngine', dev: false }, exports, script = '', graphics = '';
 
 function setState(next, info = '') {
   state = next;
@@ -322,7 +323,7 @@ function begin() {
   canvas.style.visibility = 'visible';
   canvas.focus();
   let error;
-  try { error = exports.WebHost.Start(script); }
+  try { error = exports.WebHost.Start(script, graphics); }
   catch (e) { error = e; }
   if (error) return fail(`${game.title} could not start.`, error);
   setState('playing');
@@ -389,9 +390,11 @@ async function load() {
   showScreen('Loading the engine…', { loading: true });
 
   // Development packages read options from the URL: UPPER_CASE parameters become environment variables (the
-  // game's desktop developer shortcuts, such as RIFT_START=stage), script=<name> plays scripts/<name>, and
-  // autostart=1 starts without waiting for the player. Release packages ignore the URL.
+  // game's desktop developer shortcuts, such as RIFT_START=stage), script=<name> plays scripts/<name>,
+  // graphics=<device> chooses the graphics device (sdl-gpu: WebGL 2) and autostart=1 starts without waiting for the
+  // player. Release packages ignore the URL.
   const params = game.dev ? new URLSearchParams(location.search) : new URLSearchParams();
+  graphics = params.get('graphics') ?? '';
   const environment = Object.fromEntries([...params].filter(([key]) => /^[A-Z][A-Z0-9_]*$/.test(key)));
   if (params.get('script')) {
     const name = params.get('script');
@@ -412,6 +415,8 @@ async function load() {
     clipboard: { write: text => { if (!navigator.clipboard) return false; navigator.clipboard.writeText(text).catch(() => {}); return true; } },
     // The game's audio output (MicroEngine.Sdl's browser sink).
     audio: audioImports,
+    // The tier-1 graphics device (GraphicsSettings.Device "sdl-gpu" in a page: WebGL 2, MicroEngine.Graphics.WebGL).
+    webgl: createWebGlImports(canvas),
   });
 
   // Copy the game's files into the virtual file system so ContentFolder finds /Content as on desktop.
