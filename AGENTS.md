@@ -64,6 +64,9 @@ sufficient without previous chats or agent memory.
   folder and the SDK. The samples had a pass of their own
   ([`odd/tasks/demo-modern-1/samples.md`](odd/tasks/demo-modern-1/samples.md)). DEMO-5, DEMO-6 and DEMO-7 (issues
   #114 to #116) are the next games and are not started.
+- Editor readiness and the 2D/3D boundary: [`odd/tasks/editor-foundation-1.md`](odd/tasks/editor-foundation-1.md)
+  (issue #191, ADR 0085): definitions as data (`MicroEngine.Definitions`), the readiness and boundary matrices and the
+  remediation order a 3D initiative starts from ([evaluation](docs/evaluations/editor-foundation-1.md)).
 - Native dependencies ([`natives/`](natives/README.md), ADR 0084): libraries consumed from upstream are described
   as data (`natives/<library>/native.json`) and made by one driver; SDL 3.4.22 is the first (ADR 0083), not yet used
   by the engine. The record is [`odd/tasks/natives-1.md`](odd/tasks/natives-1.md) (issues #254, #258–#264).
