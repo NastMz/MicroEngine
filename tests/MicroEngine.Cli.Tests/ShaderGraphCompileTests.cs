@@ -44,7 +44,7 @@ public sealed class ShaderGraphCompileTests
         var first = ShaderNodes.PortsOf(node, graph)!.Value.Outputs[0];
         string output = first.Name;
         // Whatever the output, it becomes a float4 colour.
-        var check = graph.Validate();
+        var check = graph.Validate(ShaderTargets.All & ~type.UnsupportedTargets);
         Assert.IsFalse(check.Any(d => d.IsError && d.Node == "n"), string.Join("\n", check));
         var outputType = graph.TypeOf("n", output) ?? throw new AssertFailedException("unresolved: " + string.Join("\n", check));
         string colorNode = outputType switch
@@ -69,11 +69,12 @@ public sealed class ShaderGraphCompileTests
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
     [DynamicData(nameof(NodeTypes))]
-    public void EveryNodeType_GeneratesHlslThatCompilesToEveryFormat(string typeId)
+    public void EveryNodeType_GeneratesHlslThatCompilesToTheFormatsOfEveryPlatformItRunsOn(string typeId)
     {
         var graph = OneNode(typeId);
-        var shader = Compile(graph);
-        Assert.AreEqual(ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl | ShaderFormat.GlslEs, shader.Formats);
+        var formats = Shaders.FormatsFor(ShaderTargets.All & ~ShaderNodes.Find(typeId)!.UnsupportedTargets);
+        var shader = Compile(graph, formats);
+        Assert.AreEqual(formats, shader.Formats);
         Assert.AreEqual(ShaderStage.Fragment, shader.Stage);
     }
 
@@ -130,7 +131,7 @@ public sealed class ShaderGraphCompileTests
     }
 
     /// <summary>Generates <paramref name="graph"/>'s HLSL into a scratch folder and compiles it with the tool.</summary>
-    internal static CompiledShader Compile(ShaderGraph graph)
+    internal static CompiledShader Compile(ShaderGraph graph, ShaderFormat formats = Shaders.AllFormats)
     {
         string scratch = Path.Combine(Path.GetTempPath(), "me-graph-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(scratch);
@@ -139,7 +140,7 @@ public sealed class ShaderGraphCompileTests
             string file = Path.Combine(scratch, ShaderGraphHlsl.FileName(graph));
             string hlsl = ShaderGraphHlsl.Generate(graph);
             File.WriteAllText(file, hlsl);
-            try { return Shaders.CompileFile(file); }
+            try { return Shaders.CompileFile(file, formats); }
             catch (CliException e) { throw new AssertFailedException(e.Message + "\n" + hlsl); }
         }
         finally { Directory.Delete(scratch, recursive: true); }

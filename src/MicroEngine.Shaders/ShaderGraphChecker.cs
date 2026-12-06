@@ -136,6 +136,11 @@ internal static partial class ShaderGraphChecker
             else if (declared.Type != type) Error(ShaderGraphCodes.TypeMismatch, $"{node} reads the parameter '{name}' as a {type.Name()}, but the graph declares it as a {declared.Type.Name()}.", port: name);
         }
         if ((targets & ShaderTargets.Browser) != 0) CheckWebGlLimits(parameters, Error);
+        foreach (var scope in functions.Values.Prepend(main))
+            foreach (var info in scope.Nodes.Values.Where(n => n.Used && (n.Type.UnsupportedTargets & targets) != 0))
+                diagnostics.Add(new(ShaderGraphSeverity.Error, ShaderGraphCodes.UnsupportedTarget,
+                    $"{info.Type.Id} does not run on {info.Type.UnsupportedTargets & targets}: {TargetAlternative(info.Type.Id)}, or leave {info.Type.UnsupportedTargets & targets} out of the shader targets.",
+                    info.Node.Id, null, scope.Function?.Name));
         return new Result(diagnostics, main, functions, parameters);
     }
 
@@ -158,6 +163,14 @@ internal static partial class ShaderGraphChecker
         }
         return [.. graph.Parameters];
     }
+
+    /// <summary>What to use instead of a node some targets cannot run.</summary>
+    private static string TargetAlternative(string type) => type switch
+    {
+        "texture.load" => "sample at the texel's centre with texture.sample-level (uv = (pixel + 0.5) / size, lod 0)",
+        "texture.size" => "pass the texture's size as a parameter",
+        _ => "use derivative.ddx or derivative.ddy, which every platform runs",
+    };
 
     /// <summary>WebGL 2's guaranteed minimums, which every other target exceeds.</summary>
     private static void CheckWebGlLimits(List<ShaderGraphParameter> parameters, Action<string, string, string?, string?, string?> error)

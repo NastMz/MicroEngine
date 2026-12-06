@@ -179,6 +179,14 @@ public static class ShaderMath
     public static T Ddy<T>(T x) where T : struct, IShaderVector<T> => ShaderOps.Unary("derivative.ddy", x);
     /// <summary>abs(ddx(x)) + abs(ddy(x)): how fast x changes around the pixel.</summary>
     public static T Fwidth<T>(T x) where T : struct, IShaderVector<T> => ShaderOps.Unary("derivative.fwidth", x);
+    /// <summary>How x changes across, one value per 2×2 block of pixels. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public static T DdxCoarse<T>(T x) where T : struct, IShaderVector<T> => ShaderOps.Unary("derivative.ddx-coarse", x);
+    /// <summary>How x changes down, one value per 2×2 block of pixels. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public static T DdyCoarse<T>(T x) where T : struct, IShaderVector<T> => ShaderOps.Unary("derivative.ddy-coarse", x);
+    /// <summary>How x changes across, from this pixel's own neighbour. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public static T DdxFine<T>(T x) where T : struct, IShaderVector<T> => ShaderOps.Unary("derivative.ddx-fine", x);
+    /// <summary>How x changes down, from this pixel's own neighbour. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public static T DdyFine<T>(T x) where T : struct, IShaderVector<T> => ShaderOps.Unary("derivative.ddy-fine", x);
 
     // Texture coordinates.
     /// <summary>uv * tiling + offset: repeats and moves a texture.</summary>

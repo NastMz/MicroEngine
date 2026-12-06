@@ -108,6 +108,33 @@ public sealed class ShaderTargetsTests
 
     [TestMethod]
     [OSCondition(OperatingSystems.Windows)]
+    public void Compile_AGraphWithNodesBrowsersCannotRun_CompilesForTheOtherPlatformsOnly()
+    {
+        // An outline: the texel one pixel to the right, found by the texture's size, edged with a fine derivative.
+        var graph = ShaderGraphBuilder.Fragment("outline", g =>
+        {
+            var texture = g.MainTexture;
+            var pixel = g.UV * texture.Size();
+            var right = texture.Load(pixel + new System.Numerics.Vector2(1, 0));
+            var edge = ShaderMath.Abs(ShaderMath.DdxFine(right.A)) + ShaderMath.Abs(ShaderMath.DdyCoarse(right.A));
+            return texture.Sample(g.UV) + right * edge;
+        });
+        var (shader, browser) = InScratch(dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "outline" + ShaderGraphFormat.FileExtension), ShaderGraphFormat.Write(graph));
+            Shaders.Compile(dir, Path.Combine(dir, "native"), check: false, targets: ShaderTargets.Windows | ShaderTargets.Linux | ShaderTargets.MacOS);
+            var compiled = CompiledShader.Parse(File.ReadAllBytes(Path.Combine(dir, "native", "outline.frag.shader")));
+            var e = Assert.ThrowsExactly<CliException>(() => Shaders.Compile(dir, Path.Combine(dir, "web"), check: false, targets: ShaderTargets.Windows | ShaderTargets.Browser));
+            return (compiled, e);
+        });
+        Assert.AreEqual(ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl, shader.Formats);
+        Assert.Contains(ShaderGraphCodes.UnsupportedTarget, browser.Message);
+        foreach (var type in new[] { "texture.size", "texture.load", "derivative.ddx-fine", "derivative.ddy-coarse" })
+            Assert.Contains(type, browser.Message);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
     public void Compile_AGraphOverWebGl2sLimits_FailsForBrowsersOnly()
     {
         var graph = ShaderGraphBuilder.Fragment("many-textures", g =>

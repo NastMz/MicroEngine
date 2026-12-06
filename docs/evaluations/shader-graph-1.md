@@ -2,7 +2,7 @@
 
 Issue #190 asks for an industry-standard baseline for shader graphs, measured against mature systems, with each
 exclusion recorded and justified. This is that record: the systems surveyed, the baseline drawn from them, what
-`MicroEngine.Shaders` covers (the catalog, `ShaderNodes.All`, 136 node types) and what it leaves out and why. The
+`MicroEngine.Shaders` covers (the catalog, `ShaderNodes.All`, 142 node types) and what it leaves out and why. The
 decision that follows from it is [ADR 0088](../decisions/0088-shader-graphs.md); the task record is
 [`odd/tasks/shader-graph-1.md`](../../odd/tasks/shader-graph-1.md).
 
@@ -42,6 +42,8 @@ nodes. The last column is the MicroEngine node ids (`ShaderNodes.Find(id)`).
 | Texture coordinates: tiling and offset, rotate, twirl, spherize, radial shear, polar, flipbook, pixelate | yes | partly | partly | `uv.*` |
 | Texture sampling: plain, at a level, with a bias, with gradients | yes | yes | yes | `texture.sample`, `texture.sample-level`, `texture.sample-bias`, `texture.sample-gradient` |
 | Screen-space derivatives | yes | yes | yes | `derivative.ddx`, `derivative.ddy`, `derivative.fwidth` |
+| Coarse and fine derivatives | yes | yes | no | `derivative.ddx-coarse`, `derivative.ddy-coarse`, `derivative.ddx-fine`, `derivative.ddy-fine`: not in browsers |
+| Reading a texture by pixel and asking its size | yes | yes | yes | `texture.load`, `texture.size`: not in browsers |
 | Colour spaces: RGB and HSV, sRGB and linear, luminance | yes | partly | yes | `color.rgb-to-hsv`, `color.hsv-to-rgb`, `color.srgb-to-linear`, `color.linear-to-srgb`, `color.luminance` |
 | Colour adjustments: hue, saturation, contrast, white balance, invert, replace, channel mixer | yes | partly | partly | `color.hue` ... `color.channel-mixer` |
 | Blend modes of image editors | yes | yes (functions) | partly | `color.blend` (22 modes) |
@@ -62,30 +64,29 @@ Each is left out on its own grounds; none is excluded because the demos do not u
 2. **3D lighting and surfaces** (PBR master stacks, normals, tangents, normal maps, fresnel, object, world, view and
    tangent spaces, camera and light nodes, parallax, triplanar). The 2D renderer has no normals, lights or 3D spaces
    to feed them; the 2D/3D boundary is ADR 0085's.
-3. **Reading a texture by pixel index and asking its size** (`Load`/`texelFetch`, `GetDimensions`/`textureSize`).
-   SPIRV-Cross writes them for GLSL ES only with a combined sampler, which the WebGL 2 device would have to supply as
-   a dummy binding; that belongs to the per-backend toolchain (#279) and is noted for it. Until then a game passes a
-   texture's size as a parameter and samples at texel centres.
-4. **A sampler node** (Unity Sampler State, Unreal sampler settings per sample). How a texture is sampled is given
+3. **A sampler node** (Unity Sampler State, Unreal sampler settings per sample). How a texture is sampled is given
    with the texture (`Material2D.SetTexture(name, texture, sampler)`), as for hand-written materials; a graph that
    chose samplers would bypass that contract.
-5. **Integer values and bit operations.** Material parameters are floats and vectors; integer uniforms and bit
+4. **Integer values and bit operations.** Material parameters are floats and vectors; integer uniforms and bit
    operations add a second numeric model for little use in 2D effects, and WebGL 2 precision differs across GPUs.
-6. **Coarse and fine derivatives.** GLSL ES 3.00 (WebGL 2) has only the plain derivatives, which the catalog has.
-   Since a project declares its platforms (`ShaderTargets`), they could become nodes refused only for browser
-   targets; not done.
-7. **Matrix inverse.** HLSL has no intrinsic; generating one per size is maintenance for a node 2D effects rarely need
+5. **Matrix inverse.** HLSL has no intrinsic; generating one per size is maintenance for a node 2D effects rarely need
    (a game passes the inverse it computed with `System.Numerics`).
-8. **Cube maps, 3D textures, texture arrays.** The renderer binds 2D textures only.
-9. **Scene depth and scene colour nodes.** The 2D renderer has no depth buffer; the picture under a sprite reaches a
+6. **Cube maps, 3D textures, texture arrays.** The renderer binds 2D textures only.
+7. **Scene depth and scene colour nodes.** The 2D renderer has no depth buffer; the picture under a sprite reaches a
    material as a render target given as a texture parameter, as the water example does.
-10. **A custom-code node** (Unity Custom Function, Unreal Custom, Godot Expression). Text in a shading language would
+8. **A custom-code node** (Unity Custom Function, Unreal Custom, Godot Expression). Text in a shading language would
     tie a graph to that language and its registers, which the graph's backend-agnostic design forbids. Reuse is a
     graph function (or a C# method); code of one's own is the HLSL path, which stays.
-11. **Keywords and variants** (shader features, static switches). One graph is one compiled shader; a choice at run
+9. **Keywords and variants** (shader features, static switches). One graph is one compiled shader; a choice at run
     time is a branch, a choice at build time is another graph built by the same C# method.
-12. **Engine-specific nodes** (particle colour and age, Unreal's material parameter collections, Godot's light
+10. **Engine-specific nodes** (particle colour and age, Unreal's material parameter collections, Godot's light
     functions). They read state the MicroEngine renderer does not have.
+
+Two families first left out are in the catalog with the platforms that run them: coarse and fine derivatives
+(GLSL ES 3.00 has only the plain ones) and reading a texture by pixel or asking its size (SPIRV-Cross writes them for
+GLSL ES only with a combined sampler the WebGL 2 device does not bind). A node declares the targets that cannot run
+it (`ShaderNodeType.UnsupportedTargets`), and a graph that uses one is refused for those targets only (SG0018), so a
+game that does not ship in browsers has them and a browser game is told what to use instead.
 
 ## Backends
 

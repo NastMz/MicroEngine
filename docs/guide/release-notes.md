@@ -24,7 +24,7 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 ### Shader graphs
 
 - **Materials as graphs of typed nodes.** `MicroEngine.Shaders`, in the core package, describes a fragment shader as
-  a `ShaderGraph`: nodes from a catalog of 136 types (`ShaderNodes`: math, vectors, matrices, logic, texture
+  a `ShaderGraph`: nodes from a catalog of 142 types (`ShaderNodes`: math, vectors, matrices, logic, texture
   coordinates, textures, derivatives, colour, noise, shapes and functions), links between their typed ports,
   parameters a game sets on the material by name, reusable functions and the pixel's colour and alpha clip. Node ids
   are stable and a node keeps its place and comment for an editor.
@@ -35,7 +35,10 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   graph for those only, so WebGL 2's limits (`BrowserShaderLimits`) hold only when browsers are a target, and the
   builder throws only what every platform refuses. `microengine shaders --targets windows,linux` and
   `<MicroEngineShaderTargets>` write only the formats those platforms run, hold hand-written HLSL to the same browser
-  limits, and a build for a platform the list leaves out warns (ME0022).
+  limits, and a build for a platform the list leaves out warns (ME0022). Nodes that WebGL 2 cannot run are in the
+  catalog for the other platforms: coarse and fine derivatives (`ShaderMath.DdxFine`...), reading a texel
+  (`ShaderTexture.Load`) and a texture's size (`ShaderTexture.Size`); a graph that uses one is refused for browsers
+  (SG0018) with what to use instead.
 - **HLSL that `microengine shaders` compiles.** `ShaderGraphHlsl.Generate` writes the graph as a `.frag.hlsl` file
   that the tool compiles into every format like hand-written HLSL, its parameters named as the graph names them, the
   draw's texture in slot 0 and texture parameters after it.

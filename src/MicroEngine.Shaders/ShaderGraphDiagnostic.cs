@@ -72,6 +72,8 @@ public static class ShaderGraphCodes
     public const string MissingFunction = "SG0016";
     /// <summary>A value with a number of components its port cannot take, or a number that is not finite.</summary>
     public const string InvalidValue = "SG0017";
+    /// <summary>A node one of the targets cannot run (<see cref="ShaderNodeType.UnsupportedTargets"/>): coarse and fine derivatives, texel loads and texture sizes in web browsers.</summary>
+    public const string UnsupportedTarget = "SG0018";
 }
 
 /// <summary>A graph that cannot generate a shader: its errors, in <see cref="Diagnostics"/>.</summary>

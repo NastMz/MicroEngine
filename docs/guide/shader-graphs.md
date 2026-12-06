@@ -210,7 +210,7 @@ and typed ports; most ports take any size of vector and give the size they are g
 | Vectors and matrices | build, combine, split, swizzle and append; length, distance, dot and cross products, normalize, reflect, refract, project and reject; matrices, their products, transpose and determinant |
 | Logic | comparisons, and, or, nand, not, branch, all, any, NaN and infinity tests, a boolean as a number |
 | Texture coordinates | tiling and offset, rotate, twirl, spherize, radial shear, polar coordinates, flipbook frames, pixelate |
-| Textures | sample, sample at a level, with a bias and with gradients; screen-space derivatives |
+| Textures | sample, sample at a level, with a bias and with gradients; screen-space derivatives; reading a texel by pixel, a texture's size and coarse and fine derivatives (not in browsers) |
 | Colour | luminance, RGB and HSV, sRGB and linear, hue, saturation, contrast, white balance, invert, replace, channel mixer, premultiply and back, gradients, dithering and the blend modes of image editors |
 | Noise | random values, value, gradient and fractal noise, Voronoi cells |
 | Shapes | ellipse, rectangle, rounded rectangle, polygon, checkerboard |
@@ -236,7 +236,11 @@ nodes.
 - Compiling needs x64 Windows; the compiled files load everywhere.
 - In browsers a material samples at most 16 textures and takes at most 224 vectors of parameters; the other platforms
   accept more. These limits hold only when browsers are among the [platforms](#the-platforms-a-game-ships-on).
-- Values are floats and booleans: there are no integer nodes, no reading a texture by pixel index or asking its size,
-  and no node that chooses a sampler (a texture is sampled the way the game gives it).
+- Values are floats and booleans: there are no integer nodes, and no node that chooses a sampler (a texture is
+  sampled the way the game gives it).
+- WebGL 2 cannot read a texel by pixel, ask a texture's size or take coarse and fine derivatives: `texture.load`,
+  `texture.size` and the `-coarse` and `-fine` derivatives run on every other platform, and a graph that uses one is
+  refused when browsers are among the [platforms](#the-platforms-a-game-ships-on), with what to use instead (sample at
+  the texel's centre, pass the size as a parameter, the plain derivatives).
 - At run time a game only loads compiled files: building a graph uses no reflection, so a trimmed or NativeAOT game
   draws with graphs as with any material. Only the tool, at build time, loads the game.

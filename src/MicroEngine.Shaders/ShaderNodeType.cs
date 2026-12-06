@@ -73,6 +73,11 @@ public sealed class ShaderNodeType
     public bool FragmentOnly { get; internal init; }
     /// <summary>Whether it may be used inside a <see cref="ShaderGraphFunction"/> (built-in inputs and parameters may not).</summary>
     public bool AllowedInFunctions { get; internal init; } = true;
+    /// <summary>
+    /// The platforms whose graphics API cannot run it (WebGL 2 for coarse and fine derivatives, reading a texture by
+    /// pixel and asking its size): a graph that uses it is refused for those targets only (<see cref="ShaderGraphCodes.UnsupportedTarget"/>).
+    /// </summary>
+    public ShaderTargets UnsupportedTargets { get; internal init; }
 
     /// <summary>How the node becomes HLSL, given its inputs' expressions; null for the node types the generator writes itself.</summary>
     internal Emitter? Emit { get; }

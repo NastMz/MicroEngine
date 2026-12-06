@@ -17,14 +17,13 @@ whatever it edits must be the model C# builds, stored in a form tools read witho
 ## Decision
 
 - **A model of its own.** `MicroEngine.Shaders` (in the core package, no engine references, AOT-compatible) describes a
-  fragment shader as a `ShaderGraph`: nodes with stable ids and types from a catalog (`ShaderNodes`, 136 types),
+  fragment shader as a `ShaderGraph`: nodes with stable ids and types from a catalog (`ShaderNodes`, 142 types),
   links between typed ports, parameters, reusable functions and named outputs (colour, alpha clip). Ports may be
   dynamic (any vector size); `ShaderGraph.TypeOf` resolves them. Editor data (a node's place, comment, metadata) is
   part of the model and has no effect on the shader.
 - **The baseline.** The catalog covers the families the surveyed systems share for 2D and unlit shading; the
-  [evaluation](../evaluations/shader-graph-1.md) holds the coverage matrix and the twelve exclusions, each with its
-  reason (vertex stage, 3D lighting and spaces, texel loads and sizes, sampler nodes, integers, coarse and fine
-  derivatives, matrix inverse, cube and 3D textures, scene depth, custom code, variants, engine-specific state).
+  [evaluation](../evaluations/shader-graph-1.md) holds the coverage matrix and the ten exclusions, each with its
+  reason (vertex stage, 3D lighting and spaces, sampler nodes, integers, matrix inverse, cube and 3D textures, scene depth, custom code, variants, engine-specific state).
 - **Validation with codes.** `ShaderGraph.Validate` lists every problem with a code, a message that says what to do,
   the node and the port: unknown types (with the closest names), dangling links, types that do not fit, cycles, a
   missing colour, undeclared parameters, operations the fragment stage cannot run and the limits of the platforms
@@ -38,7 +37,9 @@ whatever it edits must be the model C# builds, stored in a form tools read witho
   `microengine shaders --targets` and `<MicroEngineShaderTargets>` write only the formats the targets run and hold
   hand-written HLSL to the same browser limits, read from the compiled shader's reflection; a build for a runtime
   identifier the list leaves out warns (ME0022), since a material there would fail to load. Without targets, every
-  format and every limit, as before: browsers do not constrain a game that does not ship there.
+  format and every limit, as before: browsers do not constrain a game that does not ship there. A node type names
+  the targets that cannot run it (`UnsupportedTargets`): coarse and fine derivatives, texel loads and texture sizes
+  exist for every platform but browsers, and a graph using one is refused for browser targets only (SG0018).
 - **A versioned file.** `ShaderGraphFormat` writes `*.shadergraph.json` deterministically (fixed field order, sorted
   maps, shortest exact floats), with a format version; unknown fields are refused by name.
 - **HLSL as the one backend.** `ShaderGraphHlsl.Generate` writes the graph as a `.frag.hlsl` file and the existing

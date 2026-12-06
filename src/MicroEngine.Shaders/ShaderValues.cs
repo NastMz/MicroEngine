@@ -266,6 +266,14 @@ public readonly struct ShaderTexture : IShaderValue<ShaderTexture>
     /// <summary>The colour at <paramref name="uv"/>, the mip level chosen from the given derivatives of uv.</summary>
     public ShaderFloat4 SampleGradient(ShaderFloat2 uv, ShaderFloat2 ddx, ShaderFloat2 ddy) =>
         ShaderOps.Node<ShaderFloat4>("texture.sample-gradient", "rgba", ("texture", this), ("uv", uv), ("ddx", ddx), ("ddy", ddy));
+    /// <summary>The texel at <paramref name="pixel"/> (whole pixels from the top-left), unfiltered. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public ShaderFloat4 Load(ShaderFloat2 pixel) => ShaderOps.Node<ShaderFloat4>("texture.load", "rgba", ("texture", this), ("pixel", pixel));
+    /// <summary>The texel at <paramref name="pixel"/> of mip level <paramref name="lod"/>, unfiltered. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public ShaderFloat4 Load(ShaderFloat2 pixel, ShaderFloat lod) => ShaderOps.Node<ShaderFloat4>("texture.load", "rgba", ("texture", this), ("pixel", pixel), ("lod", lod));
+    /// <summary>The width and height in pixels. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public ShaderFloat2 Size() => ShaderOps.Node<ShaderFloat2>("texture.size", ("texture", this));
+    /// <summary>The width and height in pixels of mip level <paramref name="lod"/>. Not in web browsers (<see cref="ShaderTargets.Browser"/>).</summary>
+    public ShaderFloat2 Size(ShaderFloat lod) => ShaderOps.Node<ShaderFloat2>("texture.size", ("texture", this), ("lod", lod));
 }
 
 /// <summary>A 2 x 2 matrix in a graph being built.</summary>

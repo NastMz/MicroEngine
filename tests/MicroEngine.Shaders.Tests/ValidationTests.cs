@@ -180,6 +180,48 @@ public sealed class ValidationTests
     }
 
     [TestMethod]
+    [DataRow("derivative.ddx-coarse", "derivative.ddx")]
+    [DataRow("derivative.ddy-coarse", "derivative.ddx")]
+    [DataRow("derivative.ddx-fine", "derivative.ddx")]
+    [DataRow("derivative.ddy-fine", "derivative.ddx")]
+    [DataRow("texture.load", "texture.sample-level")]
+    [DataRow("texture.size", "as a parameter")]
+    public void ANodeBrowsersCannotRun_IsRefusedForBrowserTargetsOnly(string type, string alternative)
+    {
+        Assert.AreEqual(ShaderTargets.Browser, ShaderNodes.Find(type)!.UnsupportedTargets);
+        var graph = Tint();
+        var node = graph.Node("n", type);
+        if (type.StartsWith("texture.", StringComparison.Ordinal)) node.Link("texture", "main");
+        else node.Link("in", "tinted");
+        // Used: the colour depends on it, as a float4.
+        string value = "n", port = type == "texture.load" ? "rgba" : ShaderGraphPort.DefaultOutput;
+        if (type == "texture.size")
+        {
+            graph.Node("wide", "vector.append").Link("a", "n").Value("b", 1, 1);
+            (value, port) = ("wide", ShaderGraphPort.DefaultOutput);
+        }
+        graph.Node("used", "math.add").Link("a", "tinted").Link("b", value, port);
+        graph.Output("color", "used");
+
+        Assert.IsEmpty(graph.Validate(ShaderTargets.All & ~ShaderTargets.Browser).Where(d => d.IsError), string.Join("\n", graph.Validate()));
+        Assert.IsEmpty(graph.Validate(ShaderTargets.None).Where(d => d.IsError));
+        var found = graph.Validate(ShaderTargets.Windows | ShaderTargets.Browser).Where(d => d.IsError).Single();
+        Assert.AreEqual(ShaderGraphCodes.UnsupportedTarget, found.Code);
+        Assert.AreEqual("n", found.Node);
+        Assert.Contains("Browser", found.Message);
+        Assert.Contains(alternative, found.Message);
+        Assert.AreEqual(ShaderGraphCodes.UnsupportedTarget, graph.Validate().Single(d => d.IsError).Code);
+    }
+
+    [TestMethod]
+    public void ANodeBrowsersCannotRun_ThatNothingReads_IsOnlyAWarning()
+    {
+        var graph = Tint();
+        graph.Node("spare", "derivative.ddx-fine").Link("in", "uv");
+        Assert.IsEmpty(graph.Validate(ShaderTargets.Browser).Where(d => d.IsError));
+    }
+
+    [TestMethod]
     public void ANodeNothingReads_IsAWarning()
     {
         var graph = Tint();

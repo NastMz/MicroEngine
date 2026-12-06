@@ -130,6 +130,19 @@ public string Title { get; }
 
  [string](https://learn.microsoft.com/dotnet/api/system.string)
 
+### <a id="MicroEngine_Shaders_ShaderNodeType_UnsupportedTargets"></a> UnsupportedTargets
+
+The platforms whose graphics API cannot run it (WebGL 2 for coarse and fine derivatives, reading a texture by
+pixel and asking its size): a graph that uses it is refused for those targets only ([UnsupportedTarget](MicroEngine.Shaders.ShaderGraphCodes.md#MicroEngine_Shaders_ShaderGraphCodes_UnsupportedTarget)).
+
+```csharp
+public ShaderTargets UnsupportedTargets { get; }
+```
+
+#### Property Value
+
+ [ShaderTargets](MicroEngine.Shaders.ShaderTargets.md)
+
 ## Methods
 
 ### <a id="MicroEngine_Shaders_ShaderNodeType_ToString"></a> ToString\(\)
