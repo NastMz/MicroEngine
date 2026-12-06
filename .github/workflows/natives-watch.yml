@@ -163,6 +163,9 @@ jobs:
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ matrix.branch }}
+      # Only the updated library; artifact names stay apart between the matrix's calls in this run.
+      library: ${{ matrix.library }}
+      prefix: natives-${{ matrix.library }}-update
 
   propose:
     name: Propose ${{ matrix.library }} ${{ matrix.tag }}

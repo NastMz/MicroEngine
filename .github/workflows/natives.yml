@@ -1,24 +1,30 @@
 # Native dependencies (ADR 0084, natives/README.md): every runtime of every library described by
 # natives/<library>/native.json, made by the driver natives/MicroEngine.Natives the same way developers run it.
-# ci.yml calls it when the planner's natives check is needed (.github/scripts/changes.mjs); it is also started by hand.
-#   plan      the runtimes to make (`natives list --json`), one job each
+# ci.yml calls it when the planner's natives check is needed (.github/scripts/changes.mjs); box2d.yml calls it for
+# Box2D alone (library box2d), so the Box2D check and the release path (sdk.yml through box2d.yml) make Box2D the same
+# way; it is also started by hand.
+#   plan      the runtimes to make (`natives list --json`), one job each on the runner its toolchain names
+#             (natives/toolchains.json "runners": Linux for official artifacts, the container, Emscripten and the
+#             Android NDK; Windows for MSVC; macOS for Apple). With `apple` off, the Apple toolchain's runtimes are left
+#             out and reported, and the families they belong to are not packed.
 #   runtime   official artifacts downloaded and extracted, the rest built (Linux in the pinned container, the browser
-#             with the .NET workload's Emscripten); every download hash-checked; cached by `natives key` (every input of
-#             the runtime's bytes), a cache hit verified against SHA256SUMS and its key; uploaded as natives-<lib>-<rid>
+#             with the .NET workload's Emscripten, Android with the pinned NDK, Windows with MSVC, macOS and iOS with the
+#             pinned Xcode); every download hash-checked; cached by `natives key` (every input of the runtime's bytes), a
+#             cache hit verified against SHA256SUMS and its key; uploaded as <prefix>-<lib>-<rid>
 #             Validation gates (`natives verify --gates`, natives/README.md "Validation"): every runtime's files and its
-#             exports against the bindings' imports; where the Linux runner can run the runtime, the C# struct layouts
-#             against C, the manifest's smoke calls (linux-x64 natively, browser-wasm under Node and in Chrome) and the
-#             library's own test suite. Android, iOS and macOS run the same gates in platforms.yml.
+#             exports against the bindings' imports; where the runner can run the runtime, the C# struct layouts
+#             against C, the manifest's smoke calls (linux-x64 and win-x64 natively, browser-wasm under Node and in
+#             Chrome) and the library's own test suite. Android, iOS and macOS run the same gates in platforms.yml.
 #   bindings  for each library with bindings: its C# bindings and coverage report regenerated from the pinned headers
 #             and compared with the committed ones (`natives generate --check`, which also fails the coverage gate),
 #             and its ported macros checked against a C program linked with the browser runtime (`natives values`)
 #   pack      one NuGet package per platform family and library, from runtimes whose SHA256SUMS and exports still hold
 #             (`natives pack` runs both gates itself, so no path to a package skips them); kept as the
-#             workflow artifact natives-packages (7 days), never pushed anywhere; records the evidence of the check
+#             workflow artifact <prefix>-packages (7 days), never pushed anywhere; records the evidence of the check
 # Cold runs (input `cold`, from natives-watch.yml): no cache is used; each runtime is made from nothing, compared with
 # the cached runtime of the same key when one exists (any byte that differs fails: the build is not reproducible or a
 # toolchain drifted), and its files are attested with actions/attest-build-provenance (SHA256SUMS as the subjects).
-# All runtimes are made on Linux runners: official Apple artifacts are read with 7-Zip, nothing is compiled for Apple.
+# Official Apple artifacts are read on Linux with 7-Zip; what is compiled for Apple is compiled on macOS runners.
 # Nothing here publishes anything: the artifacts expire and no package is pushed.
 # Actions are pinned by commit (ADR 0084); the comment names the release.
 name: natives
@@ -38,11 +44,32 @@ on:
         description: The evidence key of the natives check (.github/scripts/evidence.mjs)
         type: string
         default: ''
+      library:
+        description: One library of natives/ (every library when empty)
+        type: string
+        default: ''
+      apple:
+        description: Also make the runtimes of the Apple toolchain, on macOS runners
+        type: boolean
+        default: true
+      prefix:
+        description: Artifact name prefix (<prefix>-<library>-<rid>, <prefix>-packages); unique per caller in one run
+        type: string
+        default: natives
       cold:
         description: Make every runtime from nothing, compare it with the cached one and attest it (needs id-token and attestations write)
         type: boolean
         default: false
   workflow_dispatch:
+    inputs:
+      library:
+        description: One library of natives/ (every library when empty)
+        type: string
+        default: ''
+      apple:
+        description: Also make the runtimes of the Apple toolchain, on macOS runners
+        type: boolean
+        default: true
 
 # No permissions block: a called workflow takes its caller's (ci.yml and validate.yml grant contents: read; the cold
 # run of natives-watch.yml adds id-token and attestations), and a run started by hand the repository's default (read).
@@ -53,6 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       runtimes: ${{ steps.list.outputs.runtimes }}
+      skipped: ${{ steps.list.outputs.skipped }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -62,15 +90,27 @@ jobs:
           global-json-file: global.json
       - name: Manifests
         id: list
+        env:
+          LIBRARY: ${{ inputs.library }}
+          APPLE: ${{ inputs.apple != false }}
         run: |
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
-          dotnet "$RUNNER_TEMP/natives/natives.dll" check | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "runtimes=$(dotnet "$RUNNER_TEMP/natives/natives.dll" list --json)" >> "$GITHUB_OUTPUT"
+          natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
+          natives check ${LIBRARY:+"$LIBRARY"} | tee -a "$GITHUB_STEP_SUMMARY"
+          rows=$(natives list ${LIBRARY:+"$LIBRARY"} --json)
+          skipped='[]'
+          if [ "$APPLE" != true ]; then
+            skipped=$(echo "$rows" | jq -c '[.[] | select(.toolchain == "apple")]')
+            rows=$(echo "$rows" | jq -c '[.[] | select(.toolchain != "apple")]')
+            echo "$skipped" | jq -r '.[] | "\(.library) \(.rid): not made, macOS runners are switched off for this run"' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          echo "runtimes=$rows" >> "$GITHUB_OUTPUT"
+          echo "skipped=$skipped" >> "$GITHUB_OUTPUT"
 
   runtime:
     name: ${{ matrix.library }} ${{ matrix.rid }}
     needs: plan
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
       matrix:
@@ -93,13 +133,20 @@ jobs:
       # The browser toolchain is the .NET workload's Emscripten, installed by web/setup.sh (cached like the web jobs).
       # The browser toolchain is also the layout gate's clang, which compiles the C side of each runtime's layouts.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64'
+        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64' || (matrix.rid == 'win-x64' && runner.os == 'Windows')
         with:
           path: ${{ runner.temp }}/web-tools
           key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
       - name: Web toolchain
-        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64'
+        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64' || (matrix.rid == 'win-x64' && runner.os == 'Windows')
         run: bash web/setup.sh --no-sdl
+      # The NDK version natives/toolchains.json pins, nothing newer: the runner's SDK installs it.
+      - name: Android NDK
+        if: matrix.toolchain == 'android-ndk'
+        run: |
+          version=$(sed -n '/"androidNdk"/,/}/s/.*"version": *"\([^"]*\)".*/\1/p' natives/toolchains.json)
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" > /dev/null
+          echo "ANDROID_NDK=$ANDROID_HOME/ndk/$version" >> "$GITHUB_ENV"
       - name: Browser for the page smoke test
         if: matrix.rid == 'browser-wasm'
         run: npm ci --prefix web/tests
@@ -133,14 +180,14 @@ jobs:
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
-          case "${{ matrix.rid }}" in
-            linux-x64) gates=files,exports,layout,smoke,tests ;;
-            browser-wasm) gates=files,exports,layout,smoke,browser-page,tests ;;
+          case "${{ matrix.rid }}/${{ runner.os }}" in
+            linux-x64/*|win-x64/Windows) gates=files,exports,layout,smoke,tests ;;
+            browser-wasm/*) gates=files,exports,layout,smoke,browser-page,tests ;;
             *) gates=files,exports ;;
           esac
           dotnet "$RUNNER_TEMP/natives/natives.dll" verify "${{ matrix.library }}" "${{ matrix.rid }}" --gates "$gates" | tee -a "$GITHUB_STEP_SUMMARY"
           cd "artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}"
-          sha256sum -c SHA256SUMS > /dev/null
+          if command -v sha256sum > /dev/null; then sha256sum -c SHA256SUMS > /dev/null; else shasum -a 256 -c SHA256SUMS > /dev/null; fi
           {
             echo "### ${{ matrix.library }} ${{ matrix.rid }} $([ '${{ steps.cache.outputs.cache-hit }}' = true ] && echo '(cached)')"; echo
             echo '```'; cat build.json; echo '```'
@@ -164,7 +211,7 @@ jobs:
           subject-checksums: artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}/SHA256SUMS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: natives-${{ matrix.library }}-${{ matrix.rid }}
+          name: ${{ inputs.prefix || 'natives' }}-${{ matrix.library }}-${{ matrix.rid }}
           path: artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}
           retention-days: 7
 
@@ -197,19 +244,21 @@ jobs:
       # The browser runtimes made by the runtime jobs: the value check links them instead of building them again.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: natives-*-browser-wasm
+          pattern: ${{ inputs.prefix || 'natives' }}-*-browser-wasm
           path: ${{ runner.temp }}/runtimes
       - name: Generate and check
+        env:
+          PREFIX: ${{ inputs.prefix || 'natives' }}
+          RUNTIMES: ${{ needs.plan.outputs.runtimes }}
         run: |
           natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
-          for dir in "$RUNNER_TEMP"/runtimes/natives-*-browser-wasm; do
+          for dir in "$RUNNER_TEMP/runtimes/$PREFIX"-*-browser-wasm; do
             [ -d "$dir" ] || continue
-            library=$(basename "$dir"); library=${library#natives-}; library=${library%-browser-wasm}
+            library=$(basename "$dir"); library=${library#"$PREFIX"-}; library=${library%-browser-wasm}
             mkdir -p "artifacts/natives/$library" && mv "$dir" "artifacts/natives/$library/browser-wasm"
           done
-          for manifest in natives/*/native.json; do
-            grep -q '^  "bindings": {' "$manifest" || continue
-            library=$(basename "$(dirname "$manifest")")
+          for library in $(echo "$RUNTIMES" | jq -r '.[].library' | sort -u); do
+            grep -q '^  "bindings": {' "natives/$library/native.json" || continue
             natives generate "$library" --check | tee -a "$GITHUB_STEP_SUMMARY"
             natives values "$library" | tee -a "$GITHUB_STEP_SUMMARY"
           done
@@ -231,11 +280,13 @@ jobs:
           global-json-file: global.json
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
-          pattern: natives-*
+          pattern: ${{ inputs.prefix || 'natives' }}-*
           path: ${{ runner.temp }}/runtimes
       - name: Verify and pack
         env:
+          PREFIX: ${{ inputs.prefix || 'natives' }}
           RUNTIMES: ${{ needs.plan.outputs.runtimes }}
+          SKIPPED: ${{ needs.plan.outputs.skipped }}
           RESULT: ${{ needs.runtime.result }}
           BINDINGS: ${{ needs.bindings.result }}
         run: |
@@ -245,16 +296,23 @@ jobs:
           natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
           for row in $(echo "$RUNTIMES" | jq -r '.[] | "\(.library)/\(.rid)"'); do
             mkdir -p "artifacts/natives/$(dirname "$row")"
-            mv "$RUNNER_TEMP/runtimes/natives-${row/\//-}" "artifacts/natives/$row"
+            mv "$RUNNER_TEMP/runtimes/$PREFIX-${row/\//-}" "artifacts/natives/$row"
           done
           { echo "### Native packages"; echo; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          # A family with a runtime left out (macOS runners off) is not packed: a package carries all its runtimes.
           for library in $(echo "$RUNTIMES" | jq -r '.[].library' | sort -u); do
-            natives pack "$library" --out "$RUNNER_TEMP/packages" | tee -a "$GITHUB_STEP_SUMMARY"
+            for family in $(echo "$RUNTIMES" | jq -r --arg l "$library" '[.[] | select(.library == $l) | .family] | unique[]'); do
+              if echo "$SKIPPED" | jq -e --arg l "$library" --arg f "$family" 'any(.[]; .library == $l and .family == $f)' > /dev/null; then
+                echo "$library $family: not packed (a runtime of it was not made)" | tee -a "$GITHUB_STEP_SUMMARY"
+                continue
+              fi
+              natives pack "$library" --family "$family" --out "$RUNNER_TEMP/packages" | tee -a "$GITHUB_STEP_SUMMARY"
+            done
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: natives-packages
+          name: ${{ inputs.prefix || 'natives' }}-packages
           path: ${{ runner.temp }}/packages
           retention-days: 7
       - if: inputs.evidence

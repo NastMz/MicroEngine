@@ -29,6 +29,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             entry,
             toolchain = entry.Build is { } build ? toolchains.Describe(build.Toolchain) : null,
             companion = CompanionInputs(rid),
+            project = entry.Build?.Project is { } project ? ProjectInputs(project) : null,
         };
         return $"{manifest.Name}-{rid}-{manifest.Upstream.Commit[..12]}-{Hashing.Sha256(JsonText.Canonical(inputs))[..16]}";
     }
@@ -55,7 +56,8 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             var build = entry.Build!;
             toolchain = toolchains.Describe(build.Toolchain);
             packages = Compile(rid, build, stage);
-            if (manifest.Companion is { } companion && companion.Runtimes.Contains(rid)) BuildCompanion(companion, rid, build, stage);
+            // A recipe with a project of its own builds and links the companion itself.
+            if (manifest.Companion is { } companion && companion.Runtimes.Contains(rid) && build.Project is null) BuildCompanion(companion, rid, build, stage);
         }
         if (!File.Exists(Path.Combine(stage, "LICENSE.txt"))) File.Copy(Path.Combine(Sources(), manifest.Upstream.License), Path.Combine(stage, "LICENSE.txt"));
         CheckGlibc(stage);
@@ -105,18 +107,62 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
         var tree = Path.Combine(work, "build", manifest.Name, rid);
         if (Directory.Exists(tree)) Directory.Delete(tree, recursive: true);
         Directory.CreateDirectory(tree);
+        var project = build.Project is { } p ? Path.Combine(manifest.Directory, p) : null;
         var defines = CacheEntries(build);
+        if (project is not null && build.Toolchain != "linux-container") defines.Add($"-DNATIVES_SOURCE_DIR={Slash(sources)}");
+        var cmake = Tools.CMake();
+        var flags = PrefixMaps(Slash(sources), project is null ? null : Slash(project));
         switch (build.Toolchain)
         {
             case "emscripten":
-                BuildEmscripten(sources, tree, build, defines);
-                foreach (var (name, path) in build.Outputs) Fetcher.Copy(Path.Combine(tree, path), Path.Combine(stage, name));
-                return null;
+                BuildEmscripten(project ?? sources, tree, build, defines, flags);
+                break;
             case "linux-container":
-                return BuildInContainer(sources, tree, build, defines, stage);
+                return BuildInContainer(sources, project, tree, build, defines, stage);
+            case "msvc":
+                if (!toolchains.Msvc.Platforms.TryGetValue(rid, out var platform)) throw new NativesException($"toolchains.json has no msvc platform for {rid}.");
+                Shell.Run(cmake, ["-S", Slash(project ?? sources), "-B", Slash(tree), "-A", platform, .. defines]);
+                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType]);
+                break;
+            case "android-ndk":
+            {
+                var ndk = toolchains.AndroidNdk;
+                if (!ndk.Abis.TryGetValue(rid, out var abi)) throw new NativesException($"toolchains.json has no Android ABI for {rid}.");
+                Shell.Run(cmake, ["-S", Slash(project ?? sources), "-B", Slash(tree), "-G", "Ninja", $"-DCMAKE_MAKE_PROGRAM={Slash(Tools.Ninja())}",
+                    $"-DCMAKE_TOOLCHAIN_FILE={Slash(Path.Combine(ndk.Root(), "build", "cmake", "android.toolchain.cmake"))}",
+                    $"-DANDROID_ABI={abi}", $"-DANDROID_PLATFORM=android-{ndk.Platform}", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
+                    $"-DCMAKE_BUILD_TYPE={build.BuildType}", $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}", .. defines]);
+                Shell.Run(cmake, ["--build", Slash(tree)]);
+                break;
+            }
+            case "apple":
+            {
+                var apple = toolchains.Apple;
+                if (!apple.DeploymentTargets.TryGetValue(rid, out var target)) throw new NativesException($"toolchains.json has no Apple deployment target for {rid}.");
+                var arch = rid.EndsWith("-x64", StringComparison.Ordinal) ? "x86_64" : "arm64";
+                List<string> system = rid.StartsWith("ios", StringComparison.Ordinal)
+                    ? ["-DCMAKE_SYSTEM_NAME=iOS", $"-DCMAKE_OSX_SYSROOT={(rid.StartsWith("iossimulator", StringComparison.Ordinal) ? "iphonesimulator" : "iphoneos")}"]
+                    : [];
+                var env = apple.Environment();
+                Shell.Run(cmake, ["-S", Slash(project ?? sources), "-B", Slash(tree), .. system, $"-DCMAKE_OSX_ARCHITECTURES={arch}",
+                    $"-DCMAKE_OSX_DEPLOYMENT_TARGET={target}", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
+                    $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}", .. defines], env: env);
+                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType], env: env);
+                break;
+            }
             default:
                 throw new NativesException($"toolchain {build.Toolchain} cannot build here.");
         }
+        foreach (var (name, path) in build.Outputs) Fetcher.Copy(Path.Combine(tree, path), Path.Combine(stage, name));
+        return null;
+    }
+
+    /// <summary>A recipe's own project, by content: a change to it changes the key.</summary>
+    object ProjectInputs(string project)
+    {
+        var dir = Path.Combine(manifest.Directory, project);
+        return Directory.GetFiles(dir, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .ToDictionary(f => Path.GetRelativePath(dir, f).Replace('\\', '/'), f => Hashing.Sha256(File.ReadAllText(f).ReplaceLineEndings("\n")));
     }
 
     /// <summary>The companion's sources and header, by content, when the runtime builds it.</summary>
@@ -152,7 +198,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
 
             """);
         var tree = Path.Combine(project, "build");
-        BuildEmscripten(project, tree, build with { Options = [], Disabled = [] }, []);
+        BuildEmscripten(project, tree, build with { Options = [], Disabled = [] }, [], PrefixMaps(Slash(project), null));
         Fetcher.Copy(Path.Combine(tree, companion.Library + ".a"), Path.Combine(stage, companion.Library + ".a"));
     }
 
@@ -160,7 +206,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
     internal static List<string> CacheEntries(BuildRecipe build) =>
         [.. build.Options.Select(o => $"-D{o.Key}={o.Value}"), .. build.Disabled.Select(d => $"-D{d.Option}=OFF")];
 
-    internal void BuildEmscripten(string sources, string tree, BuildRecipe build, List<string> defines)
+    internal void BuildEmscripten(string sources, string tree, BuildRecipe build, List<string> defines, string flags)
     {
         var (sdk, node, python, cache) = toolchains.Emscripten.Packs();
         var exe = OperatingSystem.IsWindows() ? ".exe" : "";
@@ -184,24 +230,26 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
         Shell.Run(cmake, [
             "-S", Slash(sources), "-B", Slash(tree), "-G", "Ninja", $"-DCMAKE_MAKE_PROGRAM={Slash(Tools.Ninja())}",
             $"-DCMAKE_TOOLCHAIN_FILE={Slash(Path.Combine(sdk, "emscripten", "cmake", "Modules", "Platform", "Emscripten.cmake"))}",
-            $"-DCMAKE_BUILD_TYPE={build.BuildType}", $"-DCMAKE_C_FLAGS={PrefixMap(Slash(sources))}", $"-DCMAKE_CXX_FLAGS={PrefixMap(Slash(sources))}",
+            $"-DCMAKE_BUILD_TYPE={build.BuildType}", $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}",
             .. defines], env: env);
         Shell.Run(cmake, ["--build", Slash(tree)], env: env);
     }
 
-    List<string> BuildInContainer(string sources, string tree, BuildRecipe build, List<string> defines, string stage)
+    List<string> BuildInContainer(string sources, string? project, string tree, BuildRecipe build, List<string> defines, string stage)
     {
         var container = toolchains.LinuxContainer;
         var script = new List<string>(container.Setup);
         if (build.Packages.Count > 0) script.Add(container.Install.Replace("{packages}", string.Join(' ', build.Packages.Select(Sh))));
-        script.Add(string.Join(' ', new[] { "cmake", "-S", "/src", "-B", "/build", "-G", "Ninja", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
-            $"-DCMAKE_C_FLAGS={PrefixMap("/src")}", $"-DCMAKE_CXX_FLAGS={PrefixMap("/src")}" }.Concat(defines).Select(Sh)));
+        var flags = PrefixMaps("/src", project is null ? null : "/project");
+        script.Add(string.Join(' ', new[] { "cmake", "-S", project is null ? "/src" : "/project", "-B", "/build", "-G", "Ninja", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
+            $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}" }.Concat(defines).Concat(project is null ? [] : ["-DNATIVES_SOURCE_DIR=/src"]).Select(Sh)));
         script.Add("cmake --build /build");
         // Copied inside the container with links followed: a library's versioned name and its links become one file.
         foreach (var (name, path) in build.Outputs) script.Add($"cp -RL {Sh("/build/" + path)} {Sh("/out/" + name)}");
         script.Add($"{container.PackageList} > /out/.packages");
         if (!OperatingSystem.IsWindows()) script.Add($"chown -R {Shell.Run("id", ["-u"], capture: true).Trim()}:{Shell.Run("id", ["-g"], capture: true).Trim()} /out /build");
-        Shell.Run(Tools.Docker(), ["run", "--rm", "-v", $"{sources}:/src:ro", "-v", $"{tree}:/build", "-v", $"{stage}:/out",
+        List<string> mounts = project is null ? [] : ["-v", $"{project}:/project:ro"];
+        Shell.Run(Tools.Docker(), ["run", "--rm", "-v", $"{sources}:/src:ro", .. mounts, "-v", $"{tree}:/build", "-v", $"{stage}:/out",
             container.Image, "bash", "-euo", "pipefail", "-c", string.Join(" && ", script)]);
         var list = Path.Combine(stage, ".packages");
         var packages = File.ReadAllLines(list).Where(l => l.Length > 0).Order(StringComparer.Ordinal).ToList();
@@ -235,7 +283,9 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
         return log;
     }
 
-    string PrefixMap(string sources) => $"-ffile-prefix-map={sources}={manifest.Name}";
+    /// <summary>No build machine's path in the binaries: the sources and the recipe's project are mapped to fixed names.</summary>
+    string PrefixMaps(string sources, string? project) =>
+        $"-ffile-prefix-map={sources}={manifest.Name}" + (project is null ? "" : $" -ffile-prefix-map={project}={manifest.Name}-project");
 
     /// <summary>Linux libraries must not need a newer C library than the oldest MicroEngine supports.</summary>
     void CheckGlibc(string stage)

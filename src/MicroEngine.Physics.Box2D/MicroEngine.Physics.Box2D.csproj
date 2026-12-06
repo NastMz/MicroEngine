@@ -1,13 +1,15 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The Box2D v3 backend of IPhysicsWorld2D (Box2DPhysicsWorld2D) over the native me_box2d layer in native/, which
-       native/build.sh builds for each runtime identifier into artifacts/box2d/<rid>/ (CI: .github/workflows/box2d.yml).
+  <!-- The Box2D v3 backend of IPhysicsWorld2D (Box2DPhysicsWorld2D) over the native me_box2d layer, Box2D's companion
+       in natives/box2d, which the natives driver builds for each runtime identifier into artifacts/natives/box2d/<rid>/
+       (its "build box2d <rid>" command, natives/README.md; CI: .github/workflows/box2d.yml).
        It references only the physics contract, the scene world and the kernel (the architecture test checks it).
 
        An optional SDK package (ADR 0051), released with the others: it packs only when asked
-       (-p:MicroEngineBox2DPackage=true; sdk.yml does), from MicroEngine.Physics.Box2D.nuspec: runtimes/<rid>/native/ for every runtime
-       built and, for browser builds, the two static archives the buildTransitive targets add as NativeFileReference.
-         -p:MicroEngineBox2DNatives=<dir>          where the per-runtime folders are (default: artifacts/box2d)
-         -p:MicroEngineBox2DRequireNatives=true    fail the pack when a runtime of NativeRuntime is missing
+       (-p:MicroEngineBox2DPackage=true; sdk.yml does), from MicroEngine.Physics.Box2D.nuspec: the files of NativeFile
+       below in runtimes/<rid>/native/ for every runtime built (the static archives of browser and iOS builds are added
+       to the app's link by the buildTransitive targets) and Box2D's licence from the runtimes.
+         -p:MicroEngineBox2DNatives=<dir>          where the per-runtime folders are (default: artifacts/natives/box2d)
+         -p:MicroEngineBox2DRequireNatives=true    fail the pack when a file of NativeFile is missing
        Builds inside the repository copy the native library of the build machine's runtime (or of RuntimeIdentifier)
        next to the assembly, so tests and samples load it directly. -->
   <PropertyGroup>
@@ -15,7 +17,7 @@
     <Description>MicroEngine Box2D v3 physics backend: dynamic bodies, rotation, round and polygon shapes, continuous collision and one-way platforms behind the engine's 2D physics contract. Optional: the tile backend in MicroEngine needs no extra package.</Description>
     <IsPackable Condition="'$(MicroEngineBox2DPackage)' != 'true'">false</IsPackable>
     <IsAotCompatible>true</IsAotCompatible>
-    <MicroEngineBox2DNatives Condition="'$(MicroEngineBox2DNatives)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/box2d'))</MicroEngineBox2DNatives>
+    <MicroEngineBox2DNatives Condition="'$(MicroEngineBox2DNatives)' == ''">$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)../../artifacts/natives/box2d'))</MicroEngineBox2DNatives>
     <MicroEngineBox2DNatives>$([MSBuild]::EnsureTrailingSlash('$(MicroEngineBox2DNatives)'))</MicroEngineBox2DNatives>
     <_Box2DHostRid Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</_Box2DHostRid>
     <_Box2DHostRid Condition="'$(_Box2DHostRid)' == ''">$(NETCoreSdkRuntimeIdentifier)</_Box2DHostRid>
@@ -36,16 +38,18 @@
     <InternalsVisibleTo Include="MicroEngine.Physics.Box2D.Tests" />
   </ItemGroup>
 
-  <!-- The runtimes the package must carry (MicroEngineBox2DRequireNatives) and each one's main native asset. -->
+  <!-- Every file the package carries, by runtime: the outputs natives/box2d/native.json builds (a test compares the
+       two lists). MicroEngineBox2DRequireNatives fails the pack when one is missing. -->
   <ItemGroup>
-    <NativeRuntime Include="win-x64" Primary="me_box2d.dll" />
-    <NativeRuntime Include="linux-x64" Primary="libme_box2d.so" />
-    <NativeRuntime Include="osx-arm64" Primary="libme_box2d.dylib" />
-    <NativeRuntime Include="osx-x64" Primary="libme_box2d.dylib" />
-    <NativeRuntime Include="android-arm64" Primary="libme_box2d.so" />
-    <NativeRuntime Include="android-x64" Primary="libme_box2d.so" />
-    <NativeRuntime Include="ios-arm64" Primary="libme_box2d.a" />
-    <NativeRuntime Include="browser-wasm" Primary="me_box2d.a" />
+    <NativeFile Include="win-x64/me_box2d.dll" />
+    <NativeFile Include="linux-x64/libme_box2d.so" />
+    <NativeFile Include="osx-arm64/libme_box2d.dylib" />
+    <NativeFile Include="osx-x64/libme_box2d.dylib" />
+    <NativeFile Include="android-arm64/libme_box2d.so" />
+    <NativeFile Include="android-x64/libme_box2d.so" />
+    <NativeFile Include="ios-arm64/libme_box2d.a;ios-arm64/libbox2d.a" />
+    <NativeFile Include="iossimulator-arm64/libme_box2d.a;iossimulator-arm64/libbox2d.a" />
+    <NativeFile Include="browser-wasm/me_box2d.a;browser-wasm/box2d.a" />
   </ItemGroup>
   <!-- The build machine's own runtime, next to the assembly (and so next to every project that references this one). -->
   <ItemGroup>
@@ -53,17 +57,21 @@
           CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" Visible="false" Pack="false" />
   </ItemGroup>
 
-  <!-- The package's nuspec: the template with one <file> per native library that was built (a runtime not built is
-       left out unless MicroEngineBox2DRequireNatives), written into obj/ for the pack. -->
+  <!-- The package's nuspec: the template with one <file> per NativeFile that was built (a runtime not built is left out
+       unless MicroEngineBox2DRequireNatives) and Box2D's licence, written into obj/ for the pack. -->
   <Target Name="_Box2DNuspec" BeforeTargets="_CalculateInputsOutputsForPack;GenerateNuspec" Condition="'$(MicroEngineBox2DPackage)' == 'true'">
     <ItemGroup>
-      <_Box2DMissing Include="@(NativeRuntime)" Condition="'$(MicroEngineBox2DRequireNatives)' == 'true' and !Exists('$(MicroEngineBox2DNatives)%(Identity)/%(Primary)')" />
-      <_Box2DNativeFile Include="$(MicroEngineBox2DNatives)**/*.dll;$(MicroEngineBox2DNatives)**/*.so;$(MicroEngineBox2DNatives)**/*.dylib;$(MicroEngineBox2DNatives)**/*.a" />
-      <_Box2DNativeFile Update="@(_Box2DNativeFile)" Runtime="$([System.String]::Copy('%(RecursiveDir)').TrimEnd('/\'))" />
+      <_Box2DMissing Include="@(NativeFile)" Condition="'$(MicroEngineBox2DRequireNatives)' == 'true' and !Exists('$(MicroEngineBox2DNatives)%(Identity)')" />
+      <_Box2DNativeFile Include="@(NativeFile->'$(MicroEngineBox2DNatives)%(Identity)')" Condition="Exists('$(MicroEngineBox2DNatives)%(Identity)')" />
+      <_Box2DNativeFile Update="@(_Box2DNativeFile)" Runtime="$([System.IO.Path]::GetFileName($([System.IO.Path]::GetDirectoryName('%(FullPath)'))))" />
+      <_Box2DLicense Include="$(MicroEngineBox2DNatives)*/LICENSE.txt" />
     </ItemGroup>
-    <Error Condition="'@(_Box2DMissing)' != ''" Text="Box2D natives missing for @(_Box2DMissing) under $(MicroEngineBox2DNatives) (native/build.sh, or the box2d-&lt;rid&gt; artifacts of the box2d workflow)." />
+    <Error Condition="'@(_Box2DMissing)' != ''" Text="Box2D natives missing under $(MicroEngineBox2DNatives): @(_Box2DMissing) (natives build box2d, or the natives-box2d-&lt;rid&gt; artifacts of the box2d workflow)." />
+    <Error Condition="'@(_Box2DNativeFile)' == '' or '@(_Box2DLicense)' == ''" Text="No Box2D runtime under $(MicroEngineBox2DNatives): build one with the natives driver (natives build box2d &lt;rid&gt;)." />
     <PropertyGroup>
-      <_Box2DFiles>@(_Box2DNativeFile->'&lt;file src=&quot;%(FullPath)&quot; target=&quot;runtimes/%(Runtime)/native&quot; /&gt;', ' ')</_Box2DFiles>
+      <_Box2DLicenses>@(_Box2DLicense->'%(FullPath)')</_Box2DLicenses>
+      <_Box2DLicenseFile>$(_Box2DLicenses.Split(';')[0])</_Box2DLicenseFile>
+      <_Box2DFiles>@(_Box2DNativeFile->'&lt;file src=&quot;%(FullPath)&quot; target=&quot;runtimes/%(Runtime)/native&quot; /&gt;', ' ') &lt;file src=&quot;$(_Box2DLicenseFile)&quot; target=&quot;LICENSE-box2d.txt&quot; /&gt;</_Box2DFiles>
       <_Box2DNuspecText>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)/MicroEngine.Physics.Box2D.nuspec').Replace('&lt;!-- natives --&gt;', '$(_Box2DFiles)'))</_Box2DNuspecText>
       <NuspecProperties>version=$(PackageVersion);commit=$(SourceRevisionId);out=$([MSBuild]::NormalizeDirectory('$(MSBuildProjectDirectory)', '$(OutputPath)'));project=$([MSBuild]::EnsureTrailingSlash('$(MSBuildProjectDirectory)'))</NuspecProperties>
     </PropertyGroup>

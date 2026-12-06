@@ -1,7 +1,10 @@
 <Project>
-  <!-- MicroEngine.Physics.Box2D in browser builds: Box2D and the me_box2d layer are static WebAssembly archives linked
-       into dotnet.native.wasm (the browser build binds [LibraryImport("me_box2d")] to the archive named me_box2d.a).
-       Other runtimes load runtimes/<rid>/native/ from the package as usual. -->
+  <!-- MicroEngine.Physics.Box2D where its natives are static archives. Other runtimes load runtimes/<rid>/native/ from
+       the package as usual.
+         browser-wasm: Box2D and the me_box2d layer are linked into dotnet.native.wasm (the browser build binds
+         [LibraryImport("me_box2d")] to the archive named me_box2d.a).
+         ios-arm64, iossimulator-arm64: both archives are linked into the app, whole (ForceLoad: the layer and Box2D's
+         API are reached only through P/Invoke); the package resolves "me_box2d" to the main program on iOS. -->
   <ItemGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <NativeFileReference Include="$(MSBuildThisFileDirectory)../runtimes/browser-wasm/native/me_box2d.a" />
     <NativeFileReference Include="$(MSBuildThisFileDirectory)../runtimes/browser-wasm/native/box2d.a" />
@@ -9,4 +12,8 @@
   <PropertyGroup Condition="'$(RuntimeIdentifier)' == 'browser-wasm'">
     <WasmBuildNative>true</WasmBuildNative>
   </PropertyGroup>
+  <ItemGroup Condition="'$(RuntimeIdentifier)' == 'ios-arm64' or '$(RuntimeIdentifier)' == 'iossimulator-arm64'">
+    <NativeReference Include="$(MSBuildThisFileDirectory)../runtimes/$(RuntimeIdentifier)/native/libme_box2d.a" Kind="Static" ForceLoad="true" />
+    <NativeReference Include="$(MSBuildThisFileDirectory)../runtimes/$(RuntimeIdentifier)/native/libbox2d.a" Kind="Static" ForceLoad="true" />
+  </ItemGroup>
 </Project>

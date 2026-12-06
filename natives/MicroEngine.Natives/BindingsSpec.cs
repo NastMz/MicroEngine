@@ -101,7 +101,10 @@ internal sealed record CompanionSpec
     public required List<string> Sources { get; init; }
     /// <summary>The header that declares what the companion exports, relative to the manifest's folder.</summary>
     public required string Header { get; init; }
-    /// <summary>The runtimes the companion is built for; its bindings are marked as supported on those platforms only.</summary>
+    /// <summary>
+    /// The runtimes the companion is built for; its bindings are marked as supported on those platforms only. A runtime
+    /// whose recipe has a project of its own builds the companion there (linked with the library), any toolchain.
+    /// </summary>
     public required List<string> Runtimes { get; init; }
 
     public void Validate(List<string> errors, Manifest manifest)
@@ -118,7 +121,8 @@ internal sealed record CompanionSpec
         {
             if (!manifest.Runtimes.TryGetValue(rid, out var entry)) errors.Add($"companion.runtimes: {manifest.Name} has no runtime {rid}.");
             else if (entry.Build is null) errors.Add($"companion.runtimes: {rid} uses an official artifact; a companion is built only with a runtime the driver builds.");
-            else if (entry.Build.Toolchain != "emscripten") errors.Add($"companion.runtimes: {rid} builds with {entry.Build.Toolchain}; the driver builds companions with Emscripten only.");
+            else if (entry.Build.Toolchain != "emscripten" && entry.Build.Project is null)
+                errors.Add($"companion.runtimes: {rid} builds with {entry.Build.Toolchain}; the driver builds companions with Emscripten only, and other toolchains through the recipe's own project.");
         }
     }
 }

@@ -50,6 +50,19 @@ kinematic tile scenario every demo plays 3 to 4.6 times slower than the tile bac
 ## Amendment (2026-11-19): joints and dynamics
 
 [ADR 0068](0068-physics-contract-version-2.md): the package declares `PhysicsCapabilities.Joints` and implements the
-contract's dynamics members. Its native layer is version 3; the managed assembly refuses a library of another
-version, so both always come from the same package version. It still declares neither `TileGeometry` nor
+contract's dynamics members. Its native layer carries a version, `ME_API_VERSION` in
+`natives/box2d/companion/me_box2d.h` (7 since the later layer additions; this record said 3 when it was written); the
+managed assembly refuses a library of another version, so both always come from the same package version. It still declares neither `TileGeometry` nor
 `MovingSolids`.
+
+## Amendment (2026-12-05): the common native pipeline
+
+ADR 0084, NATIVES-B1: Box2D's natives are made by the natives driver like every native dependency. Box2D's manifest
+(`natives/box2d/native.json`) replaces `native/box2d.env` and `native/build.sh`, and its companion project
+(`natives/box2d/companion/`) holds the me_box2d layer. `box2d.yml` makes them through `natives.yml` and checks them
+with the pipeline's gates (files, exports, layouts, smoke calls, Box2D's unit tests); the C self-test is gone, and the
+cross-runtime determinism hash is the backend's pinned test, which every runtime that runs the tests compares itself
+with. The release path (`sdk.yml`) runs all of it before it packs. Linux builds in the pinned AlmaLinux 9 container
+(glibc 2.34), and the package carries `iossimulator-arm64` and links its iOS archives into the app
+(`NativeReference`). Upgrading Box2D stays deliberate: a manifest change, the pinned hash updated when every runtime
+agrees on it, and a release-notes entry.
