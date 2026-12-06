@@ -76,6 +76,12 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **`microengine package web` has no `--sdl-wasm` option.** SDL for browsers comes with the
   `MicroEngine.Native.SDL3.Browser` package, which `MicroEngine.Sdl` brings.
 
+### Interface
+
+- **The achievement list allocates nothing from its first frame.** `AchievementList` writes its counts ("3/8") without
+  an interpolated string, which boxed each number while the runtime had not yet optimized that code, as in the first
+  seconds of a game.
+
 ### Box2D physics on more systems
 
 - **iOS builds link Box2D by themselves.** `MicroEngine.Physics.Box2D` adds its static libraries to an iOS build
