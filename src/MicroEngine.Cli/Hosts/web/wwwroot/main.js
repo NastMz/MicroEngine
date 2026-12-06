@@ -87,7 +87,9 @@ const storageImports = {
 };
 
 // Audio: the game's mixer renders on this thread, once per frame, up to 100 ms ahead, and the page plays what it
-// rendered through an AudioWorklet (audio-worklet.js) on Web Audio's own thread. The AudioContext is created when the
+// rendered through an AudioWorklet (audio-worklet.js) on Web Audio's own thread. A sound that starts is added into the
+// audio already queued, a margin after what the worklet is playing (soundReach), so it is not heard after the whole
+// queue. The AudioContext is created when the
 // game starts, which happens inside the click or key press that starts it, so browsers let it play. If a browser still
 // holds it suspended, every later key or click resumes it and a button says why the game is silent. A hidden page
 // suspends it (below).
@@ -96,6 +98,16 @@ function soundPlayed() {
   const r = sound.report;
   const since = Math.max(0, sound.ctx.currentTime - r.time) * sound.ctx.sampleRate;
   return Math.min(sound.written, r.played + since);
+}
+// Frames between what the worklet has played and the first frame an addition still reaches: the output's own period
+// (baseLatency, in which the browser renders several quanta at once) plus two render quanta for the message.
+function soundReach() {
+  const margin = Math.ceil((sound.ctx.baseLatency || 0.01) * sound.ctx.sampleRate) + 256;
+  return Math.min(sound.written, soundPlayed() + margin);
+}
+function soundPost(message, transfer) {
+  if (sound.node) sound.node.port.postMessage(message, transfer);
+  else sound.pending.push([message, transfer]);
 }
 function soundClear() {
   sound.node?.port.postMessage('clear');
@@ -113,7 +125,7 @@ const audioImports = {
         sound.node = new AudioWorkletNode(sound.ctx, 'microengine-sink', { numberOfInputs: 0, outputChannelCount: [channels] });
         sound.node.port.onmessage = e => { sound.report = e.data; };
         sound.node.connect(sound.ctx.destination);
-        for (const chunk of sound.pending) sound.node.port.postMessage(chunk, [chunk.buffer]);
+        for (const [message, transfer] of sound.pending) sound.node.port.postMessage(message, transfer);
         sound.pending = [];
       }, e => console.error(e));
     }
@@ -124,9 +136,15 @@ const audioImports = {
     const bytes = view.slice(); // copied out of the runtime's memory before the call returns
     const chunk = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
     sound.written += chunk.length / 2;
-    if (sound.node) sound.node.port.postMessage(chunk, [chunk.buffer]);
-    else sound.pending.push(chunk);
+    soundPost(chunk, [chunk.buffer]);
   },
+  // Adds interleaved samples into the queue from a written frame on (frames played by then are dropped).
+  add(frame, view) {
+    const bytes = view.slice();
+    const samples = new Float32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4);
+    soundPost({ at: frame, samples }, [samples.buffer]);
+  },
+  reach: () => sound.ctx ? Math.floor(soundReach()) : 0,
   buffered: () => sound.ctx ? Math.max(0, Math.round(sound.written - soundPlayed())) : 0,
   stop: soundClear,
 };
@@ -361,6 +379,7 @@ window.microengine = {
   captures: () => exports?.WebHost.Captures() ?? [],
   capture: name => exports?.WebHost.CaptureData(name) ?? '',
   controls: () => exports?.WebHost.Controls() ?? '',
+  presses: () => exports?.WebHost.Presses() ?? '',
 };
 
 async function load() {

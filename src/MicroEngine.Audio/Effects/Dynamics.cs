@@ -68,6 +68,13 @@ public sealed class Limiter : AudioEffect
     /// <inheritdoc/>
     protected override void Reset() => _gain = 1;
 
+    /// <summary>
+    /// Rendering thread: the limiter ended its last block letting samples through unchanged, at full scale or above. A
+    /// sound added afterwards to what it let through is then what it would have let through, while the sum stays within
+    /// full scale.
+    /// </summary>
+    internal bool Passing => _gain >= 1 && _ceiling >= 1;
+
     /// <inheritdoc/>
     protected override void Process(Span<float> buffer)
     {

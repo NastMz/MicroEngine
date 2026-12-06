@@ -41,6 +41,14 @@ What a storage knows about one of its slots without reading the save in it.
 
 ### Interfaces
 
+ [IAudioOverlaySink](MicroEngine.Platform.IAudioOverlaySink.md)
+
+A sink whose queue can still be added to: audio rendered earlier and not played yet accepts samples mixed into it.
+A sink that queues far ahead of its device (browsers: the page renders once per frame, so its queue covers the
+longest frame) implements it, and the engine's mixer starts a new sound in the queued audio, at the first frame it
+still reaches, instead of after everything queued: the queue keeps playback safe from slow frames, and a sound waits
+only for [OverlayFrom](MicroEngine.Platform.IAudioOverlaySink.md#MicroEngine_Platform_IAudioOverlaySink_OverlayFrom), not for the whole queue.
+
  [IAudioSink](MicroEngine.Platform.IAudioSink.md)
 
 A PCM audio output, version 1 of the contract: the engine's one mixer renders, the sink plays. The sink chooses the
