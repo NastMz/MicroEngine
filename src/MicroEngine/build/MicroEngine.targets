@@ -131,6 +131,54 @@
     </ItemGroup>
   </Target>
 
+  <!-- Shader graphs (docs/guide/shader-graphs.md): with <MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>, each
+       build of the game runs `microengine shaders` on it: the graphs it declares in C# (public static ShaderGraph fields
+       and properties), the *.shadergraph.json files and HLSL in Shaders/ become .shader files in
+       MicroEngineContentDir/shaders, which are copied next to the executable at once and are content like any other.
+       It runs again when the assembly or a file in Shaders/ changes; the tool rewrites only files whose bytes change.
+       MicroEngineTool is the command that runs the tool (default: microengine, the global tool). Compiling needs x64
+       Windows (DXC); elsewhere the build says so and uses the .shader files already in the content, which you commit. -->
+  <PropertyGroup>
+    <MicroEngineShaderGraphs Condition="'$(MicroEngineShaderGraphs)' == ''">false</MicroEngineShaderGraphs>
+    <MicroEngineTool Condition="'$(MicroEngineTool)' == ''">microengine</MicroEngineTool>
+    <_MicroEngineShaderStamp>$(IntermediateOutputPath)microengine-shader-graphs.stamp</_MicroEngineShaderStamp>
+  </PropertyGroup>
+
+  <Target Name="_MicroEngineShaderGraphInputs" Condition="'$(_MicroEngineGame)' == 'true' and '$(MicroEngineShaderGraphs)' == 'true'">
+    <ItemGroup>
+      <_MicroEngineShaderSource Include="$(MSBuildProjectDirectory)/Shaders/*.hlsl;$(MSBuildProjectDirectory)/Shaders/*.shadergraph.json" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="MicroEngineCompileShaderGraphs" AfterTargets="Build" DependsOnTargets="_MicroEngineShaderGraphInputs"
+          Condition="'$(_MicroEngineGame)' == 'true' and '$(MicroEngineShaderGraphs)' == 'true'"
+          Inputs="$(TargetPath);@(_MicroEngineShaderSource)" Outputs="$(_MicroEngineShaderStamp)">
+    <Message Importance="high" Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
+             Text="$(MSBuildProjectName): shader graphs compile on x64 Windows (the HLSL compiler, DXC, has Windows binaries only); this build uses the .shader files already in $(MicroEngineContentDir)shaders." />
+    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))" IgnoreExitCode="true"
+          Command="$(MicroEngineTool) shaders --source &quot;$(MSBuildProjectDirectory)/Shaders&quot; --out &quot;$(MicroEngineContentDir)shaders&quot; --assembly &quot;$(TargetPath)&quot;">
+      <Output TaskParameter="ExitCode" PropertyName="_MicroEngineShaderExit" />
+    </Exec>
+    <Warning Code="ME0020" Condition="'$(_MicroEngineShaderExit)' == '3'"
+             Text="Shader graphs were not compiled: this machine cannot run the HLSL compiler (see the message above). The build uses the .shader files already in the content." />
+    <Error Code="ME0021" Condition="'$(_MicroEngineShaderExit)' != '' and '$(_MicroEngineShaderExit)' != '0' and '$(_MicroEngineShaderExit)' != '3'"
+           Text="microengine shaders failed (exit code $(_MicroEngineShaderExit)); its message is above. If the command was not found, install the tool (dotnet tool install -g MicroEngine.Cli) or set MicroEngineTool." />
+    <MakeDir Directories="$([System.IO.Path]::GetDirectoryName('$(_MicroEngineShaderStamp)'))" Condition="'$(_MicroEngineShaderExit)' == '0' or '$(_MicroEngineShaderExit)' == ''" />
+    <Touch Files="$(_MicroEngineShaderStamp)" AlwaysCreate="true" Condition="'$(_MicroEngineShaderExit)' == '0' or '$(_MicroEngineShaderExit)' == ''" />
+    <ItemGroup>
+      <FileWrites Include="$(_MicroEngineShaderStamp)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- The compiled files reach the output folder in the build that wrote them (the content items were listed before). -->
+  <Target Name="MicroEngineCopyShaderGraphs" AfterTargets="MicroEngineCompileShaderGraphs"
+          Condition="'$(_MicroEngineGame)' == 'true' and '$(MicroEngineShaderGraphs)' == 'true'">
+    <ItemGroup>
+      <_MicroEngineCompiledShader Include="$(MicroEngineContentDir)shaders/*.shader" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_MicroEngineCompiledShader)" DestinationFolder="$(OutDir)Content/shaders" SkipUnchangedFiles="true" />
+  </Target>
+
   <!-- Checks the icon (PNG, square, 256, 512 or 1024 pixels) and wraps it in a Windows .ico: an icon directory whose single
        entry is the PNG itself, which Windows has read since Vista. No image library is needed. -->
   <UsingTask TaskName="MicroEngineWriteIcon" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
