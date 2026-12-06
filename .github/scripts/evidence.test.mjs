@@ -76,7 +76,7 @@ test('inputs: the Box2D check reads its natives, the physics it implements, its 
 
 test('inputs: the natives check reads the manifests, the driver, the web toolchain and the build settings', () => {
   for (const file of ['natives/sdl/native.json', 'natives/toolchains.json', 'natives/MicroEngine.Natives/Program.cs', 'web/toolchain.env',
-    'web/setup.sh', 'Directory.Build.props', 'global.json', '.github/workflows/natives.yml', 'newfolder/tool.cs'])
+    'web/setup.sh', 'Directory.Build.props', 'global.json', '.github/workflows/natives.yml', 'newfolder/tool.cs', 'natives/sdl/bindings/coverage.md'])
     assert.equal(isInput('natives', file), true, file);
   for (const file of ['natives/README.md', 'src/MicroEngine.Sdl/A.cs', 'tests/MicroEngine.Natives.Tests/A.cs', 'games/Alpha/Game.cs',
     'web/build.sh', 'docs/guide.md', 'site/src/page.astro', 'odd/tasks/x.md'])

@@ -135,7 +135,8 @@ WebAssembly and played ([Demo packages](#demo-packages)).
   library is linked with, daily CI itself and a path no rule knows.
 - **Natives** (`natives.yml`, [Native dependencies](#native-dependencies)) is not a column either: it runs for the
   manifests, the toolchains and the driver in `natives/` (which also run the .NET tests, for the driver's own), the
-  web toolchain, daily CI itself and a path no rule knows. Notes in `natives/` (Markdown) run nothing.
+  web toolchain, daily CI itself and a path no rule knows. Notes in `natives/` (Markdown) run nothing, except a
+  library's generated coverage report (`natives/<library>/bindings/coverage.md`), which the check compares.
 
 ### Evidence: a check runs once per content
 
@@ -583,7 +584,8 @@ them in the SDL migration, ADR 0083).
 | --- | --- |
 | `plan` | every manifest and the toolchains file are valid (`natives check`); the runtimes to make (`natives list --json`) |
 | `runtime` (one per library and runtime, all on Linux runners) | official artifacts download with their pinned SHA-256 and the named files are found in them (disk images read with 7-Zip); the other runtimes build: Linux in the pinned AlmaLinux 9 container, whose glibc 2.34 is the oldest supported, and no library may need a newer one; the browser with the .NET workload's Emscripten. Cached by `natives key` (every input of the runtime's bytes, the driver's sources included); `natives verify` and `sha256sum -c` pass on cached and new runtimes alike; artifact `natives-<library>-<rid>`, 7 days |
-| `pack` | one NuGet package per library and platform family (`Desktop`, `Browser`, `Android`, `iOS`) from runtimes whose checksums still hold; artifact `natives-packages`, 7 days; records the evidence of the check |
+| `bindings` | for each library with bindings: the committed C# bindings, the bindings project and the coverage report are what the pinned headers generate (`natives generate --check`, which also fails when a declaration is neither bound, ported nor given a reason), and every ported macro gives the value a C program built from the same headers and linked with the browser runtime prints (`natives values`) |
+| `pack` | one NuGet package per library and platform family (`Desktop`, `Browser`, `Android`, `iOS`) from runtimes whose checksums still hold, once `runtime` and `bindings` passed; artifact `natives-packages`, 7 days; records the evidence of the check |
 
 ### Browser tests
 

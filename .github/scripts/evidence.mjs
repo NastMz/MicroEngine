@@ -65,8 +65,9 @@ export const scopes = {
     && (!/^samples\//.test(file) || /^samples\/Physics(Substitution|Playground)\//.test(file))
     && (!/^web\//.test(file) || /^web\/(toolchain\.env|setup\.sh|serve\.mjs)$/.test(file)),
   // The native dependencies (natives.yml) read the manifests, the toolchains and the driver, the web toolchain the
-  // browser runtimes are built with, and the build settings; never the engine, its tests, the games or the site.
-  natives: file => !always(file) && !docs(file) && !/^(src|tests|games|samples|site|platforms|templates|sdk|benchmarks|packaging)\//.test(file)
+  // browser runtimes are built with, the build settings and the generated bindings (their coverage report too); never
+  // the engine, its tests, the games or the site.
+  natives: file => !always(file) && (!docs(file) || /^natives\/[^/]+\/bindings\//.test(file)) && !/^(src|tests|games|samples|site|platforms|templates|sdk|benchmarks|packaging)\//.test(file)
     && (!/^web\//.test(file) || /^web\/(toolchain\.env|setup\.sh)$/.test(file)),
   sdk: file => sdkSamples.test(file) || (!always(file) && !/^(docs|site|platforms|games|tests|samples)\//.test(file)
     && (!/\.md$/i.test(file) || /^(src|templates|sdk)\//.test(file) || file === 'THIRD-PARTY-NOTICES.md')),

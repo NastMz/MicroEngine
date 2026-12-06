@@ -8,8 +8,11 @@ binary, unmodified.
 | Path | What it is |
 | --- | --- |
 | `<library>/native.json` | one library: the pinned upstream revision, each runtime's official artifact or build recipe |
-| `toolchains.json` | the platforms' toolchains, pinned where the platform allows it |
+| `toolchains.json` | the platforms' toolchains and the bindings generator's targets, pinned where the platform allows it |
 | `MicroEngine.Natives/` | the driver (`natives`), a .NET program; it names no library |
+| `<library>/bindings/` | the library's C# bindings: `Generated/` and `coverage.md` are generated, the other `.cs` files port macros and inline functions by hand |
+| `<library>/companion/` | C sources a library's companion is built from (see [Bindings](#bindings)) |
+| `bindings-headers/` | the C library headers the generator parses with instead of a platform SDK's |
 
 Libraries: [`sdl`](sdl/native.json) (SDL 3, ADR 0083). No engine package consumes these natives yet: SDL moves onto
 them in the SDL migration (#261).
@@ -30,6 +33,8 @@ dotnet run --project natives/MicroEngine.Natives -- check
 | `verify <library> [rid...]` | the made runtimes still match their `SHA256SUMS` and current key |
 | `pack <library> [--family F] [--version V] [--out DIR]` | one NuGet package per platform family into `artifacts/natives/packages` |
 | `outdated [library...]` | upstream tags newer than the pin that the manifest's update policy accepts (`git ls-remote`) |
+| `generate <library> [--check]` | writes `<library>/bindings/` from the pinned headers; `--check` writes nothing and fails when the committed files differ. Both fail when the coverage gate does |
+| `values <library>` | runs the manifest's `bindings.checks` in C and in C# and fails on any difference |
 
 Downloads, extracted archives and build trees live in `$MICROENGINE_NATIVES_WORK` (default
 `~/.microengine/natives-work`); downloads are kept by SHA-256 and never trusted without it.
@@ -93,8 +98,67 @@ them (Box2D, #264).
 `runtimes/<rid>/native/`, where .NET finds them; a generated `buildTransitive` targets file adds what .NET does not
 find by itself: static archives for the browser (`NativeFileReference`), Apple frameworks (`NativeReference`) and
 Android archives (`AndroidLibrary`, packed once). Each package carries the licence and the manifest it was made from.
-How engine packages depend on them is decided with the bindings (#259) and the SDL migration (#261); none of this is
-verified on Android, iOS or in a browser build until then.
+A companion's static archive (see [Bindings](#bindings)) is packed next to the library's. How engine packages depend
+on these packages and on the bindings is decided in the SDL migration (#261); none of this is verified on Android, iOS
+or in a browser build until then.
+
+## Bindings
+
+`natives generate <library>` turns the library's headers into C# that calls it, with no layer between them: one
+`partial` static class of blittable `[DllImport]` functions and constants, with the structs, unions, enums and
+function pointers they use, under `[assembly: DisableRuntimeMarshalling]` (trimming- and NativeAOT-safe). The
+generator is [ClangSharpPInvokeGenerator](https://github.com/dotnet/ClangSharp), pinned in `.config/dotnet-tools.json`
+(`dotnet tool restore`).
+
+- **One pass per runtime.** Each runtime's headers are parsed for its own target (`bindings.targets` in
+  `toolchains.json`: a clang triple and the generator's `types` setting), so what differs between platforms (C
+  `long`, enum signedness, platform-only declarations) is seen. The passes are merged: declarations that agree once
+  annotations, integer casts, literal suffixes and same-sized integer types are set aside become one binding; C `long`
+  becomes `CLong`/`CULong`; a declaration only some runtimes have gets `[SupportedOSPlatform]`; one whose layout or
+  signature really differs (a `va_list`, `wchar_t`, a handle that is a pointer on one platform and an integer on
+  another) is not bound, and neither is what uses it. Last, the result is compiled, and what the C# compiler rejects (a
+  macro whose value C accepts and C# does not) is dropped with the compiler's message.
+- **No platform SDK.** Headers are parsed freestanding (`-ffreestanding`) with the builtin headers of the .NET
+  browser workload's clang; the few C library headers an API includes come from `bindings-headers/`, which declare
+  only what the compiler itself defines. Generation is the same on every machine.
+- **Coverage gate.** `coverage.md` lists every declaration of the API headers (functions, types, constants, macros,
+  read by clang apart from the generator) and how it reaches C#: bound, ported by hand, or not bound with a reason.
+  Reasons come from the manifest (`exclude`, `notBound`), from the merge, or from the driver (typedefs, empty macros,
+  variadic functions). `generate` fails when a declaration has none, when a manifest entry or a ported name no longer
+  matches the headers, and when a ported name is in no value check.
+- **Ported macros and inline functions.** The `.cs` files next to `Generated/` add to the same class what the generator
+  cannot bind: macros that compute values, inline functions. `bindings.checks` lists expressions that use them;
+  `natives values` evaluates each in a C program built from the same headers with Emscripten and linked with the
+  library's browser runtime (run with Node), and in a C# program using the bindings, and compares the results as
+  64-bit integers.
+- **Companion.** Where .NET cannot call a function directly (a variadic function, a struct passed by value on every
+  ABI), `companion` names C sources and a header: the driver builds them against the library into a static archive
+  of their own, named after the companion (its imports' library name), next to the library's runtime files, and the
+  generator binds the header like the library's. Companions are built with Emscripten only for now: a companion that
+  ships as a shared library next to the library needs that library's link name on each platform.
+
+```jsonc
+"companion": {
+  "library": "DemoCompanion",                  // the archive's and the imports' name
+  "sources": [ "companion/DemoCompanion.c" ],  // relative to the manifest's folder
+  "header": "companion/DemoCompanion.h",
+  "runtimes": [ "browser-wasm" ]               // built runtimes only
+},
+"bindings": {
+  "namespace": "MicroEngine.Native.Demo", "class": "Demo", "library": "demo",
+  "include": "include",                        // inside the sources
+  "headers": [ "demo/demo.h" ],                // what a program includes
+  "api": "include/demo",                       // the folder whose headers declare the API
+  "skipHeaders": [ { "name": "demo_test*.h", "reason": "…" } ],
+  "defines": [ { "name": "DEMO_NO_INLINE", "reason": "…" } ],
+  "exclude": [ { "name": "demo_main", "reason": "…" } ],
+  "notBound": [ { "name": "DEMO_ASSERT", "reason": "…" } ],
+  "checks": [ { "expression": "DEMO_VERSION_NUM(1, 4, 2)" }, { "c": "DEMO_FLAG(DEMO_A)", "cSharp": "DEMO_FLAG(Demo_Kind.DEMO_A)" } ]
+}
+```
+
+What generation needs: the .NET browser workload (`web/setup.sh`) for the clang builtin headers; `values` also needs
+CMake, Ninja and Node from the workload, and builds the browser runtime when it is not made yet.
 
 ## CI
 

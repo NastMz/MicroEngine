@@ -28,6 +28,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             rid,
             entry,
             toolchain = entry.Build is { } build ? toolchains.Describe(build.Toolchain) : null,
+            companion = CompanionInputs(rid),
         };
         return $"{manifest.Name}-{rid}-{manifest.Upstream.Commit[..12]}-{Hashing.Sha256(JsonText.Canonical(inputs))[..16]}";
     }
@@ -54,6 +55,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             var build = entry.Build!;
             toolchain = toolchains.Describe(build.Toolchain);
             packages = Compile(rid, build, stage);
+            if (manifest.Companion is { } companion && companion.Runtimes.Contains(rid)) BuildCompanion(companion, rid, build, stage);
         }
         if (!File.Exists(Path.Combine(stage, "LICENSE.txt"))) File.Copy(Path.Combine(Sources(), manifest.Upstream.License), Path.Combine(stage, "LICENSE.txt"));
         CheckGlibc(stage);
@@ -117,11 +119,48 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
         }
     }
 
+    /// <summary>The companion's sources and header, by content, when the runtime builds it.</summary>
+    object? CompanionInputs(string rid) => manifest.Companion is { } c && c.Runtimes.Contains(rid)
+        ? new { c.Library, files = c.Sources.Append(c.Header).ToDictionary(f => f, f => Hashing.Sha256File(Path.Combine(manifest.Directory, f))) }
+        : null;
+
+    /// <summary>
+    /// Builds the companion's C sources against the library's headers into a static library of its own, named after
+    /// the companion (its imports' library name), next to the library's files.
+    /// </summary>
+    void BuildCompanion(CompanionSpec companion, string rid, BuildRecipe build, string stage)
+    {
+        if (build.Toolchain != "emscripten") throw new NativesException($"a companion is built with Emscripten only; {rid} uses {build.Toolchain}.");
+        var project = Path.Combine(work, "build", manifest.Name, rid + "-companion");
+        if (Directory.Exists(project)) Directory.Delete(project, recursive: true);
+        Directory.CreateDirectory(project);
+        var include = Path.Combine(Sources(), manifest.Bindings!.Include);
+        // The companion's files are copied next to the generated project: paths in the build are the same everywhere.
+        foreach (var file in companion.Sources.Append(companion.Header))
+        {
+            var target = Path.Combine(project, "src", file);
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(Path.Combine(manifest.Directory, file), target);
+        }
+        var header = Path.GetDirectoryName(companion.Header) is { Length: > 0 } folder ? $"src/{Slash(folder)}" : "src";
+        File.WriteAllText(Path.Combine(project, "CMakeLists.txt"), $"""
+            cmake_minimum_required(VERSION 3.16)
+            project(companion C)
+            add_library(companion STATIC {string.Join(' ', companion.Sources.Select(f => $"\"src/{Slash(f)}\""))})
+            target_include_directories(companion PRIVATE "{Slash(include)}" "{header}")
+            set_target_properties(companion PROPERTIES OUTPUT_NAME "{companion.Library}" PREFIX "" SUFFIX ".a")
+
+            """);
+        var tree = Path.Combine(project, "build");
+        BuildEmscripten(project, tree, build with { Options = [], Disabled = [] }, []);
+        Fetcher.Copy(Path.Combine(tree, companion.Library + ".a"), Path.Combine(stage, companion.Library + ".a"));
+    }
+
     /// <summary>-D settings: the recipe's options, then every disabled capability as OFF.</summary>
     internal static List<string> CacheEntries(BuildRecipe build) =>
         [.. build.Options.Select(o => $"-D{o.Key}={o.Value}"), .. build.Disabled.Select(d => $"-D{d.Option}=OFF")];
 
-    void BuildEmscripten(string sources, string tree, BuildRecipe build, List<string> defines)
+    internal void BuildEmscripten(string sources, string tree, BuildRecipe build, List<string> defines)
     {
         var (sdk, node, python, cache) = toolchains.Emscripten.Packs();
         var exe = OperatingSystem.IsWindows() ? ".exe" : "";
