@@ -209,6 +209,32 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
         return packages;
     }
 
+    /// <summary>
+    /// Builds the runtime's recipe again with the suite's options in a tree of its own and runs the suite's command in
+    /// it, in the same container; throws with the output when the command fails.
+    /// </summary>
+    public string RunSuite(string rid, SuiteSpec suite)
+    {
+        var build = manifest.Runtime(rid).Build ?? throw new NativesException($"{rid} is not built by the driver; its tests cannot be built.");
+        if (build.Toolchain != "linux-container") throw new NativesException($"{rid} builds with {build.Toolchain}; the driver runs tests in the Linux container only.");
+        var sources = Sources();
+        var tree = Path.Combine(work, "tests", manifest.Name, rid);
+        if (Directory.Exists(tree)) Directory.Delete(tree, recursive: true);
+        Directory.CreateDirectory(tree);
+        var recipe = build with { Options = new Dictionary<string, string>(build.Options.Concat(suite.Options).GroupBy(o => o.Key).Select(g => g.Last())) };
+        var container = toolchains.LinuxContainer;
+        var script = new List<string>(container.Setup);
+        if (build.Packages.Count > 0) script.Add(container.Install.Replace("{packages}", string.Join(' ', build.Packages.Select(Sh))));
+        script.Add(string.Join(' ', new[] { "cmake", "-S", "/src", "-B", "/build", "-G", "Ninja", $"-DCMAKE_BUILD_TYPE={build.BuildType}" }
+            .Concat(CacheEntries(recipe)).Select(Sh)));
+        script.Add("cmake --build /build");
+        script.Add("cd /build && " + string.Join(' ', suite.Environment.Select(e => $"{e.Key}={Sh(e.Value)}").Concat(suite.Command.Select(Sh))));
+        var (code, log) = Shell.Capture(Tools.Docker(), ["run", "--rm", "-v", $"{sources}:/src:ro", "-v", $"{tree}:/build",
+            container.Image, "bash", "-euo", "pipefail", "-c", string.Join(" && ", script)]);
+        if (code != 0) throw new NativesException($"the tests failed (exit code {code}):\n{string.Join('\n', log.Trim().Split('\n').TakeLast(40))}");
+        return log;
+    }
+
     string PrefixMap(string sources) => $"-ffile-prefix-map={sources}={manifest.Name}";
 
     /// <summary>Linux libraries must not need a newer C library than the oldest MicroEngine supports.</summary>

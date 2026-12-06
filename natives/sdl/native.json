@@ -25,6 +25,33 @@
     "description": "SDL 3 native libraries, as SDL releases them.",
     "license": "Zlib"
   },
+  "tests": {
+    // Calls into the loaded binary on each runtime (`natives verify --gates smoke`): the binary is the pinned release,
+    // and functions taking pointers, structs and strings return what SDL computes.
+    "smoke": [
+      { "cSharp": "SDL_GetVersion()", "value": 3004022, "note": "SDL_VERSIONNUM(3, 4, 22): the loaded binary is the pinned release." },
+      { "cSharp": "((Func<long>)(() => { var a = new SDL_Rect { x = 0, y = 0, w = 10, h = 10 }; var b = new SDL_Rect { x = 5, y = 5, w = 10, h = 10 }; SDL_Rect r; return SDL_GetRectIntersection(&a, &b, &r) ? r.x * 1000 + r.w : -1; }))()", "value": 5005 },
+      { "cSharp": "((Func<long>)(() => { var s = \"123456789\"u8; fixed (byte* p = s) return SDL_crc32(0, p, (nuint)s.Length); }))()", "value": 3421780262, "note": "The CRC-32 check value." },
+      { "cSharp": "((Func<long>)(() => { SDL_ClearError(); return SDL_GetError()[0]; }))()", "value": 0 },
+      { "cSharp": "((Func<long>)(() => { fixed (byte* m = \"probe\\0\"u8) { MicroEngine_SDL_SetError(m); return SDL_strcmp(SDL_GetError(), m) == 0 ? 1 : 0; } }))()", "value": 1, "runtimes": [ "browser-wasm" ], "note": "The companion is linked and reaches SDL's own error state." }
+    ],
+    // SDL's own test programs (its non-interactive ctest suite, with SDL's dummy video and audio drivers), built from
+    // the pinned sources with the Linux recipe and run in the same container.
+    "suite": {
+      "runtimes": [ "linux-x64" ],
+      "notRun": {
+        "win-x64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "osx-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "ios-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "iossimulator-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "android-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "android-x64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "browser-wasm": "SDL runs its Emscripten tests in a browser through a Python test server (test/emscripten/driver.py); the driver runs programs in the Linux container only. The smoke gates run this runtime under Node and in a browser."
+      },
+      "options": { "SDL_TESTS": "ON", "SDL_TEST_LIBRARY": "ON" },
+      "command": [ "ctest", "--output-on-failure", "--parallel", "4" ]
+    }
+  },
   "companion": {
     // SDL's variadic functions with a fixed format, which .NET calls the same way everywhere (natives/README.md).
     // Built for the browser for now: a companion that ships as a shared library next to SDL needs the library's own
@@ -166,6 +193,12 @@
       { "name": "__debugbreak", "reason": "Expands to a debugger trap instruction in the C caller; .NET has System.Diagnostics.Debugger.Break." },
       { "name": "_m_prefetch", "reason": "A compiler intrinsic declared only when a Windows header is missing; it is not part of SDL's API." },
       { "name": "alloca", "reason": "A type-generic C helper (casts, sizes, minimum and maximum, zeroing, stack allocation, compile-time assertions); C# has the language feature it stands for." }
+    ],
+    "privateExports": [
+      { "name": "JNI_OnLoad", "reason": "Android's Java virtual machine calls it when it loads the library; SDL exports it on every platform, and it is no API for a program." },
+      { "name": "SDL_DYNAPI_entry", "reason": "SDL's dynamic API: another SDL build replacing this one at run time calls it (SDL_DYNAMIC_API); no public header declares it." },
+      { "name": "SDL_GDK*", "reason": "Declared only for Microsoft's GDK (Xbox and Windows GDK) builds, which MicroEngine does not target; other builds export stubs." },
+      { "name": "SDL_GetGDK*", "reason": "As SDL_GDK*." }
     ],
     "checks": [
       {"expression": "SDL_MAX_SINT64"},

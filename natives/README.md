@@ -30,8 +30,8 @@ dotnet run --project natives/MicroEngine.Natives -- check
 | `fetch <library>` | downloads the pinned sources and official artifacts, each checked against its SHA-256 |
 | `build <library> [rid...] [--force]` | makes `artifacts/natives/<library>/<rid>`: official files extracted, other runtimes built |
 | `key <library> <rid>` | the cache key: a hash of every input of the runtime's bytes (the driver's own sources included) |
-| `verify <library> [rid...]` | the made runtimes still match their `SHA256SUMS` and current key |
-| `pack <library> [--family F] [--version V] [--out DIR]` | one NuGet package per platform family into `artifacts/natives/packages` |
+| `verify <library> [rid...] [--gates G,...]` | runs the [validation gates](#validation) on made runtimes; by default `files` and `exports` |
+| `pack <library> [--family F] [--version V] [--out DIR]` | one NuGet package per platform family into `artifacts/natives/packages`, from runtimes whose `files` and `exports` gates pass |
 | `outdated [library...]` | upstream tags newer than the pin that the manifest's update policy accepts (`git ls-remote`) |
 | `generate <library> [--check]` | writes `<library>/bindings/` from the pinned headers; `--check` writes nothing and fails when the committed files differ. Both fail when the coverage gate does |
 | `values <library>` | runs the manifest's `bindings.checks` in C and in C# and fails on any difference |
@@ -153,12 +153,48 @@ generator is [ClangSharpPInvokeGenerator](https://github.com/dotnet/ClangSharp),
   "defines": [ { "name": "DEMO_NO_INLINE", "reason": "…" } ],
   "exclude": [ { "name": "demo_main", "reason": "…" } ],
   "notBound": [ { "name": "DEMO_ASSERT", "reason": "…" } ],
+  "privateExports": [ { "name": "JNI_OnLoad", "reason": "…" } ],   // exported, called by the platform, not an API
   "checks": [ { "expression": "DEMO_VERSION_NUM(1, 4, 2)" }, { "c": "DEMO_FLAG(DEMO_A)", "cSharp": "DEMO_FLAG(Demo_Kind.DEMO_A)" } ]
 }
 ```
 
 What generation needs: the .NET browser workload (`web/setup.sh`) for the clang builtin headers; `values` also needs
 CMake, Ninja and Node from the workload, and builds the browser runtime when it is not made yet.
+
+## Validation
+
+`natives verify <library> [rid...] --gates <gate,...>` runs these gates on made runtimes. Each prints one line,
+`<library> <rid> <gate>: ok|FAILED (summary)`, followed by its problems; a gate that cannot run on this machine (no
+emulator, not macOS) fails with the reason, so nothing named passes unrun.
+
+| Gate | Checks | Runs where |
+| --- | --- | --- |
+| `files` | the runtime's `SHA256SUMS` hold and its key is current | anywhere |
+| `exports` | every `[DllImport]` the bindings declare for the runtime's platform is exported by its binary (the companion's by the companion's archive), and every export of a shared library is bound, listed in `coverage.md` or in `bindings.privateExports`. The driver reads PE, ELF, Mach-O (universal files too) and static archives itself | anywhere |
+| `layout` | every C struct the bindings declare has, in C#, the size and field offsets C gives it for that runtime: a program prints the C# layouts on the runtime itself, and `_Static_assert`s of `sizeof`/`offsetof` compile with the bindings' clang for the runtime's target | where `smoke` runs |
+| `smoke` | the manifest's `tests.smoke` calls return their values on the runtime: desktop natively (the machine's own runtime), `browser-wasm` under Node, `android-*` on an emulator or device (`adb`), `iossimulator-arm64` in a booted simulator | see the left |
+| `browser-page` | the same program as `smoke`, in a page in headless Chrome (`CHROME_PATH`; `npm ci --prefix web/tests` for puppeteer-core) | `browser-wasm` |
+| `tests` | the library's own test suite (`tests.suite`): the runtime's recipe built again with the suite's options in the Linux container, then its command; a runtime the suite does not run reports its reason | `linux-container` runtimes |
+
+```jsonc
+"tests": {
+  "smoke": [
+    { "cSharp": "demo_version()", "value": 10402 },   // a C# expression in the bindings' class, compared as a 64-bit integer
+    { "cSharp": "demo_format_check()", "value": 1, "runtimes": [ "browser-wasm" ], "note": "…" }
+  ],
+  "suite": {
+    "runtimes": [ "linux-x64" ],
+    "notRun": { "win-x64": "…reason…" },                                  // every other runtime, with its reason
+    "options": { "DEMO_TESTS": "ON" },
+    "command": [ "ctest", "--output-on-failure" ],                        // run in the build tree
+    "environment": { "DEMO_VIDEO_DRIVER": "dummy" }
+  }
+}
+```
+
+Pull requests and releases run the same gates: `natives.yml` runs `files` and `exports` on every runtime and the
+others where a Linux runner runs the runtime; `platforms.yml` runs them on Android, iOS and macOS; and `pack` runs
+`files` and `exports` itself, so a package exists only for runtimes that pass them.
 
 ## CI
 
