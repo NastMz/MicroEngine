@@ -191,47 +191,32 @@ public sealed class UpdateTests
         return ManifestPath;
     }
 
+    /// <summary>
+    /// Fixtures/signatures holds two throwaway ed25519 test keys (public parts only) and detached signatures of the
+    /// seven bytes "sources": a.sig by key A, ab.sig by A and B. Committed rather than generated, because making keys
+    /// needs a gpg-agent, which CI runners cannot always start; verifying does not.
+    /// </summary>
+    const string KeyA = "1EC498110E522F5E5617373262EDA170D3C80928";
+    const string KeyB = "50F7B01F7D01DBABDE346FEFC53F78E3A14E54B7";
+
+    static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, "Fixtures", "signatures", name);
+
     [TestMethod]
     public void EverySignatureMustComeFromTheManifestsKeys()
     {
-        string gpg;
-        try { gpg = Tools.Gpg(); }
+        try { Tools.Gpg(); }
         catch (NativesException) { Assert.Inconclusive("gpg is not installed."); return; }
-        var home = Path.Combine(_dir, "g");
-        Directory.CreateDirectory(home);
-        string G(string path) => Signatures.Argument(gpg, path);
-        string Gpg(params string[] args) => Shell.Run(gpg, ["--homedir", G(home), "--batch", "--no-tty", "--passphrase", "", "--pinentry-mode", "loopback", .. args], capture: true);
-        try
-        {
-            string Key(string name)
-            {
-                Gpg("--quick-gen-key", $"{name} <{name}@example.org>", "ed25519", "sign", "never");
-                return Gpg("--with-colons", "--list-keys", $"{name}@example.org").Split('\n').First(l => l.StartsWith("fpr:", StringComparison.Ordinal)).Split(':')[9];
-            }
-            var (a, b) = (Key("a"), Key("b"));
-            var file = Path.Combine(_dir, "archive.tar.gz");
-            File.WriteAllText(file, "sources");
-            var keysA = Path.Combine(_dir, "a.asc");
-            Gpg("--armor", "--output", G(keysA), "--export", a);
-            var keysAb = Path.Combine(_dir, "ab.asc");
-            Gpg("--armor", "--output", G(keysAb), "--export", a, b);
-            var byA = Path.Combine(_dir, "a.sig");
-            Gpg("--local-user", a, "--output", G(byA), "--detach-sign", G(file));
-            var byAb = Path.Combine(_dir, "ab.sig");
-            Gpg("--local-user", a, "--local-user", b, "--output", G(byAb), "--detach-sign", G(file));
+        var file = Path.Combine(_dir, "archive.tar.gz");
+        File.WriteAllText(file, "sources");
+        var (keysA, keysAb, byA, byAb) = (Fixture("a.asc"), Fixture("ab.asc"), Fixture("a.sig"), Fixture("ab.sig"));
 
-            Assert.AreEqual(a, Signatures.Verify(file, byA, keysA, [a]));
-            Assert.AreEqual($"{a}, {b}", Signatures.Verify(file, byAb, keysAb, [a, b]));
-            StringAssert.Contains(Assert.ThrowsExactly<NativesException>(() => Signatures.Verify(file, byAb, keysA, [a])).Message, "does not verify",
-                "a second signature by a key the manifest does not hold fails");
-            StringAssert.Contains(Assert.ThrowsExactly<NativesException>(() => Signatures.Verify(file, byAb, keysAb, [a])).Message, $"signed by {b}");
-            File.WriteAllText(file, "sources, changed");
-            StringAssert.Contains(Assert.ThrowsExactly<NativesException>(() => Signatures.Verify(file, byA, keysA, [a])).Message, "does not verify");
-        }
-        finally
-        {
-            try { Shell.Run("gpgconf", ["--homedir", G(home), "--kill", "all"], capture: true); } catch (Exception) { }
-        }
+        Assert.AreEqual(KeyA, Signatures.Verify(file, byA, keysA, [KeyA]));
+        Assert.AreEqual($"{KeyA}, {KeyB}", Signatures.Verify(file, byAb, keysAb, [KeyA, KeyB]));
+        StringAssert.Contains(Assert.ThrowsExactly<NativesException>(() => Signatures.Verify(file, byAb, keysA, [KeyA])).Message, "does not verify",
+            "a second signature by a key the manifest does not hold fails");
+        StringAssert.Contains(Assert.ThrowsExactly<NativesException>(() => Signatures.Verify(file, byAb, keysAb, [KeyA])).Message, $"signed by {KeyB}");
+        File.WriteAllText(file, "sources, changed");
+        StringAssert.Contains(Assert.ThrowsExactly<NativesException>(() => Signatures.Verify(file, byA, keysA, [KeyA])).Message, "does not verify");
     }
 
     [TestMethod]
