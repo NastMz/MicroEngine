@@ -541,7 +541,8 @@ material built from shaders created on the device. None of it is needed for the 
 - Shaders run on the `sdl-gpu` device: Direct3D 12 or Vulkan on Windows, Vulkan on Linux, WebGL 2 in browsers (the
   Metal shaders are generated but have not been run on a Mac). Everywhere else a material draws with its fallback. Render targets and
   the four blend states work everywhere, browsers included.
-- Compiling shaders needs x64 Windows ([the tool's page](cli.md#shaders) says why); the compiled files load everywhere.
+- Compiling shaders runs on x64 Windows, x64 Linux and macOS ([the tool's page](cli.md#shaders)); the compiled files load
+  everywhere.
 - A material is a fragment shader; the vertex stage is the engine's.
 - Effects with a shader draw their simpler form, or nothing, where shaders do not run
   ([the table above](#what-each-effect-draws-without-shaders)); a browser game on the default device is among those

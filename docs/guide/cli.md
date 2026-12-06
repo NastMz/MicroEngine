@@ -100,11 +100,11 @@ fragment-stage textures and samplers are `register(t0, space2)` and `register(s0
 `--check` writes nothing and fails when a `.shader` file is missing or differs from what its HLSL compiles to, so a CI
 job can catch a shader edited without recompiling.
 
-Compiling needs Windows: the HLSL compiler (DXC) is Microsoft's `Microsoft.Direct3D.DXC` package, under Microsoft's own
-licence terms, and it has Windows binaries only. The tool does not ship it: on first use it restores that exact version
-into your NuGet packages folder (`MICROENGINE_DXC` names another `dxc.exe`). The tool carries SPIRV-Cross, which writes
-the MSL and GLSL ES, for x64 Windows. Elsewhere, Windows on Arm included, the command stops with exit code 3 and says so;
-commit the `.shader` files, which load on every platform. MSL is generated but has not been run on a Mac.
+Compiling runs on x64 Windows, x64 Linux and macOS (Apple silicon and Intel). The tool carries both compilers, built
+from their sources: DXC, which turns HLSL into DXIL and SPIR-V, and SPIRV-Cross, which writes the MSL and GLSL ES. Every
+one of those systems writes the same files, so a shader compiled on a Mac passes `--check` on a Linux CI machine.
+`MICROENGINE_DXC` names another `dxc` program. On other systems (Windows and Linux on Arm) the command stops with exit
+code 3 and says so; commit the `.shader` files, which load on every platform.
 
 ## content
 

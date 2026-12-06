@@ -69,7 +69,9 @@ sufficient without previous chats or agent memory.
   remediation order a 3D initiative starts from ([evaluation](docs/evaluations/editor-foundation-1.md)).
 - Native dependencies ([`natives/`](natives/README.md), ADR 0084): libraries consumed from upstream are described
   as data (`natives/<library>/native.json`) and made by one driver; SDL 3.4.22 is the first (ADR 0083), not yet used
-  by the engine; Box2D's natives (the `MicroEngine.Physics.Box2D` package and its me_box2d layer) are made by it. The record is [`odd/tasks/natives-1.md`](odd/tasks/natives-1.md) (issues #254, #258–#264).
+  by the engine; Box2D's natives (the `MicroEngine.Physics.Box2D` package and its me_box2d layer) are made by it. The record is [`odd/tasks/natives-1.md`](odd/tasks/natives-1.md) (issues #254, #258–#264). DXC and SPIRV-Cross, the
+  `microengine shaders` compilers, are built by it for Windows, Linux and macOS, so shaders compile on all three (ADR
+  0087, [`odd/tasks/shaders-xplat-1.md`](odd/tasks/shaders-xplat-1.md)).
 - CI ([docs/ci.md](docs/ci.md), ADR 0013): `ci.yml` runs the checks a change needs, once per content (evidence),
   the SDK check included; `validate.yml` runs everything on demand; `platforms.yml` holds the monthly and manual
   macOS, Android and iOS experiments of [`platforms/`](platforms/README.md), which are not supported platforms. Demos
