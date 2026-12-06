@@ -66,17 +66,17 @@ jobs:
         id: plan
         env:
           EVENT: ${{ github.event_name }}
-          BRANCH: ${{ github.ref_name }}
+          PUSHED: ${{ github.ref_name }}
           LIBRARY: ${{ inputs.library }}
           TAG: ${{ inputs.tag }}
         run: |
           if [ "$EVENT" = push ]; then
-            echo "updates=$(jq -cn --arg branch "$BRANCH" '[{library: "", tag: "", branch: $branch}]')" >> "$GITHUB_OUTPUT"
+            echo "updates=$(jq -cn --arg branch "$PUSHED" '[{library: "", tag: "", branch: $branch}]')" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -n "$TAG" ] && [ -z "$LIBRARY" ]; then echo "::error::A tag needs a library."; exit 1; fi
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
-          dotnet "$RUNNER_TEMP/natives/natives.dll" outdated $LIBRARY --json > "$RUNNER_TEMP/outdated.json"
+          dotnet "$RUNNER_TEMP/natives/natives.dll" outdated ${LIBRARY:+"$LIBRARY"} --json > "$RUNNER_TEMP/outdated.json"
           jq -c --arg tag "$TAG" '[.[] | select((.newer | length) > 0 or $tag != "")
             | {library, from: .tag, tag: (if $tag != "" then $tag else .newer[0] end)}
             | .branch = "natives/update-\(.library)-\(.tag)"]' "$RUNNER_TEMP/outdated.json" > "$RUNNER_TEMP/candidates.json"
