@@ -100,7 +100,9 @@
     "osx-arm64": {
       "build": {
         "toolchain": "apple",
-        "options": {
+        // Newer Apple clang refuses DXC's specialization of std::is_nothrow_constructible (llvm/ADT/StringRef.h) as an
+        // error; older ones ignore the flag. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flag goes here.
+        "options": { "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -Wno-invalid-specialization",
           "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
           "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
@@ -114,7 +116,9 @@
     "osx-x64": {
       "build": {
         "toolchain": "apple",
-        "options": {
+        // Newer Apple clang refuses DXC's specialization of std::is_nothrow_constructible (llvm/ADT/StringRef.h) as an
+        // error; older ones ignore the flag. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flag goes here.
+        "options": { "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -Wno-invalid-specialization",
           "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
           "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",

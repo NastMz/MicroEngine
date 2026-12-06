@@ -126,3 +126,8 @@ Evaluation [`docs/evaluations/shaders-xplat-1.md`](../../docs/evaluations/shader
     with `fail-fast: false`.
 - Next: CI on the pull request (Linux and macOS `--check`), a manual platforms.yml run for the Metal step, the
   conclusion posted on #279. Follow-ups: win-arm64 and linux-arm64 recipes.
+- L5 (2026-12-06), CI round 3: DXC osx-arm64 failed in the manual platforms run. The macOS runner's Apple clang
+  refuses `llvm/ADT/StringRef.h`'s specialization of `std::is_nothrow_constructible` (`-Winvalid-specialization`,
+  an error by default). Both macOS recipes now pass `-Wno-invalid-specialization` through
+  `CMAKE_CXX_FLAGS_RELEASE`, because the driver owns `CMAKE_CXX_FLAGS` (its prefix maps). DXC win-x64 and linux-x64
+  build in CI.
