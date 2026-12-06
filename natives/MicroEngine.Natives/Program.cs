@@ -5,7 +5,7 @@ const string Usage = """
     natives: acquire, build, key and pack the native libraries described by natives/<library>/native.json.
 
       natives check [library...]            validate manifests (all when none is named)
-      natives list [library...] [--json]    runtimes with their family, kind and toolchain
+      natives list [library...] [--json]    runtimes with their family, kind, toolchain and CI runner
       natives fetch <library>               download and verify every pinned archive of a library
       natives build <library> [rid...]      make artifacts/natives/<library>/<rid> (all runtimes when none is named);
                                             official artifacts are extracted, the rest built; --force rebuilds
@@ -50,6 +50,7 @@ try
             return 0;
         case "list":
         {
+            var toolchains = Toolchains.Load();
             var rows = Libraries(rest).SelectMany(m => m.Runtimes.Select(r => new
             {
                 library = m.Name,
@@ -57,9 +58,10 @@ try
                 family = Rids.Families[r.Key],
                 kind = r.Value.Official is not null ? "official" : "build",
                 toolchain = r.Value.Build?.Toolchain,
+                runner = toolchains.Runner(r.Value),
             })).ToList();
             if (json) Console.WriteLine(JsonSerializer.Serialize(rows));
-            else foreach (var r in rows) Console.WriteLine($"{r.library} {r.rid} {r.family} {r.kind}{(r.toolchain is null ? "" : " " + r.toolchain)}");
+            else foreach (var r in rows) Console.WriteLine($"{r.library} {r.rid} {r.family} {r.kind}{(r.toolchain is null ? "" : " " + r.toolchain)} {r.runner}");
             return 0;
         }
         case "fetch":

@@ -7,7 +7,7 @@ namespace MicroEngine.Natives;
 /// One NuGet package per platform family (&lt;package.id&gt;.Desktop, .Browser, .Android, .iOS), so a game restores only
 /// the payloads of the platforms it targets. Shared libraries go to runtimes/&lt;rid&gt;/native, where .NET finds them;
 /// what .NET does not pick up by itself gets a buildTransitive item: static archives (NativeFileReference, browser),
-/// Apple frameworks (NativeReference) and Android archives (AndroidLibrary).
+/// Apple frameworks and iOS static archives (NativeReference) and Android archives (AndroidLibrary).
 /// </summary>
 internal static class Packer
 {
@@ -93,6 +93,7 @@ internal static class Packer
                 }
                 var item = name.EndsWith(".framework", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".xcframework", StringComparison.OrdinalIgnoreCase) ? "NativeReference"
                     : name.EndsWith(".a", StringComparison.Ordinal) && rid == "browser-wasm" ? "NativeFileReference"
+                    : name.EndsWith(".a", StringComparison.Ordinal) && Platforms.Names[rid] == "ios" ? "NativeReference"
                     : null;
                 entries.Add(new(source, $"runtimes/{rid}/native/{name}", item, rid));
             }
@@ -118,6 +119,7 @@ internal static class Packer
             };
             var metadata = entry.Item switch
             {
+                "NativeReference" when entry.PackagePath.EndsWith(".a", StringComparison.Ordinal) => " Kind=\"Static\" ForceLoad=\"true\"",
                 "NativeReference" => " Kind=\"Framework\"",
                 _ => entry.Metadata,
             };

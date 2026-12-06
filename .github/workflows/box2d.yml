@@ -1,18 +1,23 @@
-# Box2D natives: the native library of MicroEngine.Physics.Box2D, Box2D at the commit
-# src/MicroEngine.Physics.Box2D/native/box2d.env pins plus the me_box2d layer, built for every runtime identifier by
-# src/MicroEngine.Physics.Box2D/native/build.sh (which developers run locally the same way) on a runner of that system.
-# ci.yml calls it when the planner's box2d check is needed (.github/scripts/changes.mjs); it is also started by hand.
-#   natives   box2d-natives.yml: one job per runtime identifier, cached, checksummed and self-tested; each runtime is
-#             uploaded as artifact box2d-<rid> (30 days)
-#   tests     the backend's tests on Windows, Linux and macOS with that runtime's library (a missing library fails)
+# Box2D: the native library of MicroEngine.Physics.Box2D, Box2D at the commit natives/box2d/native.json pins plus the
+# me_box2d layer (its companion project natives/box2d/companion), made for every runtime identifier by the natives
+# driver (natives/README.md), which developers run locally the same way. ci.yml calls it when the planner's box2d check
+# is needed (.github/scripts/changes.mjs); sdk.yml calls it before it packs, so a release ships only natives that passed
+# all of this; validate.yml runs it; it is also started by hand.
+#   natives   natives.yml for Box2D alone: one job per runtime on its toolchain's runner, cached, checksummed and
+#             verified by the validation gates (files and exports everywhere; layouts, smoke calls and Box2D's own unit
+#             tests where the runner can run them); the bindings regenerated and compared; each runtime uploaded as
+#             artifact <prefix>-natives-box2d-<rid> (7 days)
+#   tests     the backend's tests on Windows, Linux and macOS with that runtime's library (a missing library fails);
+#             they include the determinism promise: the benchmark scene's state hash is pinned in the tests, so every
+#             runtime compares itself with the same value
 #   browser   the same test classes in headless Chrome on the .NET browser runtime (interpreter), Box2D linked statically
-#   package   the MicroEngine.Physics.Box2D package packed with every runtime built and its contents checked; kept as
-#             the workflow artifact box2d-package (7 days), never pushed anywhere (sdk.yml packs the one a release ships)
-#   compare   one table of every runtime's library checksums and self-test results, and the determinism promise: every
-#             runtime that ran the self-test printed the same state hash, or the job fails; it also fails unless the
-#             jobs above passed, and records the evidence of the check
-# macOS and iOS runtimes build only when `apple` is on (ci.yml passes the repository's runner switches); otherwise they
-# are reported as not built. Nothing here publishes anything: the artifacts expire and no package is pushed.
+#   package   the MicroEngine.Physics.Box2D package packed with every runtime made and its contents checked; kept as
+#             the workflow artifact <prefix>-package (7 days), never pushed anywhere (sdk.yml packs the one a release
+#             ships)
+#   compare   one table of every runtime's files and where the determinism test ran; it fails unless every job above
+#             passed, and records the evidence of the check
+# macOS and iOS runtimes are made only when `apple` is on (ci.yml passes the repository's runner switches); otherwise they
+# are reported as not made. Nothing here publishes anything: the artifacts expire and no package is pushed.
 name: box2d
 
 on:
@@ -23,9 +28,13 @@ on:
         type: string
         required: true
       apple:
-        description: Also build osx-arm64, osx-x64 and ios-arm64 on macOS runners
+        description: Also make osx-arm64, osx-x64, ios-arm64 and iossimulator-arm64 on macOS runners
         type: boolean
         default: true
+      prefix:
+        description: Artifact name prefix (unique per caller in one run)
+        type: string
+        default: box2d
       evidence:
         description: Upload evidence of the passed check
         type: boolean
@@ -42,11 +51,12 @@ permissions:
 jobs:
   natives:
     name: Box2D natives
-    uses: ./.github/workflows/box2d-natives.yml
+    uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
+      library: box2d
       apple: ${{ github.event_name == 'workflow_dispatch' || inputs.apple }}
-      prefix: box2d
+      prefix: ${{ inputs.prefix || 'box2d' }}-natives
 
   # The backend's tests (tests/MicroEngine.Physics.Box2D.Tests) on each desktop system, with that runtime's native
   # library from the natives job; MICROENGINE_BOX2D_REQUIRED makes a missing library fail instead of skipping.
@@ -81,8 +91,8 @@ jobs:
       - uses: actions/download-artifact@v4
         if: env.SKIP != 'true'
         with:
-          name: box2d-${{ matrix.rid }}
-          path: artifacts/box2d/${{ matrix.rid }}
+          name: ${{ inputs.prefix || 'box2d' }}-natives-box2d-${{ matrix.rid }}
+          path: artifacts/natives/box2d/${{ matrix.rid }}
       - uses: actions/setup-dotnet@v4
         if: env.SKIP != 'true'
         with:
@@ -114,8 +124,8 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          name: box2d-browser-wasm
-          path: artifacts/box2d/browser-wasm
+          name: ${{ inputs.prefix || 'box2d' }}-natives-box2d-browser-wasm
+          path: artifacts/natives/box2d/browser-wasm
       - name: Web toolchain location
         run: echo "MICROENGINE_WEB_TOOLS=${{ runner.temp }}/web-tools" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
@@ -157,13 +167,15 @@ jobs:
           ref: ${{ inputs.ref || github.sha }}
       - uses: actions/download-artifact@v4
         with:
-          pattern: box2d-*
+          pattern: ${{ inputs.prefix || 'box2d' }}-natives-box2d-*
           path: natives
       - name: Natives in place
+        env:
+          PREFIX: ${{ inputs.prefix || 'box2d' }}-natives-box2d-
         run: |
-          mkdir -p artifacts/box2d
-          for dir in natives/box2d-*; do cp -r "$dir" "artifacts/box2d/${dir#natives/box2d-}"; done
-          ls artifacts/box2d/*
+          mkdir -p artifacts/natives/box2d
+          for dir in natives/"$PREFIX"*; do cp -r "$dir" "artifacts/natives/box2d/${dir#natives/"$PREFIX"}"; done
+          ls artifacts/natives/box2d/*
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -184,7 +196,8 @@ jobs:
             runtimes/android-arm64/native/libme_box2d.so runtimes/android-x64/native/libme_box2d.so
             runtimes/browser-wasm/native/me_box2d.a runtimes/browser-wasm/native/box2d.a"
           [ "$ALL" = true ] && want="$want runtimes/osx-arm64/native/libme_box2d.dylib runtimes/osx-x64/native/libme_box2d.dylib
-            runtimes/ios-arm64/native/libme_box2d.a runtimes/ios-arm64/native/libbox2d.a"
+            runtimes/ios-arm64/native/libme_box2d.a runtimes/ios-arm64/native/libbox2d.a
+            runtimes/iossimulator-arm64/native/libme_box2d.a runtimes/iossimulator-arm64/native/libbox2d.a"
           missing=0
           for f in $want; do grep -qx "$f" contents.txt || { echo "::error::The package lacks $f."; missing=1; }; done
           unzip -p "$pkg" '*.nuspec' | grep -q '<dependency id="MicroEngine" ' || { echo "::error::The package must depend on MicroEngine."; missing=1; }
@@ -192,7 +205,7 @@ jobs:
           exit "$missing"
       - uses: actions/upload-artifact@v4
         with:
-          name: box2d-package
+          name: ${{ inputs.prefix || 'box2d' }}-package
           path: box2d-package
           retention-days: 7
 
@@ -207,10 +220,11 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          pattern: box2d-*
+          pattern: ${{ inputs.prefix || 'box2d' }}-natives-box2d-*
           path: natives
       - name: Every runtime and the determinism promise
         env:
+          PREFIX: ${{ inputs.prefix || 'box2d' }}-natives-box2d-
           NATIVES: ${{ needs.natives.result }}
           TESTS: ${{ needs.tests.result }}
           BROWSER: ${{ needs.browser.result }}
@@ -218,25 +232,22 @@ jobs:
         run: |
           {
             echo "### Box2D natives"; echo
-            echo "| Runtime | Library (SHA-256) | Self-test | State hash |"; echo "| --- | --- | --- | --- |"
+            echo "| Runtime | Files (SHA-256) | Toolchain |"; echo "| --- | --- | --- |"
           } >> "$GITHUB_STEP_SUMMARY"
-          hashes=()
-          for dir in natives/box2d-*; do
-            rid=${dir#natives/box2d-}
-            sums=$( [ -f "$dir/SHA256SUMS" ] && awk '{ f = $2; sub(/^[*]/, "", f); printf "%s %s... ", f, substr($1, 1, 12) }' "$dir/SHA256SUMS" || echo 'not built')
-            result=$(tail -1 "$dir/selftest.txt" 2>/dev/null || echo 'missing')
-            hash=$(sed -n 's/^determinism \([0-9a-f]*\).*/\1/p' "$dir/selftest.txt" 2>/dev/null || true)
-            [ -n "$hash" ] && hashes+=("$hash")
-            echo "| $rid | $sums | $result | ${hash:--} |" >> "$GITHUB_STEP_SUMMARY"
+          for dir in natives/"$PREFIX"*; do
+            rid=${dir#natives/"$PREFIX"}
+            sums=$(awk '{ f = $2; sub(/^[*]/, "", f); printf "%s %s... ", f, substr($1, 1, 12) }' "$dir/SHA256SUMS")
+            toolchain=$(jq -r '.toolchain // "-"' "$dir/build.json")
+            echo "| $rid | $sums | $toolchain |" >> "$GITHUB_STEP_SUMMARY"
           done
-          distinct=$(printf '%s\n' "${hashes[@]}" | sort -u | wc -l)
-          echo >> "$GITHUB_STEP_SUMMARY"
-          if [ "${#hashes[@]}" -eq 0 ]; then echo "::error::No runtime ran the self-test."; exit 1; fi
-          if [ "$distinct" -ne 1 ]; then echo "::error::The runtimes disagree on the state hash: the same Box2D build is not deterministic across them."; exit 1; fi
-          echo "Determinism: ${#hashes[@]} runtimes ran the self-test, one state hash (${hashes[0]})." >> "$GITHUB_STEP_SUMMARY"
-          [ "$NATIVES" = success ] || { echo "::error::A native build failed ($NATIVES)."; exit 1; }
-          [ "$TESTS" = success ] || { echo "::error::The desktop tests did not pass ($TESTS)."; exit 1; }
-          [ "$BROWSER" = success ] || { echo "::error::The browser tests did not pass ($BROWSER)."; exit 1; }
+          {
+            echo
+            echo "Determinism: the backend's tests pin the benchmark scene's state hash; every runtime whose tests passed"
+            echo "(desktop: $TESTS, browser: $BROWSER) computed that same value."
+          } >> "$GITHUB_STEP_SUMMARY"
+          [ "$NATIVES" = success ] || { echo "::error::A runtime was not made or did not pass its gates ($NATIVES)."; exit 1; }
+          [ "$TESTS" = success ] || { echo "::error::The desktop tests, determinism included, did not pass ($TESTS)."; exit 1; }
+          [ "$BROWSER" = success ] || { echo "::error::The browser tests, determinism included, did not pass ($BROWSER)."; exit 1; }
           [ "$PACKAGE" = success ] || { echo "::error::The package check did not pass ($PACKAGE)."; exit 1; }
       - uses: actions/checkout@v4
         if: inputs.evidence

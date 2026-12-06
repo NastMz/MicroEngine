@@ -104,6 +104,9 @@ jobs:
     with:
       ref: ${{ inputs.ref }}
       gates: false
+      library: sdl
+      apple: false
+      prefix: checks-sdl
 
   # Fast tier: the engine and the four games' tests (headless simulation) on Linux, the cheapest runner. Native tests
   # (a real window, keyboard or sound server) are filtered out here and run in native-linux. Tests that only apply to
@@ -120,7 +123,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
@@ -172,7 +175,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
@@ -219,7 +222,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
@@ -271,7 +274,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
@@ -382,7 +385,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       # The toolchain lives outside the runner's home and the checkout; web/build.sh maps its path to /web-tools in
       # what it compiles, so no build-machine path reaches a package.
@@ -433,7 +436,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
@@ -559,7 +562,7 @@ jobs:
       # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: checks-sdl-packages
           path: artifacts/natives/packages
       - name: Toolchain folder
         run: echo "MICROENGINE_WEB_TOOLS=${{ runner.temp }}/web-tools" >> "$GITHUB_ENV"

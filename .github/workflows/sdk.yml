@@ -1,5 +1,7 @@
 # The SDK as an outside developer gets it (docs/releasing.md, "How the SDK is checked"):
-#   box2d     the Box2D natives for every runtime identifier (box2d-natives.yml, artifacts sdk-box2d-<rid>)
+#   box2d     box2d.yml: the Box2D natives made for every runtime identifier by the natives driver and verified, the
+#             backend's tests on Windows, Linux, macOS and in Chrome (the determinism promise included) and the package
+#             check (artifacts sdk-box2d-natives-box2d-<rid>); the SDK packs only when all of it passed
 #   natives   SDL's packages (natives.yml without its gates), which MicroEngine.Native.SDL3 depends on
 #   pack      every SDK package (dotnet pack MicroEngine.slnx), MicroEngine.Raylib with the web raylib, and
 #             MicroEngine.Physics.Box2D with those natives; with SDL's packages, the feed is an artifact
@@ -49,11 +51,11 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: 1
 
 jobs:
-  # A release builds every runtime; other runs build macOS and iOS unless the switch for macOS runners is off, and
-  # then pack without them.
+  # A release makes and tests every runtime; other runs make macOS and iOS unless the switch for macOS runners is off,
+  # and then pack without them.
   box2d:
-    name: Box2D natives
-    uses: ./.github/workflows/box2d-natives.yml
+    name: Box2D
+    uses: ./.github/workflows/box2d.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       apple: ${{ inputs.release || vars.MACOS_RUNNERS != 'off' }}
@@ -65,6 +67,9 @@ jobs:
     with:
       ref: ${{ inputs.ref || github.sha }}
       gates: false
+      library: sdl
+      apple: false
+      prefix: sdk-sdl
 
   pack:
     name: Pack the SDK
@@ -90,18 +95,18 @@ jobs:
       - run: bash web/setup.sh
       - uses: actions/download-artifact@v4
         with:
-          pattern: sdk-box2d-*
+          pattern: sdk-box2d-natives-box2d-*
           path: box2d-natives
       # SDL's packages: the feed the engine restores from here, and part of the SDK feed (MicroEngine.Native.SDL3 depends
       # on them).
       - uses: actions/download-artifact@v4
         with:
-          name: natives-packages
+          name: sdk-sdl-packages
           path: artifacts/natives/packages
       - name: Box2D natives in place
         run: |
-          mkdir -p artifacts/box2d
-          for dir in box2d-natives/sdk-box2d-*; do cp -r "$dir" "artifacts/box2d/${dir#box2d-natives/sdk-box2d-}"; done
+          mkdir -p artifacts/natives/box2d
+          for dir in box2d-natives/sdk-box2d-natives-box2d-*; do cp -r "$dir" "artifacts/natives/box2d/${dir#box2d-natives/sdk-box2d-natives-box2d-}"; done
       - name: Pack
         id: pack
         env:

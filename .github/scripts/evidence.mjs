@@ -56,14 +56,16 @@ export const scopes = {
   // played to the key (--extra).
   web: file => !always(file) && !docs(file) && !/^(site|platforms|tests|samples|sdk)\//.test(file)
     && !/^src\/MicroEngine\.Cli\/Hosts\/(android|ios)\//.test(file),
-  // The Box2D natives and their tests (box2d.yml) read the native layer, the physics assemblies and what they build on,
+  // The Box2D natives and their tests (box2d.yml) read Box2D's manifest and layer, the toolchains and the driver that
+  // make them, the physics assemblies and what they build on,
   // their tests and suites, the substitution sample, the web toolchain its browser library is built with, and the
   // build settings; never the rest of the engine, the games, the site or the SDK checks.
   box2d: file => !always(file) && !docs(file) && !/^(games|site|platforms|templates|sdk|benchmarks)\//.test(file)
     && (!/^src\//.test(file) || /^src\/MicroEngine\.(Physics|Kernel|Scene)[./]/.test(file))
     && (!/^tests\//.test(file) || /^tests\/(MicroEngine\.Physics\.Box2D\.Tests|Shared)\//.test(file))
     && (!/^samples\//.test(file) || /^samples\/Physics(Substitution|Playground)\//.test(file))
-    && (!/^web\//.test(file) || /^web\/(toolchain\.env|setup\.sh|serve\.mjs)$/.test(file)),
+    && (!/^web\//.test(file) || /^web\/(toolchain\.env|setup\.sh|serve\.mjs)$/.test(file))
+    && (!/^natives\//.test(file) || /^natives\/(box2d\/|toolchains\.json|bindings-headers\/|MicroEngine\.Natives\/)/.test(file)),
   // The native dependencies (natives.yml) read the manifests, the toolchains and the driver, the web toolchain the
   // browser runtimes are built with, the build settings and the generated bindings (their coverage report too); never
   // the engine, its tests, the games or the site.

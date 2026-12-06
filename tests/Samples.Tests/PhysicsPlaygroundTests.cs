@@ -12,7 +12,7 @@ public sealed class PhysicsPlaygroundTests
 {
     private static (PlaygroundGame Game, PlaygroundScene Scene) Start()
     {
-        if (!Box2DPhysicsWorld2D.IsSupported) Assert.Inconclusive("The me_box2d native library of this runtime is missing: run src/MicroEngine.Physics.Box2D/native/build.sh <rid>.");
+        if (!Box2DPhysicsWorld2D.IsSupported) Assert.Inconclusive("The me_box2d native library of this runtime is missing: build it with the natives driver (natives build box2d <rid>).");
         var game = new PlaygroundGame();
         game.InitializeForTest(HeadlessPlatform.For(game.Settings));
         return (game, (PlaygroundScene)game.Scenes.Current!);

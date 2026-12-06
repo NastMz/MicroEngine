@@ -5,7 +5,7 @@
 //
 //   node tests/MicroEngine.Physics.Box2D.Tests/Browser/run.mjs [--out <dir>] [--no-build] [--headed] [--timeout <seconds>]
 //
-// Needs: artifacts/box2d/browser-wasm (src/MicroEngine.Physics.Box2D/native/build.sh browser-wasm), the web toolchain
+// Needs: artifacts/natives/box2d/browser-wasm (`natives build box2d browser-wasm`, natives/README.md), the web toolchain
 // ($MICROENGINE_WEB_TOOLS, default ~/.microengine/web-tools) and Chrome ($CHROME_PATH or the usual install locations).
 import fs from 'node:fs';
 import os from 'node:os';

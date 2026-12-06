@@ -140,7 +140,9 @@ internal static class Binaries
         return names;
     }
 
-    /// <summary>A static archive's symbol index (the GNU or 64-bit table that ar and llvm-ar write).</summary>
+    /// <summary>A static archive's symbol index: the GNU or 64-bit table that ar and llvm-ar write, or the BSD table
+    /// (__.SYMDEF, __.SYMDEF_64, sorted or not) that Apple's libtool and ranlib write, whose Mach-O names lose their C
+    /// prefix '_' as in <see cref="MachO"/>.</summary>
     static HashSet<string> Archive(byte[] b, string file)
     {
         var at = 8;
@@ -149,6 +151,17 @@ internal static class Binaries
             var name = Encoding.ASCII.GetString(b, at, 16).TrimEnd();
             var size = int.Parse(Encoding.ASCII.GetString(b, at + 48, 10).Trim());
             var data = at + 60;
+            if (name.StartsWith("#1/", StringComparison.Ordinal))
+            {
+                // BSD long name: its length follows "#1/", the name follows the header, and the size counts both.
+                var length = int.Parse(name[3..]);
+                var real = CString(b, data);
+                if (real.Length > length) real = real[..length];
+                if (real.StartsWith("__.SYMDEF", StringComparison.Ordinal))
+                    return Symdef(b, data + length, real.StartsWith("__.SYMDEF_64", StringComparison.Ordinal));
+            }
+            else if (name.StartsWith("__.SYMDEF", StringComparison.Ordinal))
+                return Symdef(b, data, name.StartsWith("__.SYMDEF_64", StringComparison.Ordinal));
             if (name is "/" or "/SYM64/")
             {
                 var wide = name == "/SYM64/";
@@ -166,6 +179,23 @@ internal static class Binaries
             at = data + size + (size & 1);
         }
         throw new NativesException($"{file}: a static archive with no symbol index (run ranlib).");
+    }
+
+    /// <summary>The BSD table (little-endian, as on every Apple target): the byte size of its entries (string offset,
+    /// member offset), the entries, the byte size of the strings, the strings.</summary>
+    static HashSet<string> Symdef(byte[] b, int at, bool wide)
+    {
+        var word = wide ? 8 : 4;
+        long Read(int p) => wide ? I64(b, p) : U32(b, p);
+        var entries = (int)Read(at);
+        var strings = at + word + entries + word;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        for (var e = at + word; e < at + word + entries; e += 2 * word)
+        {
+            var symbol = CString(b, strings + (int)Read(e));
+            names.Add(symbol.StartsWith('_') ? symbol[1..] : symbol);
+        }
+        return names;
     }
 
     static int U16(byte[] b, int at) => BinaryPrimitives.ReadUInt16LittleEndian(b.AsSpan(at));

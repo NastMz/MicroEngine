@@ -17,6 +17,30 @@
     // Taken from the .NET browser workload (web/setup.sh installs it), so archives match what .NET links.
     "packPrefix": "Microsoft.NET.Runtime.Emscripten"
   },
+  "msvc": {
+    // Visual Studio's C compiler, recorded (vswhere's version is in the key): hosted Windows images decide it.
+    "platforms": { "win-x64": "x64" }
+  },
+  "androidNdk": {
+    // The NDK CI installs (sdkmanager "ndk;<version>"); local builds use the same version from the Android SDK.
+    "version": "27.3.13750724",
+    "platform": 24,
+    "abis": { "android-arm64": "arm64-v8a", "android-x64": "x86_64" }
+  },
+  "apple": {
+    // Used as /Applications/Xcode_<version>.app where it is installed side by side (GitHub's macOS images).
+    "xcode": "16.4",
+    "deploymentTargets": { "osx-arm64": "12.0", "osx-x64": "12.0", "ios-arm64": "13.0", "iossimulator-arm64": "13.0" }
+  },
+  // The CI runner image each toolchain builds on; official artifacts are downloaded and read on Linux.
+  "runners": {
+    "official": "ubuntu-latest",
+    "linux-container": "ubuntu-latest",
+    "emscripten": "ubuntu-latest",
+    "android-ndk": "ubuntu-latest",
+    "msvc": "windows-2025",
+    "apple": "macos-15"
+  },
   "bindings": {
     // ClangSharpPInvokeGenerator, installed by the driver into its work tree (never the repository's tool manifest, whose
     // restore its per-platform packages break on Linux); clang's builtin headers come from the Emscripten above. Each

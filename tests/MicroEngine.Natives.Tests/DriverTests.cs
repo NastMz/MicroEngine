@@ -239,6 +239,34 @@ public sealed class DriverTests
     }
 
     [TestMethod]
+    public void AnIosStaticArchiveIsForceLoadedIntoTheApp()
+    {
+        var targets = Packer.Targets([new("a", "runtimes/ios-arm64/native/libdemo.a", "NativeReference", "ios-arm64")]);
+        StringAssert.Contains(targets, "<NativeReference Include=\"$(MSBuildThisFileDirectory)../runtimes/ios-arm64/native/libdemo.a\" Kind=\"Static\" ForceLoad=\"true\" />");
+        Assert.DoesNotContain("Framework", targets);
+    }
+
+    const string ProjectRecipe = """
+        "linux-x64": { "build": { "toolchain": "linux-container", "project": "wrapper", "outputs": { "libdemo.so": "libdemo.so" } } }
+        """;
+
+    [TestMethod]
+    public void AProjectRecipeIsAFolderOfTheLibraryWithItsOwnCMakeLists()
+    {
+        StringAssert.Contains(Fails(ManifestJson(ProjectRecipe)), "wrapper/CMakeLists.txt does not exist");
+        StringAssert.Contains(Fails(ManifestJson(ProjectRecipe.Replace("\"wrapper\"", "\"../wrapper\""))), "must be a relative path inside");
+        Directory.CreateDirectory(Path.Combine(_dir, "demo", "wrapper"));
+        File.WriteAllText(Path.Combine(_dir, "demo", "wrapper", "CMakeLists.txt"), "project(demo C)\n");
+        var manifest = Write(ManifestJson(ProjectRecipe));
+        Assert.AreEqual("wrapper", manifest.Runtime("linux-x64").Build!.Project);
+        var key = Builder(manifest).Key("linux-x64");
+        File.WriteAllText(Path.Combine(_dir, "demo", "wrapper", "CMakeLists.txt"), "project(demo C)\r\n");
+        Assert.AreEqual(key, Builder(manifest).Key("linux-x64"), "line endings of a checkout do not change the key");
+        File.WriteAllText(Path.Combine(_dir, "demo", "wrapper", "CMakeLists.txt"), "project(demo C CXX)\n");
+        Assert.AreNotEqual(key, Builder(manifest).Key("linux-x64"), "a change to the project changes the key");
+    }
+
+    [TestMethod]
     public void TheDriverNamesNoLibrary()
     {
         var names = Directory.GetDirectories(Repository.NativesRoot()).Where(d => File.Exists(Path.Combine(d, "native.json")))

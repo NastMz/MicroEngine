@@ -10,11 +10,20 @@ namespace MicroEngine.Natives;
 internal sealed record Toolchains
 {
     /// <summary>The toolchains this driver can build with. More are added when a library needs them (NATIVES-1 §8).</summary>
-    public static readonly string[] Known = ["linux-container", "emscripten"];
+    public static readonly string[] Known = ["linux-container", "emscripten", "msvc", "android-ndk", "apple"];
 
     public required LinuxContainer LinuxContainer { get; init; }
     public required EmscriptenToolchain Emscripten { get; init; }
+    public required MsvcToolchain Msvc { get; init; }
+    public required AndroidNdkToolchain AndroidNdk { get; init; }
+    public required AppleToolchain Apple { get; init; }
     public required BindingsToolchain Bindings { get; init; }
+    /// <summary>The CI runner image each toolchain builds on ("official" for runtimes taken from upstream's artifacts).</summary>
+    public required Dictionary<string, string> Runners { get; init; }
+
+    public string Runner(RuntimeEntry entry) =>
+        Runners.TryGetValue(entry.Build?.Toolchain ?? "official", out var runner)
+            ? runner : throw new NativesException($"toolchains.json has no runner for {entry.Build?.Toolchain ?? "official"}.");
 
     public static Toolchains Load()
     {
@@ -32,6 +41,9 @@ internal sealed record Toolchains
     {
         "linux-container" => $"image {LinuxContainer.Image}; setup {string.Join(" && ", LinuxContainer.Setup)}; glibc <= {LinuxContainer.GlibcFloor}",
         "emscripten" => $"emscripten {Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Emscripten.Packs().Sdk))!)}; {Tools.CMakeVersion()}; ninja {Tools.NinjaVersion()}",
+        "msvc" => $"msvc {Msvc.Version()}; {Tools.CMakeVersion()}",
+        "android-ndk" => $"ndk {AndroidNdk.Version}; api {AndroidNdk.Platform}; {Tools.CMakeVersion()}; ninja {Tools.NinjaVersion()}",
+        "apple" => $"{Apple.Version()}; targets {string.Join(", ", Apple.DeploymentTargets.Select(t => $"{t.Key} {t.Value}"))}; {Tools.CMakeVersion()}",
         _ => throw new NativesException($"unknown toolchain {toolchain}."),
     };
 }
@@ -84,6 +96,76 @@ internal sealed record EmscriptenToolchain
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".microengine", "web-tools");
         yield return Path.Combine(web, "dotnet", "packs");
         if (Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } root) yield return Path.Combine(root, "packs");
+    }
+}
+
+/// <summary>
+/// Visual Studio's C compiler (win-x64). Hosted runners decide its exact version, so it is recorded, not pinned: the
+/// version vswhere reports is part of the key. The C runtime is linked statically by the library's own project.
+/// </summary>
+internal sealed record MsvcToolchain
+{
+    /// <summary>The CMake platform (-A) of each runtime.</summary>
+    public required Dictionary<string, string> Platforms { get; init; }
+
+    public string Version()
+    {
+        if (!OperatingSystem.IsWindows()) throw new NativesException("the msvc toolchain builds on Windows.");
+        var vswhere = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Microsoft Visual Studio", "Installer", "vswhere.exe");
+        if (!File.Exists(vswhere)) throw new NativesException("Visual Studio is not installed (no vswhere).");
+        var version = Shell.Run(vswhere, ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "catalog_productDisplayVersion"], capture: true).Trim();
+        return version.Length > 0 ? version : throw new NativesException("Visual Studio has no C compiler for x64 (VC.Tools.x86.x64).");
+    }
+}
+
+/// <summary>The Android NDK, pinned by version: CI installs exactly it; a local build takes it from the SDK or ANDROID_NDK.</summary>
+internal sealed record AndroidNdkToolchain
+{
+    public required string Version { get; init; }
+    /// <summary>The minimum Android API level (ANDROID_PLATFORM).</summary>
+    public required int Platform { get; init; }
+    /// <summary>The ABI of each runtime.</summary>
+    public required Dictionary<string, string> Abis { get; init; }
+
+    /// <summary>The NDK of the pinned version: $ANDROID_NDK when it is that version, else &lt;sdk&gt;/ndk/&lt;version&gt;.</summary>
+    public string Root()
+    {
+        var candidates = new List<string>();
+        if (Environment.GetEnvironmentVariable("ANDROID_NDK") is { Length: > 0 } ndk) candidates.Add(ndk);
+        foreach (var sdk in new[] { Environment.GetEnvironmentVariable("ANDROID_HOME"), Environment.GetEnvironmentVariable("ANDROID_SDK_ROOT"),
+                     OperatingSystem.IsWindows() ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Android", "Sdk") : null })
+            if (sdk is { Length: > 0 }) candidates.Add(Path.Combine(sdk, "ndk", Version));
+        foreach (var root in candidates)
+        {
+            var properties = Path.Combine(root, "source.properties");
+            if (File.Exists(properties) && File.ReadAllLines(properties).Any(l => Regex.IsMatch(l, $@"^Pkg\.Revision\s*=\s*{Regex.Escape(Version)}\s*$")))
+                return root;
+        }
+        throw new NativesException($"Android NDK {Version} not found (install ndk;{Version} with sdkmanager, or set ANDROID_NDK).");
+    }
+}
+
+/// <summary>
+/// Xcode (osx-*, ios-*): the version named here is used when it is installed as /Applications/Xcode_&lt;version&gt;.app
+/// (as on CI runners); otherwise the selected Xcode is used. Either way the version built with is part of the key.
+/// </summary>
+internal sealed record AppleToolchain
+{
+    public required string Xcode { get; init; }
+    /// <summary>The minimum OS version of each runtime (CMAKE_OSX_DEPLOYMENT_TARGET).</summary>
+    public required Dictionary<string, string> DeploymentTargets { get; init; }
+
+    /// <summary>DEVELOPER_DIR when the pinned Xcode is installed side by side.</summary>
+    public Dictionary<string, string?> Environment()
+    {
+        var app = $"/Applications/Xcode_{Xcode}.app";
+        return Directory.Exists(app) ? new() { ["DEVELOPER_DIR"] = Path.Combine(app, "Contents", "Developer") } : [];
+    }
+
+    public string Version()
+    {
+        if (!OperatingSystem.IsMacOS()) throw new NativesException("the apple toolchain builds on macOS.");
+        return Shell.Run("xcodebuild", ["-version"], env: Environment(), capture: true).Trim().ReplaceLineEndings(" ");
     }
 }
 

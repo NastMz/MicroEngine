@@ -50,7 +50,7 @@ internal sealed class ValueChecker(Manifest manifest, Toolchains toolchains, Bui
 
             """);
         var build = Path.Combine(dir, "build");
-        builder.BuildEmscripten(dir, build, new BuildRecipe { Toolchain = "emscripten", Outputs = [] }, []);
+        builder.BuildEmscripten(dir, build, new BuildRecipe { Toolchain = "emscripten", Outputs = [] }, [], "");
         var node = Path.Combine(toolchains.Emscripten.Packs().Node, "bin", OperatingSystem.IsWindows() ? "node.exe" : "node");
         return Lines(Shell.Run(node, [Path.Combine(build, "values.js")], capture: true));
     }

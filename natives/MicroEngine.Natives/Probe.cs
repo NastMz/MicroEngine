@@ -108,14 +108,19 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
         File.WriteAllText(Path.Combine(dir, "Probe.cs"), Program(structs, smokes));
         var libraries = new List<string> { spec.Library };
         if (manifest.Companion is { } companion && companion.Runtimes.Contains(rid)) libraries.Add(companion.Library);
-        var natives = libraries.Select(l => Path.Combine(output, Exports.LibraryFile(rid, l))).ToList();
-        foreach (var n in natives.Where(n => !File.Exists(n))) throw new NativesException($"{n} is missing: run `natives build {manifest.Name} {rid}`.");
+        var natives = new List<string>();
+        foreach (var library in libraries.Distinct())
+        {
+            var files = Exports.LibraryFiles(rid, library, output);
+            if (files.Count == 0) throw new NativesException($"{Exports.LibraryFile(rid, library)} is missing: run `natives build {manifest.Name} {rid}`.");
+            natives.AddRange(files.Where(f => !natives.Contains(f)));
+        }
         if (browser && platform != "browser") throw new NativesException($"browser-page runs the browser runtime; {rid} is not one.");
         var (printed, where) = platform switch
         {
             "browser" => RunBrowser(dir, natives, browser),
             "android" => RunAndroid(dir, rid, natives, output),
-            "ios" => RunIos(dir, rid, libraries, output),
+            "ios" => RunIos(dir, rid, natives),
             _ => RunDesktop(dir, rid, natives),
         };
         var layouts = new List<(string, string, long)>();
@@ -335,15 +340,16 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
     }
 
     /// <summary>
-    /// An app for the iOS simulator with the runtime's framework, installed on the booted simulator and launched with
+    /// An app for the iOS simulator with the runtime's frameworks or static archives, installed on the booted simulator and launched with
     /// its output attached (xcrun simctl). A device runtime runs on a device, which no machine here offers. Needs macOS,
     /// Xcode and the ios workload.
     /// </summary>
-    (string, string) RunIos(string dir, string rid, List<string> libraries, string output)
+    (string, string) RunIos(string dir, string rid, List<string> natives)
     {
         if (rid != "iossimulator-arm64") throw new NativesException($"{rid} runs on an iOS device; the simulator runs iossimulator-arm64.");
         if (!OperatingSystem.IsMacOS()) throw new NativesException($"{rid} runs in the iOS simulator, on macOS.");
-        // A framework is not a library .NET finds by its import name: each import is pointed at its framework.
+        // A framework is not a library .NET finds by its import name: each import is pointed at its framework, and a
+        // library linked statically into the app at the main program.
         File.WriteAllText(Path.Combine(dir, "Program.cs"), $$"""
             using System;
             using System.IO;
@@ -352,7 +358,7 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
             NativeLibrary.SetDllImportResolver(typeof({{spec.Namespace}}.{{spec.Class}}).Assembly, (name, assembly, path) =>
             {
                 var framework = Path.Combine(Foundation.NSBundle.MainBundle.PrivateFrameworksPath, name + ".framework", name);
-                return File.Exists(framework) ? NativeLibrary.Load(framework) : IntPtr.Zero;
+                return File.Exists(framework) ? NativeLibrary.Load(framework) : NativeLibrary.GetMainProgramHandle();
             });
             ProbeBody.Run(Console.WriteLine);
             Environment.Exit(0);
@@ -370,7 +376,9 @@ internal sealed class Probe(Manifest manifest, Toolchains toolchains, string wor
               </PropertyGroup>
               <ItemGroup>
                 {Reference()}
-                {string.Concat(libraries.Select(l => $"<NativeReference Include=\"{Path.Combine(output, l + ".framework")}\" Kind=\"Framework\" />"))}
+                {string.Concat(natives.Select(n => n.EndsWith(".a", StringComparison.Ordinal)
+                    ? $"<NativeReference Include=\"{n}\" Kind=\"Static\" ForceLoad=\"true\" />"
+                    : $"<NativeReference Include=\"{Path.GetDirectoryName(n)}\" Kind=\"Framework\" />"))}
               </ItemGroup>
             </Project>
 

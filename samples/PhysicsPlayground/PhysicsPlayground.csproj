@@ -4,7 +4,7 @@
        packages a game outside this repository references: MicroEngine.Desktop and the optional
        MicroEngine.Physics.Box2D, which carries Box2D's native library for each runtime it supports. Inside the
        repository the projects replace the packages (samples/Directory.Build.targets), and the native library must be
-       built for this machine (src/MicroEngine.Physics.Box2D/native/build.sh). -->
+       built for this machine (natives build box2d, natives/README.md). -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net10.0</TargetFramework>

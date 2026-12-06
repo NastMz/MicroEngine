@@ -21,9 +21,10 @@
 //              uses free public runners (repository variable PUBLIC_RUNNERS=true); otherwise advisory
 //   mobile     advisory only: printed as a recommendation to run platforms.yml or validate.yml; daily CI never
 //              starts an Android emulator or an iOS simulator
-//   box2d      the Box2D natives (box2d.yml): Box2D and the me_box2d layer built for every runtime identifier, self-tested
-//              where the runner can execute them, checksums and the cross-runtime determinism hash; for the native
-//              layer, the Box2D backend, the physics contract and what it builds on, their tests, the web toolchain
+//   box2d      the Box2D natives (box2d.yml): Box2D and the me_box2d layer made for every runtime identifier by the
+//              natives driver and verified, the backend's tests (the pinned determinism hash included) on every runtime
+//              that runs them; for Box2D's manifest and layer, the toolchains and the driver that make it, the Box2D
+//              backend, the physics contract and what it builds on, their tests, the web toolchain
 //   natives    the native dependencies (natives.yml): every runtime of every natives/<library>/native.json acquired or
 //              built, verified and packed; for the manifests, the toolchains, the driver and the web toolchain
 //   web        the browser engine suites (web/tests/run.mjs) on development packages in Chrome: loading, real key
@@ -48,7 +49,7 @@ const nothing = () => ({ dotnet: false, windows: false, native: false, browser: 
 // First matching rule wins. `checks` lists what the path needs; 'all' means everything.
 const build = /^(Directory\.Build\.(props|targets)|global\.json|NuGet\.config|MicroEngine\.slnx|\.editorconfig|\.gitattributes)$/;
 export const rules = [
-  { pattern: /^\.github\/(workflows\/(ci|checks|deploy-site|sdk|box2d|box2d-natives|natives)\.yml|scripts\/)/, checks: 'all', why: 'daily CI itself' },
+  { pattern: /^\.github\/(workflows\/(ci|checks|deploy-site|sdk|box2d|natives)\.yml|scripts\/)/, checks: 'all', why: 'daily CI itself' },
   { pattern: build, checks: 'all', why: 'build settings' },
   { pattern: /^\.github\/workflows\/platforms\.yml$/, checks: ['workflows', 'mobile'], why: 'platform workflow' },
   { pattern: /^\.github\/workflows\//, checks: ['workflows'], why: 'manual workflow' },
@@ -68,7 +69,6 @@ export const rules = [
   { pattern: /^src\/MicroEngine\.Desktop\//, checks: ['dotnet', 'windows', 'native', 'sdk', 'macos', 'mobile'], why: 'desktop platforms' },
   // The Box2D backend is an optional SDK package (sdk.yml packs it with its natives): its natives, its tests and the
   // SDK check, not the games.
-  { pattern: /^src\/MicroEngine\.Physics\.Box2D\/native\//, checks: ['sdk', 'box2d'], why: 'Box2D natives (box2d.yml, packed by sdk.yml)' },
   { pattern: /^src\/MicroEngine\.Physics\.Box2D\//, checks: ['dotnet', 'windows', 'sdk', 'box2d'], why: 'Box2D physics backend' },
   { pattern: /^src\/MicroEngine\.(Kernel|Scene|Physics|Physics\.Tiles)\//, checks: ['dotnet', 'windows', 'native', 'sdk', 'macos', 'web', 'box2d'], why: 'engine (physics and what it builds on)' },
   { pattern: /^src\//, checks: ['dotnet', 'windows', 'native', 'sdk', 'macos', 'web'], why: 'engine' },
@@ -92,6 +92,10 @@ export const rules = [
   // A library's bindings folder is generated (its coverage report included): natives.yml regenerates and compares it.
   { pattern: /^natives\/[^/]+\/bindings\//, checks: ['dotnet', 'natives'], why: 'generated bindings and their coverage report (natives.yml compares them)' },
   { pattern: /^natives\/.*\.md$/i, checks: [], why: 'native pipeline documentation (not published)' },
+  // Box2D's manifest and its me_box2d layer: the bytes of the Box2D package (box2d.yml makes and tests them, sdk.yml
+  // packs them); the toolchains and the driver make those bytes too, and SDL's packages.
+  { pattern: /^natives\/box2d\/(native\.json|companion\/)/, checks: ['sdk', 'box2d', 'natives', 'dotnet'], why: 'Box2D natives (box2d.yml, packed by sdk.yml)' },
+  { pattern: /^natives\/(toolchains\.json|bindings-headers\/|MicroEngine\.Natives\/)/, checks: ['dotnet', 'sdk', 'natives', 'box2d'], why: 'native toolchains and driver (natives.yml; they make the SDL and Box2D packages)' },
   { pattern: /^natives\//, checks: ['dotnet', 'sdk', 'natives'], why: 'native dependencies (natives.yml), their driver (its tests) and the packages it makes' },
   { pattern: /^(tests|samples)\//, checks: ['dotnet'], why: 'game tests and samples' },
   { pattern: /^web\/(toolchain\.env|setup\.sh)$/, checks: ['full', 'sdk', 'web', 'box2d', 'natives'], why: 'web toolchain (browser natives, SDL for the web among them; the Box2D browser library)' },

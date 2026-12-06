@@ -11,12 +11,13 @@ binary, unmodified.
 | `toolchains.json` | the platforms' toolchains and the bindings generator's targets, pinned where the platform allows it |
 | `MicroEngine.Natives/` | the driver (`natives`), a .NET program; it names no library |
 | `<library>/bindings/` | the library's C# bindings: `Generated/` and `coverage.md` are generated, the other `.cs` files port macros and inline functions by hand |
-| `<library>/companion/` | C sources a library's companion is built from (see [Bindings](#bindings)) |
+| `<library>/companion/` | C sources a library's companion is built from (see [Bindings](#bindings)), or the CMake project a recipe builds (see [A manifest](#a-manifest)) |
 | `bindings-headers/` | the C library headers the generator parses with instead of a platform SDK's |
 
-Libraries: [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083). Its manifest is the one pin of SDL's revision: the engine
-(`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`), the `microengine package` hosts and the experiments consume SDL
-through the packages and bindings made from it (see [Packages](#packages)).
+Libraries: [`box2d`](box2d/native.json) (Box2D v3 with MicroEngine's me_box2d layer, ADR 0051: the natives of the
+`MicroEngine.Physics.Box2D` package) and [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083). SDL's manifest is the one pin
+of its revision: the engine (`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`), the `microengine package` hosts and the
+experiments consume SDL through the packages and bindings made from it (see [Packages](#packages)).
 
 ## Running the driver
 
@@ -27,7 +28,7 @@ dotnet run --project natives/MicroEngine.Natives -- check
 | Command | Does |
 | --- | --- |
 | `check [library...]` | validates manifests and `toolchains.json` |
-| `list [library...] [--json]` | runtimes with their family, kind (`official` or `build`) and toolchain |
+| `list [library...] [--json]` | runtimes with their family, kind (`official` or `build`), toolchain and the CI runner that makes them (`toolchains.json` `runners`) |
 | `fetch <library>` | downloads the pinned sources and official artifacts, each checked against its SHA-256 |
 | `build <library> [rid...] [--force]` | makes `artifacts/natives/<library>/<rid>`: official files extracted, other runtimes built |
 | `key <library> <rid>` | the cache key: a hash of every input of the runtime's bytes (the driver's own sources included) |
@@ -51,9 +52,12 @@ What each toolchain needs on the machine that builds:
 | official artifacts | nothing; disk images (`.dmg`) need macOS or 7-Zip |
 | `linux-container` | Docker; the build runs in the pinned image, whose glibc is the oldest MicroEngine supports, and a library that needs a newer one fails |
 | `emscripten` | the .NET browser workload's Emscripten (`web/setup.sh` installs it), CMake and Ninja |
+| `msvc` | Windows with Visual Studio's C++ tools (found with `vswhere`) and CMake |
+| `android-ndk` | the NDK version `toolchains.json` pins (`$ANDROID_NDK`, or `<sdk>/ndk/<version>` of `$ANDROID_HOME`), CMake and Ninja; libraries are built for Android 15's 16 KB pages |
+| `apple` | macOS with Xcode (the pinned version when installed as `/Applications/Xcode_<version>.app`, otherwise the selected one) and CMake; macOS and iOS deployment targets from `toolchains.json` |
 
-Android NDK, Apple (Xcode) and MSVC builds are not in the driver yet; they arrive with the first library that needs
-them (Box2D, #264).
+A toolchain builds only on its own system: CI runs each runtime on the runner `toolchains.json` names for its
+toolchain.
 
 ## A manifest
 
@@ -86,6 +90,12 @@ them (Box2D, #264).
 }
 ```
 
+A recipe with `"project": "<folder>"` builds that CMake project of the library's folder instead of the upstream
+sources, and passes them to it as `NATIVES_SOURCE_DIR`: a library whose shipped binary is the upstream library linked
+with a layer of MicroEngine's (Box2D: `box2d/companion/`, one shared library `me_box2d` exporting the layer and Box2D's
+API, or two static archives where an app links them). The project's files are part of the runtime's key. Outputs are
+paths inside the build tree.
+
 - Unknown properties are errors. Runtimes are the ones MicroEngine ships: `win-x64`, `win-arm64`, `linux-x64`,
   `osx-arm64`, `osx-x64`, `browser-wasm`, `android-arm64`, `android-x64`, `ios-arm64`, `iossimulator-arm64`.
   `win-x86` and `linux-arm64` are not shipped: on 32-bit Windows MSVC lays out SDL's event structs differently, so
@@ -102,8 +112,9 @@ them (Box2D, #264).
 
 `pack` makes `<package.id>.Desktop`, `.Browser`, `.Android` and `.iOS`. Shared libraries go to
 `runtimes/<rid>/native/`, where .NET finds them; a generated `buildTransitive` targets file adds what .NET does not
-find by itself: static archives for the browser (`NativeFileReference`), Apple frameworks (`NativeReference`) and
-Android archives (`AndroidLibrary`, packed once). Each package carries the licence and the manifest it was made from.
+find by itself: static archives for the browser (`NativeFileReference`), Apple frameworks (`NativeReference`), iOS
+static archives (`NativeReference`, linked whole: `Kind="Static" ForceLoad="true"`, since only P/Invoke reaches them)
+and Android archives (`AndroidLibrary`, packed once). Each package carries the licence and the manifest it was made from.
 A companion's static archive (see [Bindings](#bindings)) is packed next to the library's. `pack` removes the package's
 copy from NuGet's global packages folder (`NUGET_PACKAGES`, else `~/.nuget/packages`): NuGet never reads a package
 again once it holds that id and version, so a package packed again would otherwise not reach the next restore.
@@ -154,8 +165,9 @@ its per-platform packages make `dotnet tool restore` fail for the manifest's oth
 - **Companion.** Where .NET cannot call a function directly (a variadic function, a struct passed by value on every
   ABI), `companion` names C sources and a header: the driver builds them against the library into a static archive
   of their own, named after the companion (its imports' library name), next to the library's runtime files, and the
-  generator binds the header like the library's. Companions are built with Emscripten only for now: a companion that
-  ships as a shared library next to the library needs that library's link name on each platform.
+  generator binds the header like the library's. Companions are built by the driver with Emscripten only; a companion
+  that ships as a shared library is built by a recipe's own `project` (Box2D's `me_box2d`), and `companion` then only
+  tells the generator and the gates which header and library it is.
 
 ```jsonc
 "companion": {
@@ -190,7 +202,7 @@ emulator, not macOS) fails with the reason, so nothing named passes unrun.
 | Gate | Checks | Runs where |
 | --- | --- | --- |
 | `files` | the runtime's `SHA256SUMS` hold and its key is current | anywhere |
-| `exports` | every `[DllImport]` the bindings declare for the runtime's platform is exported by its binary (the companion's by the companion's archive), and every export of a shared library is bound, listed in `coverage.md` or in `bindings.privateExports`. The driver reads PE, ELF, Mach-O (universal files too) and static archives itself | anywhere |
+| `exports` | every `[DllImport]` the bindings declare for the runtime's platform is exported by its binary (the companion's by the companion's archive; a runtime of static archives by all of them together), and every export of a shared library is bound, listed in `coverage.md` or in `bindings.privateExports`. The driver reads PE, ELF, Mach-O (universal files too) and static archives itself | anywhere |
 | `layout` | every C struct the bindings declare has, in C#, the size and field offsets C gives it for that runtime: a program prints the C# layouts on the runtime itself, and `_Static_assert`s of `sizeof`/`offsetof` compile with the bindings' clang for the runtime's target | where `smoke` runs |
 | `smoke` | the manifest's `tests.smoke` calls return their values on the runtime: desktop natively (the machine's own runtime), `browser-wasm` under Node, `android-*` on an emulator or device (`adb`), `iossimulator-arm64` in a booted simulator | see the left |
 | `browser-page` | the same program as `smoke`, in a page in headless Chrome (`CHROME_PATH`; `npm ci --prefix web/tests` for puppeteer-core) | `browser-wasm` |
@@ -213,10 +225,12 @@ emulator, not macOS) fails with the reason, so nothing named passes unrun.
 ```
 
 Pull requests and releases run the same gates: `natives.yml` runs `files` and `exports` on every runtime and the
-others where a Linux runner runs the runtime; `platforms.yml` runs them on Android, iOS and macOS; and `pack` runs
-`files` and `exports` itself, so a package exists only for runtimes that pass them.
+others where its runner runs the runtime (`linux-x64`, `browser-wasm`, and `win-x64` on a Windows runner);
+`platforms.yml` runs them on Android, iOS and macOS; and `pack` runs `files` and `exports` itself, so a package exists
+only for runtimes that pass them.
 
 ## CI
 
-[`natives.yml`](../.github/workflows/natives.yml) runs the same commands for every runtime of every manifest
-([docs/ci.md](../docs/ci.md#native-dependencies)).
+[`natives.yml`](../.github/workflows/natives.yml) runs the same commands for every runtime of every manifest, each on
+its toolchain's runner ([docs/ci.md](../docs/ci.md#native-dependencies)); [`box2d.yml`](../.github/workflows/box2d.yml)
+runs it for Box2D alone before the backend's tests and package check, in pull requests and in the release path.
