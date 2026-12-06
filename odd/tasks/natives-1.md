@@ -43,7 +43,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | T3 N3 #260 | S4, S5, S8 | inline | done locally; CI and platforms.yml run on its pull request | branch `feat/natives-n3`; see L5 |
 | T4 S1 #261 | S2, S4, S8 | inline | pending | |
 | T5 P1 #262 | S5, S6 | inline | pending | |
-| T6 U1 #263 | S5 | inline | pending | |
+| T6 U1 #263 | S5 | inline | done locally; the watcher runs on GitHub only once merged (schedule and dispatch need the default branch) | branch `feat/natives-u1`; see L6 |
 | T7 B1 #264 | S6, S9 | inline | pending | |
 
 ## Log
@@ -168,3 +168,42 @@ Quoted fragments are the owner's words, verbatim (L1).
   ios-arm64 on a device (no device; their exports gate runs); the suite on any runtime but linux-x64 (each has its
   reason in the manifest); an engine package calling these natives (#261).
 - Next: T4 (#261), the SDL migration.
+- L6 (2026-12-05, from the triage session): NATIVES-U1 (#263), "native update automation and provenance": "Implement
+  the path that works without the owner's action, and leave the Renovate config ready with a note on what the owner
+  must do. Nothing in the common mechanism may name a library." Done when "a simulated upstream release opens a pull
+  request that validates". T6 on `feat/natives-u1`, from main 148b935f.
+  Done: `natives update <library> [tag] [--pending]` moves a pin to a tag the update policy accepts (the newest by
+  default): the commit from `git ls-remote` (an annotated tag's target), tag and version wherever they stand alone in
+  the manifest's text (comments and layout kept), every download fetched again and its SHA-256 recorded (one old file
+  must stay one file), the source archive's OpenPGP signature checked (optional `upstream.source.signature`: every
+  signature must verify with the manifest's keys and come from its fingerprints) and its recorded commit checked;
+  nothing written when any fails. A manifest whose tag was moved alone (Renovate) is completed for that tag.
+  `outdated --json`; `fetch` checks the signature and commit too. SDL: `signing-keys.asc` holds Sam Lantinga's DSA and
+  RSA keys (SDL's `.sig` files carry both signatures; the RSA one is from 2026), and the first smoke call is
+  `SDL_GetVersion() == SDL_VERSION` (1) instead of 3004022, so it holds across releases. Workflows:
+  `natives-watch.yml` (weekly, by hand, and on `renovate/natives-*` pushes): plan (`outdated --json`, a release whose
+  branch exists is not proposed again), update (on `natives/update-<library>-<tag>`: `update`, `generate`, commit,
+  push), validate (`natives.yml` on the branch), propose (a pull request; the repository does not let workflows
+  create pull requests — `can_approve_pull_request_reviews: false` — so an issue with the compare link instead), and
+  a weekly cold rebuild (`natives.yml` with the new `cold` input: no cache, `SHA256SUMS` compared with the cached
+  runtime of the same key, `actions/attest-build-provenance` on the files). `natives.yml` and `natives-watch.yml`
+  pin actions by commit (latest release of the major already used); `natives.yml` lost its `permissions` block so
+  the cold caller can grant `id-token`/`attestations`. `.github/renovate.json` (regex manager on the manifests,
+  `helpers:pinGitHubActionDigests`) validated with `renovate-config-validator --strict`; its match tested on SDL's
+  manifest with Node. Owner decisions, none needed to run: allow workflows to create pull requests, or a secret
+  `NATIVES_UPDATE_TOKEN` (also makes CI run on update branches); installing Renovate plus `NATIVES_WATCHER=renovate`.
+  Evidence (Windows): `natives update sdl release-3.4.20` repinned SDL (hashes equal GitHub's asset digests, both
+  signatures verified), then `natives update sdl` moved it back to release-3.4.22 and the manifest was byte-for-byte
+  the committed one. On 3.4.20: `natives generate` passed the coverage gate (bindings differ only in the version);
+  win-x64 built from the official zip passed files, exports, layout (120 structs) and smoke. Seeded: the 3.4.20
+  binary against the 3.4.22 bindings fails smoke. 9 new driver tests (46 in all) against a simulated upstream (a
+  local Git repository, file:// archives, keys made by gpg): repin with hashes and an annotated tag's commit, a
+  tag-only move completed, a source archive recording another commit refused with nothing written, a tag the policy
+  refuses, one file becoming two, signatures (a second signature by an unknown key, a signer not listed, a changed
+  file); two seeded defects in `Updater.cs` each fail a test. Planner tests 62 pass; actionlint clean.
+  Reproducibility, as the cold rebuild checks it: SDL linux-x64 (Docker, about 23 minutes) and browser-wasm
+  (Emscripten), each made twice from nothing with `build --force`: the same `SHA256SUMS` both times.
+  Not run: `natives-watch.yml` on GitHub (schedule and dispatch exist only once it is on main); the cold rebuild and
+  attestations on GitHub; Renovate (not installed); actions outside the two natives workflows are still pinned by tag
+  (Renovate's pinning, or a separate change); the Box2D workflows (B1).
+- Next: T4 (#261), T7 (#264).

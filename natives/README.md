@@ -27,12 +27,13 @@ dotnet run --project natives/MicroEngine.Natives -- check
 | --- | --- |
 | `check [library...]` | validates manifests and `toolchains.json` |
 | `list [library...] [--json]` | runtimes with their family, kind (`official` or `build`) and toolchain |
-| `fetch <library>` | downloads the pinned sources and official artifacts, each checked against its SHA-256 |
+| `fetch <library>` | downloads the pinned sources and official artifacts, each checked against its SHA-256; checks the source archive's signature and recorded commit |
 | `build <library> [rid...] [--force]` | makes `artifacts/natives/<library>/<rid>`: official files extracted, other runtimes built |
 | `key <library> <rid>` | the cache key: a hash of every input of the runtime's bytes (the driver's own sources included) |
 | `verify <library> [rid...] [--gates G,...]` | runs the [validation gates](#validation) on made runtimes; by default `files` and `exports` |
 | `pack <library> [--family F] [--version V] [--out DIR]` | one NuGet package per platform family into `artifacts/natives/packages`, from runtimes whose `files` and `exports` gates pass |
-| `outdated [library...]` | upstream tags newer than the pin that the manifest's update policy accepts (`git ls-remote`) |
+| `outdated [library...] [--json]` | upstream tags newer than the pin that the manifest's update policy accepts (`git ls-remote`) |
+| `update <library> [tag] [--pending]` | moves the pin to a tag the policy accepts, the newest when none is named ([Updates and provenance](#updates-and-provenance)) |
 | `generate <library> [--check]` | writes `<library>/bindings/` from the pinned headers; `--check` writes nothing and fails when the committed files differ. Both fail when the coverage gate does |
 | `values <library>` | runs the manifest's `bindings.checks` in C and in C# and fails on any difference |
 
@@ -64,7 +65,11 @@ them (Box2D, #264).
     "version": "1.4.2",
     "tag": "v1.4.2",                    // a label: the commit is the identity
     "commit": "<40 hex digits>",
-    "source": { "url": "…/demo-1.4.2.tar.gz", "sha256": "…", "root": "demo-1.4.2", "commitFile": ".git-hash" },
+    "source": {
+      "url": "…/demo-1.4.2.tar.gz", "sha256": "…", "root": "demo-1.4.2", "commitFile": ".git-hash",
+      // a detached OpenPGP signature: every signature in it must verify with these keys and come from these fingerprints
+      "signature": { "url": "…/demo-1.4.2.tar.gz.sig", "keys": "signing-keys.asc", "fingerprints": [ "<40 hex digits>" ] }
+    },
     "license": "LICENSE.txt",           // inside the sources; copied next to every runtime
     "updates": { "tagPattern": "^v(\\d+)\\.(\\d+)\\.(\\d+)$" }   // numeric groups compared in order
   },
@@ -91,6 +96,35 @@ them (Box2D, #264).
 - `"a.aar!/b"` reaches into an archive inside the downloaded archive; a folder (an Apple framework) can be an output.
 - A new library or version changes a manifest only. Checking a new pin: `natives fetch`, `natives build`,
   `natives pack`.
+
+## Updates and provenance
+
+`natives update <library> [tag]` moves a manifest to another upstream release: the newest tag its update policy
+accepts when none is named, or any tag the policy accepts (an older one too, which is how an update is rehearsed).
+
+- The tag's version is the policy pattern's group named `version` when it has one, otherwise its numeric groups
+  joined with dots (`^release-(3)\.(\d*[02468])\.(\d+)$` reads `release-3.4.22` as 3.4.22).
+- The manifest's text is edited, so comments and layout stay: the commit (read with `git ls-remote`, an annotated
+  tag's target), then the tag and the version wherever they stand alone (in URLs, folder and file names, comments;
+  `3.4.2` is not replaced inside `3.4.22`).
+- Every download is fetched from its new URL and its SHA-256 recorded; files the old pin shared (one disk image for
+  three runtimes) must still be one file.
+- The source archive's signature is checked (every signature in the file must verify with the manifest's keys; a new
+  upstream key is a reviewed change to `keys` and `fingerprints`, never taken on its own), and so is the commit the
+  archive records. Nothing is written when any check fails.
+- A manifest whose tag was moved without the rest (Renovate edits only the tag) is completed for that tag;
+  `--pending` does only that.
+
+What an update does not do: values that belong to a release in the manifest's tests (prefer an expression against
+the bindings, such as SDL's `SDL_GetVersion() == SDL_VERSION`), the bindings (`natives generate` regenerates them,
+and its coverage gate reports what the new headers add), and any review: the result is a pull request.
+
+Provenance, per runtime: `build.json` records the key, the upstream tag and commit, the artifact URL or the toolchain
+and, for container builds, every installed package. In CI, [`natives-watch.yml`](../.github/workflows/natives-watch.yml)
+proposes each upstream release as a validated branch and pull request, and every week remakes every runtime from
+nothing, compares it with the cached one and attests its files with `actions/attest-build-provenance`
+([docs/ci.md](../docs/ci.md#native-updates-and-provenance)); `gh attestation verify <file> --repo NastMz/MicroEngine`
+checks a downloaded runtime file against those attestations.
 
 ## Packages
 
@@ -200,4 +234,5 @@ others where a Linux runner runs the runtime; `platforms.yml` runs them on Andro
 ## CI
 
 [`natives.yml`](../.github/workflows/natives.yml) runs the same commands for every runtime of every manifest
-([docs/ci.md](../docs/ci.md#native-dependencies)).
+([docs/ci.md](../docs/ci.md#native-dependencies)); [`natives-watch.yml`](../.github/workflows/natives-watch.yml) runs
+`outdated`, `update` and `generate` for upstream releases ([Updates and provenance](#updates-and-provenance)).
