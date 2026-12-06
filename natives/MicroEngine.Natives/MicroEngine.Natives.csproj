@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The native-dependency driver (ADR 0084, natives/README.md): fetches, builds, keys and packs the native libraries
+       described by natives/<library>/native.json. A build tool: it ships nothing and names no library. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>natives</AssemblyName>
+    <RootNamespace>MicroEngine.Natives</RootNamespace>
+    <IsPackable>false</IsPackable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MicroEngine.Natives.Tests" />
+  </ItemGroup>
+</Project>

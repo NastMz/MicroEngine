@@ -1,0 +1,20 @@
+{
+  // The platforms' toolchains (ADR 0084). Pinned where the platform allows it; a library picks one by name.
+  "linuxContainer": {
+    // AlmaLinux 9 has glibc 2.34, the oldest MicroEngine supports on Linux; the image is pinned by digest.
+    "image": "almalinux:9@sha256:02df05719ef287ebd0df0a1eedb9172a00bd70703aed7b25660e426b8e0d6047",
+    "glibcFloor": "2.34",
+    "setup": [
+      "dnf install -y -q dnf-plugins-core",
+      "dnf config-manager --set-enabled crb",
+      "dnf install -y -q gcc gcc-c++ cmake ninja-build"
+    ],
+    "install": "dnf install -y -q {packages}",
+    // Repository packages are not pinned by the image digest: their versions are recorded in each build.json.
+    "packageList": "rpm -qa --qf '%{NAME}-%{VERSION}-%{RELEASE}\\n'"
+  },
+  "emscripten": {
+    // Taken from the .NET browser workload (web/setup.sh installs it), so archives match what .NET links.
+    "packPrefix": "Microsoft.NET.Runtime.Emscripten"
+  }
+}

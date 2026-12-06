@@ -1,0 +1,125 @@
+{
+  // SDL (ADR 0083): the latest patch of the current stable line. Official release artifacts where SDL publishes them,
+  // CMake builds of the same release elsewhere. A capability is disabled only for a technical reason, given with it.
+  "name": "sdl",
+  "upstream": {
+    "repository": "https://github.com/libsdl-org/SDL",
+    "version": "3.4.22",
+    "tag": "release-3.4.22",
+    "commit": "4efb4a0d95e8187a77f2574d197e6843e483c5bf",
+    "source": {
+      "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz",
+      "sha256": "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427",
+      "root": "SDL3-3.4.22",
+      "commitFile": ".git-hash"
+    },
+    "license": "LICENSE.txt",
+    "updates": {
+      // Stable releases only: SDL's even minor versions are stable, odd ones are development prereleases.
+      "tagPattern": "^release-(3)\\.(\\d*[02468])\\.(\\d+)$",
+      "note": "A development commit is pinned only by a recorded exception (ADR 0083)."
+    }
+  },
+  "package": {
+    "id": "MicroEngine.Native.SDL3",
+    "description": "SDL 3 native libraries, as SDL releases them.",
+    "license": "Zlib"
+  },
+  "runtimes": {
+    "win-x64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-x64.zip",
+        "sha256": "274a51d063f1e66dc4a529af80e52e5f9de382be3f045b84f0560d76b277f417",
+        "files": { "SDL3.dll": "SDL3.dll" },
+        "license": "LICENSE.txt"
+      }
+    },
+    "osx-arm64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg",
+        "sha256": "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
+        // The framework's binary (arm64 and x86_64), under the name .NET probes for "SDL3".
+        "files": { "libSDL3.dylib": "SDL3/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/SDL3" },
+        "license": "SDL3/LICENSE.txt"
+      }
+    },
+    "ios-arm64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg",
+        "sha256": "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
+        "files": { "SDL3.framework": "SDL3/SDL3.xcframework/ios-arm64/SDL3.framework" },
+        "license": "SDL3/LICENSE.txt"
+      }
+    },
+    "iossimulator-arm64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg",
+        "sha256": "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
+        "files": { "SDL3.framework": "SDL3/SDL3.xcframework/ios-arm64_x86_64-simulator/SDL3.framework" },
+        "license": "SDL3/LICENSE.txt"
+      }
+    },
+    "android-arm64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-android.zip",
+        "sha256": "803fe14168ce74c638b16a1188d845e893cc52f934795af4cd934861907c3907",
+        // The shared library, and the archive whose Java classes (SDLActivity) it works with.
+        "files": {
+          "libSDL3.so": "SDL3-3.4.22.aar!/prefab/modules/SDL3-shared/libs/android.arm64-v8a/libSDL3.so",
+          "SDL3.aar": "SDL3-3.4.22.aar"
+        },
+        "license": "LICENSE.txt"
+      }
+    },
+    "android-x64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-devel-3.4.22-android.zip",
+        "sha256": "803fe14168ce74c638b16a1188d845e893cc52f934795af4cd934861907c3907",
+        "files": {
+          "libSDL3.so": "SDL3-3.4.22.aar!/prefab/modules/SDL3-shared/libs/android.x86_64/libSDL3.so",
+          "SDL3.aar": "SDL3-3.4.22.aar"
+        },
+        "license": "LICENSE.txt"
+      }
+    },
+    "linux-x64": {
+      // SDL publishes no Linux binary. SDL's defaults, with the headers of every optional backend installed; SDL loads
+      // the system libraries (X11, Wayland, audio servers) at run time.
+      "build": {
+        "toolchain": "linux-container",
+        "options": {
+          "SDL_SHARED": "ON", "SDL_STATIC": "OFF", "SDL_TESTS": "OFF", "SDL_TEST_LIBRARY": "OFF",
+          "SDL_EXAMPLES": "OFF", "SDL_INSTALL": "OFF"
+        },
+        "packages": [
+          "alsa-lib-devel", "fribidi-devel", "pulseaudio-libs-devel", "pipewire-devel", "pipewire-jack-audio-connection-kit-devel",
+          "libX11-devel", "libXext-devel", "libXrandr-devel", "libXcursor-devel", "libXfixes-devel", "libXi-devel",
+          "libXScrnSaver-devel", "libXtst-devel", "dbus-devel", "ibus-devel", "systemd-devel", "mesa-libGL-devel",
+          "mesa-libEGL-devel", "mesa-libgbm-devel", "libxkbcommon-devel", "wayland-devel", "wayland-protocols-devel",
+          "libdrm-devel", "libusbx-devel", "libdecor-devel", "libthai-devel", "liburing-devel"
+        ],
+        "outputs": { "libSDL3.so": "libSDL3.so.0" }
+      }
+    },
+    "browser-wasm": {
+      // Static, linked into the .NET browser host by NativeFileReference under the name SDL3.a.
+      "build": {
+        "toolchain": "emscripten",
+        "buildType": "MinSizeRel",
+        "options": {
+          "SDL_SHARED": "OFF", "SDL_STATIC": "ON", "SDL_TESTS": "OFF", "SDL_TEST_LIBRARY": "OFF",
+          "SDL_EXAMPLES": "OFF", "SDL_INSTALL": "OFF"
+        },
+        "disabled": [
+          { "option": "SDL_PTHREADS", "reason": "The .NET browser runtime is single-threaded (no -pthread); SDL's audio then runs from Web Audio's own callback." },
+          { "option": "SDL_THREADS", "reason": "As SDL_PTHREADS: threads need a threaded .NET browser runtime." },
+          { "option": "SDL_GPU", "reason": "SDL 3.4 has no SDL_GPU backend for the web (WebGPU exists only in the development series)." },
+          { "option": "SDL_RENDER_GPU", "reason": "Needs SDL_GPU, which has no web backend in SDL 3.4." },
+          { "option": "SDL_VULKAN", "reason": "Browsers have no Vulkan." },
+          { "option": "SDL_RENDER_VULKAN", "reason": "Browsers have no Vulkan." }
+        ],
+        "outputs": { "SDL3.a": "libSDL3.a" }
+      }
+    }
+  }
+}

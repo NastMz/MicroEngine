@@ -114,7 +114,7 @@ Read (sources in the research notes of #254; vcpkg, Conan, CMake, Renovate and G
 
 The driver is a .NET console tool in the repository (run with `dotnet run`), not bash or PowerShell: it runs the same
 on the three desktop systems without Git Bash, can be tested with the repository's test framework, and reads and
-validates the manifest with a schema. It shells out to CMake, the toolchains and ClangSharp; it reimplements none of
+validates the manifest itself. It shells out to CMake, the toolchains and ClangSharp; it reimplements none of
 them.
 
 ## 6. Design of the common infrastructure
@@ -125,7 +125,7 @@ declarations of its own API. Nothing in the mechanism names SDL, Box2D or any li
 
 ### 6.1 Manifest, one per library
 
-`natives/<library>/native.json`, validated by a schema in the repository:
+`natives/<library>/native.json`, validated by the driver (a typed model that rejects unknown properties and checks hashes, runtimes, paths and reasons):
 
 - **upstream:** repository, commit (identity), tag (label), source archive URL and SHA-256, optional signing key
   fingerprint, licence file path inside the sources.

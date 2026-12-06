@@ -34,6 +34,10 @@ on:
         description: The SDK packed, checked and used from outside the repository on Windows, Linux and macOS (supported)
         type: boolean
         default: true
+      natives:
+        description: Native dependencies of natives/ made for every runtime, verified and packed (supported)
+        type: boolean
+        default: true
       packages:
         description: Build, check and store every missing native download (Windows, Linux, macOS; Android with the signing key)
         type: boolean
@@ -188,6 +192,15 @@ jobs:
     with:
       ref: ${{ needs.resolve.outputs.sha }}
 
+  # The native dependencies (natives.yml); a schedule has no inputs, so the nightly run includes them.
+  natives:
+    name: Natives
+    needs: resolve
+    if: ${{ !cancelled() && needs.resolve.result == 'success' && inputs.natives != false }}
+    uses: ./.github/workflows/natives.yml
+    with:
+      ref: ${{ needs.resolve.outputs.sha }}
+
   platforms:
     name: Experimental
     needs: resolve
@@ -203,7 +216,7 @@ jobs:
 
   report:
     name: Report by platform
-    needs: [resolve, checks, sdk, platforms]
+    needs: [resolve, checks, sdk, natives, platforms]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -221,8 +234,10 @@ jobs:
         env:
           SUPPORTED: ${{ needs.checks.result }}
           SDK: ${{ needs.sdk.result }}
+          NATIVES: ${{ needs.natives.result }}
           EXPERIMENTAL: ${{ needs.platforms.result }}
         run: |
           echo "Experimental platforms: $EXPERIMENTAL (informative; never a release gate)." >> "$GITHUB_STEP_SUMMARY"
           [ "$SUPPORTED" = success ] || { echo "::error::Supported checks: $SUPPORTED."; exit 1; }
           [ "$SDK" = success ] || [ "$SDK" = skipped ] || { echo "::error::SDK: $SDK."; exit 1; }
+          [ "$NATIVES" = success ] || [ "$NATIVES" = skipped ] || { echo "::error::Natives: $NATIVES."; exit 1; }

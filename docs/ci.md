@@ -133,6 +133,9 @@ WebAssembly and played ([Demo packages](#demo-packages)).
   `Scene`, `Physics`, `Physics.Tiles`), their tests and shared suites (`tests/MicroEngine.Physics.Box2D.Tests`,
   `tests/Shared/Physics`), the substitution sample (`samples/PhysicsSubstitution`), the web toolchain its browser
   library is linked with, daily CI itself and a path no rule knows.
+- **Natives** (`natives.yml`, [Native dependencies](#native-dependencies)) is not a column either: it runs for the
+  manifests, the toolchains and the driver in `natives/` (which also run the .NET tests, for the driver's own), the
+  web toolchain, daily CI itself and a path no rule knows. Notes in `natives/` (Markdown) run nothing.
 
 ### Evidence: a check runs once per content
 
@@ -146,6 +149,7 @@ so a new folder is an input until a rule says otherwise; `.github/` is an input 
 | `site` | `src/`, `tests/`, `samples/`, `platforms/`, `odd/`, `experiments/`, game files other than Markdown and screenshots; the key adds the demo packages used and the browser suites |
 | `sdk` | `docs/`, `site/`, `platforms/`, `games/`, `tests/`, `samples/`, `odd/`, `experiments/`, Markdown outside `src/`, `templates/` and `sdk/` (except `THIRD-PARTY-NOTICES.md`, which the packages ship) |
 | `box2d` | everything outside the native layer, `MicroEngine.Physics*`, `Kernel` and `Scene` in `src/`; tests other than the Box2D tests and `tests/Shared`; samples other than `samples/PhysicsSubstitution`; `games/`, `site/`, `platforms/`, `templates/`, `sdk/`, `benchmarks/`, documentation |
+| `natives` | `src/`, `tests/`, `games/`, `samples/`, `site/`, `platforms/`, `templates/`, `sdk/`, `benchmarks/`, `packaging/`, `web/` other than its toolchain (`toolchain.env`, `setup.sh`), documentation |
 | `web` (browser engine) | `docs/`, `site/`, `platforms/`, `tests/`, `samples/`, `sdk/`, `odd/`, `experiments/`, the Android and iOS hosts, Markdown (except in a game's `Content/`); the key adds the games played |
 
 When a job passes it uploads the artifact `evidence-<check>-<key>` (kept 30 days); the browser engine check records
@@ -190,7 +194,7 @@ newest and current package of each, since a GitHub release holds at most 1000 as
 ([publishing the site](deployment.md)).
 
 **Nightly:** validate also runs every night at 03:17 UTC on `main` with every supported box (.NET, native Linux, web,
-SDK, native packages) and no experimental platform, so a drifted reference, runner image or toolchain shows within a
+SDK, natives, native packages) and no experimental platform, so a drifted reference, runner image or toolchain shows within a
 day instead of at the next release. Native packages are keyed by content: a night after a change to their inputs
 builds and checks them; a night with no such change finds them stored and does not rebuild them. A red nightly run is
 fixed like any failed check, by a pull request.
@@ -201,6 +205,7 @@ fixed like any failed check, by a pull request.
 | Native Linux | SDL and raylib under Xvfb: native tests, scripted captures against each backend's Linux reference | supported |
 | Web | site; all browser suites in Chrome and Firefox; the browser engine suites on development packages of all four games | supported |
 | SDK | `sdk.yml`: the packages packed, checked and used from outside the repository on Windows, Linux and macOS; trimmed and NativeAOT programs published and run on Linux and Windows ([NativeAOT](#nativeaot)) | supported |
+| Natives | `natives.yml`: every runtime of every library in `natives/` made, verified and packed ([Native dependencies](#native-dependencies)) | supported |
 | Packages | every missing native download built, checked as the file a player downloads (Linux packages also on other distributions) and stored | supported |
 | macOS | .NET tests, OpenGL probe, captures when a window can be opened | experimental |
 | Android | APK built with the NDK and played on an emulator | experimental |
@@ -563,6 +568,22 @@ sample also runs the SDK check.
 
 The macOS and iOS runtimes build only when macOS runners are on (daily CI passes the repository variable
 `MACOS_RUNNERS`; a manual run always builds them); otherwise they are reported as not built.
+
+### Native dependencies
+
+Native libraries consumed from their upstream projects are described as data, one manifest per library
+(`natives/<library>/native.json`, [natives/README.md](../natives/README.md), ADR 0084), and made by one driver
+(`natives/MicroEngine.Natives`), the program developers run locally the same way. [`natives.yml`](../.github/workflows/natives.yml)
+runs it for every runtime of every manifest. Daily CI calls it when the planner's `natives` check is needed; full
+validation runs it every night; it can also be started by hand (Actions → natives). Nothing in it publishes: the
+packages stay a workflow artifact and the artifacts expire. No engine package uses these natives yet (SDL moves onto
+them in the SDL migration, ADR 0083).
+
+| Job | What it shows |
+| --- | --- |
+| `plan` | every manifest and the toolchains file are valid (`natives check`); the runtimes to make (`natives list --json`) |
+| `runtime` (one per library and runtime, all on Linux runners) | official artifacts download with their pinned SHA-256 and the named files are found in them (disk images read with 7-Zip); the other runtimes build: Linux in the pinned AlmaLinux 9 container, whose glibc 2.34 is the oldest supported, and no library may need a newer one; the browser with the .NET workload's Emscripten. Cached by `natives key` (every input of the runtime's bytes, the driver's sources included); `natives verify` and `sha256sum -c` pass on cached and new runtimes alike; artifact `natives-<library>-<rid>`, 7 days |
+| `pack` | one NuGet package per library and platform family (`Desktop`, `Browser`, `Android`, `iOS`) from runtimes whose checksums still hold; artifact `natives-packages`, 7 days; records the evidence of the check |
 
 ### Browser tests
 

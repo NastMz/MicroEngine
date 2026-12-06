@@ -5,7 +5,7 @@ import { planChecks, planScope, planWebGames, everything } from './changes.mjs';
 import { readGraph, isTestProject } from './projects.mjs';
 
 const plan = files => planChecks(files);
-const none = { dotnet: false, windows: false, native: false, browser: 'none', workflows: false, sdk: false, macos: false, mobile: false, web: false, box2d: false };
+const none = { dotnet: false, windows: false, native: false, browser: 'none', workflows: false, sdk: false, macos: false, mobile: false, web: false, box2d: false, natives: false };
 
 test('documentation only: site built and its pages checked, no .NET, no demo play', () => {
   assert.deepEqual(plan(['docs/guide/platforms.md']), { ...none, browser: 'layout' });
@@ -112,7 +112,7 @@ test('every input of an SDK package or of the external project test runs the SDK
   assert.deepEqual(plan(['samples/AssetGallery/scripts/tour.script']), { ...none, dotnet: true, sdk: true });
   assert.deepEqual(plan(['samples/AssetGallery/CREDITS.md']), { ...none, dotnet: true, sdk: true });
   assert.deepEqual(plan(['THIRD-PARTY-NOTICES.md']), { ...none, browser: 'layout', sdk: true });
-  assert.deepEqual(plan(['web/toolchain.env']), { ...none, browser: 'full', sdk: true, web: true, box2d: true });
+  assert.deepEqual(plan(['web/toolchain.env']), { ...none, browser: 'full', sdk: true, web: true, box2d: true, natives: true });
   assert.deepEqual(plan(['web/tests/package-lock.json']), { ...none, native: true, sdk: true, web: true });
   assert.equal(plan(['tests/TrailDuel.Tests/BattleTests.cs']).sdk, false, 'tests never reach a package');
   assert.equal(plan(['games/NeonRift/NeonRiftGame.cs']).sdk, false, 'nor do the games');
@@ -141,6 +141,15 @@ test('the Box2D natives, the Box2D backend and the physics it implements run the
   assert.equal(plan(['src/MicroEngine/Core/GameLoop.cs']).box2d, false, 'the rest of the engine is not physics');
   assert.equal(plan(['games/MeadowRun/MeadowRunGame.cs']).box2d, false);
   assert.deepEqual(planScope(['src/MicroEngine.Physics.Box2D/native/me_box2d.c'], readGraph()), { tests: [], games: [] }, 'the natives never widen the .NET tests');
+});
+
+test('the native manifests, toolchains and driver run the natives check and the driver tests; their notes run nothing', () => {
+  for (const file of ['natives/sdl/native.json', 'natives/toolchains.json', 'natives/MicroEngine.Natives/Builder.cs'])
+    assert.deepEqual(plan([file]), { ...none, dotnet: true, natives: true }, file);
+  assert.deepEqual(plan(['natives/README.md']), none);
+  assert.deepEqual(plan(['tests/MicroEngine.Natives.Tests/DriverTests.cs']), { ...none, dotnet: true });
+  assert.deepEqual(plan(['.github/workflows/natives.yml']), everything, 'daily CI runs natives.yml');
+  assert.equal(plan(['src/MicroEngine/Core/GameLoop.cs']).natives, false, 'the engine does not consume the pipeline yet');
 });
 
 test('an unknown path runs everything rather than skip a check', () => {
@@ -179,7 +188,9 @@ test('scope: the project graph narrows the .NET tests and native captures to wha
   assert.deepEqual(scope(['games/NeonRift/Stages/Stage1.cs']), { tests: ['tests/NeonRift.Tests/NeonRift.Tests.csproj'], games: ['NeonRift'] });
   assert.deepEqual(scope(['games/NeonRift/Stages/Stage1.cs', 'docs/guide/platforms.md']),
     { tests: ['tests/NeonRift.Tests/NeonRift.Tests.csproj'], games: ['NeonRift'] }, 'documentation does not widen the scope');
-  const everyTest = Object.keys(graph.projects).filter(isTestProject).sort();
+  // The native-dependency driver's tests reference no engine project: no engine change reaches them.
+  const nativesTests = 'tests/MicroEngine.Natives.Tests/MicroEngine.Natives.Tests.csproj';
+  const everyTest = Object.keys(graph.projects).filter(isTestProject).filter(p => p !== nativesTests).sort();
   // The Box2D backend's tests depend on the physics contract, the scene world and the kernel only; the 3D path's on the
   // graphics contract, content and the scene world.
   const box2dTests = 'tests/MicroEngine.Physics.Box2D.Tests/MicroEngine.Physics.Box2D.Tests.csproj';

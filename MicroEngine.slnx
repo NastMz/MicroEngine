@@ -73,11 +73,15 @@
   <Folder Name="/samples/GemGarden/part4-complete/">
     <Project Path="samples/GemGarden/part4-complete/GemGarden.csproj" />
   </Folder>
+  <Folder Name="/natives/">
+    <Project Path="natives/MicroEngine.Natives/MicroEngine.Natives.csproj" />
+  </Folder>
   <Folder Name="/templates/">
     <Project Path="templates/MicroEngine.Templates/MicroEngine.Templates.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/MicroEngine.Tests/MicroEngine.Tests.csproj" />
+    <Project Path="tests/MicroEngine.Natives.Tests/MicroEngine.Natives.Tests.csproj" />
     <Project Path="tests/Benchmarks.Tests/Benchmarks.Tests.csproj" />
     <Project Path="tests/MicroEngine.Physics.Box2D.Tests/MicroEngine.Physics.Box2D.Tests.csproj" />
     <Project Path="tests/MicroEngine.Tiled.Tests/MicroEngine.Tiled.Tests.csproj" />
