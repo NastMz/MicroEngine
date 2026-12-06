@@ -26,6 +26,7 @@
     <Project Path="src/MicroEngine.Raylib/MicroEngine.Raylib.csproj" />
     <Project Path="src/MicroEngine.Sdl/MicroEngine.Sdl.csproj" />
     <Project Path="src/MicroEngine.Graphics.SdlGpu/MicroEngine.Graphics.SdlGpu.csproj" />
+    <Project Path="src/MicroEngine.Graphics.WebGL/MicroEngine.Graphics.WebGL.csproj" />
     <Project Path="src/MicroEngine.Graphics3D/MicroEngine.Graphics3D.csproj" />
     <Project Path="src/MicroEngine.Cli/MicroEngine.Cli.csproj" />
     <Project Path="src/MicroEngine.Desktop/MicroEngine.Desktop.csproj" />

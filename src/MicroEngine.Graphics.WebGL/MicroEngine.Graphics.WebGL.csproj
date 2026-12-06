@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The tier-1 graphics device of browser pages ("sdl-gpu" on a page, API "webgl2"): the graphics device contract
+       (MicroEngine.Graphics, version 1) on WebGL 2, with custom shaders (GLSL ES 3.00 from `microengine shaders`),
+       depth, render targets and readback (ADR 0086). It references only the graphics contract and the platform
+       contracts (the architecture test checks it); its WebGL calls go to the page's webgl.js through [JSImport]. Not a
+       package of its own: MicroEngine.Sdl carries it, as it carries MicroEngine.Graphics.SdlGpu. -->
+  <PropertyGroup>
+    <RootNamespace>MicroEngine.Graphics.WebGL</RootNamespace>
+    <Description>MicroEngine tier-1 graphics device on WebGL 2 for browser pages: custom shaders, depth, render targets and readback.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MicroEngine.Graphics/MicroEngine.Graphics.csproj" />
+    <ProjectReference Include="../MicroEngine.Platform/MicroEngine.Platform.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The built-in Textured pipeline's shaders: the same compiled files as the desktop tier-1 device (they carry GLSL ES). -->
+    <EmbeddedResource Include="../MicroEngine.Graphics.SdlGpu/Shaders/compiled/*" LogicalName="builtin/%(Filename)%(Extension)" Link="Shaders/%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="MicroEngine.Graphics.Tests" />
+  </ItemGroup>
+</Project>
