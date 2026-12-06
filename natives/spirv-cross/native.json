@@ -82,6 +82,11 @@
   "tests": {
     "smoke": [
       { "cSharp": "((Func<long>)(() => { uint a, b, c; spvc_get_version(&a, &b, &c); return a == SPVC_C_API_VERSION_MAJOR && b == SPVC_C_API_VERSION_MINOR && c == SPVC_C_API_VERSION_PATCH ? 1 : 0; }))()", "value": 1, "note": "The loaded binary is the release whose headers the bindings were generated from, so the check holds across updates." }
-    ]
+    ],
+    "suite": {
+      "notRun": {
+        "win-x64": "The driver runs test programs in the Linux container only, and no runtime is built there yet (issue #279); SPIRV-Cross's own suite also needs glslang and SPIRV-Tools. This runtime is checked by the export, layout and smoke gates and by `microengine shaders --check` over the committed shaders."
+      }
+    }
   }
 }

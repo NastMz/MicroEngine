@@ -275,6 +275,25 @@ public sealed class ValidationTests
     }
 
     [TestMethod]
+    public void A_suite_may_run_nowhere_when_every_runtime_says_why()
+    {
+        var bindings = BindingsFolder();
+        var manifest = Demo(bindings, """
+            ,
+              "tests": { "suite": { "notRun": { "linux-x64": "no container build", "win-x64": "no container build" } } }
+            """);
+        var (problems, summary) = new LibraryTests(manifest, null!).Run("win-x64");
+        Assert.IsEmpty(problems);
+        Assert.AreEqual("not run on win-x64: no container build", summary);
+
+        var e = Assert.ThrowsExactly<NativesException>(() => Demo(bindings, """
+            ,
+              "tests": { "suite": { "notRun": { "linux-x64": "r", "win-x64": "r" }, "command": [ "ctest" ] } }
+            """));
+        StringAssert.Contains(e.Message, "tests.suite.command is given but tests.suite.runtimes is empty");
+    }
+
+    [TestMethod]
     public void Gates_are_named_and_run_in_their_order()
     {
         CollectionAssert.AreEqual(new[] { "files", "exports" }, Verifier.Parse(null));

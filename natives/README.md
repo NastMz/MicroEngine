@@ -270,6 +270,9 @@ emulator, not macOS) fails with the reason, so nothing named passes unrun.
 }
 ```
 
+A library with no runtime built in the Linux container declares a suite with only `notRun`, one reason per runtime,
+and no `runtimes` or `command`; the `tests` gate then reports each reason.
+
 Pull requests and releases run the same gates: `natives.yml` runs `files` and `exports` on every runtime and the
 others where its runner runs the runtime (`linux-x64`, `browser-wasm`, and `win-x64` on a Windows runner);
 `platforms.yml` runs them on Android, iOS and macOS; and `pack` runs `files` and `exports` itself, so a package exists

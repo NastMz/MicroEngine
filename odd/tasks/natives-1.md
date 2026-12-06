@@ -298,4 +298,9 @@ Quoted fragments are the owner's words, verbatim (L1).
   tests pass; `node --test .github/scripts/` 62 pass; actionlint clean; the packed tool holds the SpirvCross
   assembly and `runtimes/win-x64/native/spirv-cross-c-shared.dll` and no Silk. Not run: `generate --check` on
   Windows (line-ending false positive); the CI jobs (they run on the pull request).
+- L8b (2026-12-06): the first CI run of #280 failed in `spirv-cross win-x64`: `natives.yml` runs the `tests` gate on
+  win-x64, and the driver accepted no `tests.suite` without a Linux-container runtime. The user chose a small driver
+  change: a suite may list no `runtimes` and no `command` when every runtime is in `notRun` with its reason
+  (`TestsSpec`, test `A_suite_may_run_nowhere_when_every_runtime_says_why`, RED then GREEN; driver tests 53 pass).
+  The manifest declares win-x64 as not run, with #279; locally the `tests` gate reports that reason.
 - Next: once #279 (SHADERS-XPLAT-1) lands, SPIRV-Cross goes back to every desktop runtime (see L8).
