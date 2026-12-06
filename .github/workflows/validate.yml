@@ -31,7 +31,7 @@ on:
         type: boolean
         default: true
       sdk:
-        description: The SDK packed, checked and used from outside the repository on Windows, Linux and macOS (supported)
+        description: The SDK packed, checked and used from outside the repository on Windows, Linux and macOS, Box2D made, tested and compared on every runtime first (supported)
         type: boolean
         default: true
       natives:
@@ -200,6 +200,8 @@ jobs:
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ needs.resolve.outputs.sha }}
+      # Runtimes compiled for Apple need macOS runners: off with the switch that skips every macOS runner.
+      apple: ${{ vars.MACOS_RUNNERS != 'off' }}
 
   platforms:
     name: Experimental

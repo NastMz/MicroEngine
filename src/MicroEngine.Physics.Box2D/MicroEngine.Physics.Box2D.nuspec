@@ -2,8 +2,8 @@
 <!-- The template of the optional MicroEngine.Physics.Box2D package (packed only with -p:MicroEngineBox2DPackage=true;
      sdk.yml packs it and the SDK release publishes it with the other packages). A nuspec of its own, because the package depends on the MicroEngine
      package, which carries the contract assemblies this project references directly (the architecture allows it no
-     other reference). At pack time the project writes a copy into obj/ with one <file> per native library found in
-     place of the natives comment, and with the $tokens$ of NuspecProperties. -->
+     other reference). At pack time the project writes a copy into obj/ with one <file> per native file of its NativeFile list
+     that was built, and Box2D's licence (LICENSE-box2d.txt, from the pinned sources), in place of the natives comment, and with the $tokens$ of NuspecProperties. -->
 <package xmlns="http://schemas.microsoft.com/packaging/2013/05/nuspec.xsd">
   <metadata>
     <id>MicroEngine.Physics.Box2D</id>
@@ -26,7 +26,6 @@
     <file src="$out$MicroEngine.Physics.Box2D.dll" target="lib/net10.0" />
     <file src="$out$MicroEngine.Physics.Box2D.xml" target="lib/net10.0" />
     <file src="$project$README.md" target="" />
-    <file src="$project$native/LICENSE-box2d.txt" target="" />
     <file src="$project$build/MicroEngine.Physics.Box2D.targets" target="buildTransitive" />
     <!-- natives -->
   </files>

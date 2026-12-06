@@ -56,7 +56,7 @@ test('inputs: the SDK check reads what the packages and the external project tes
   for (const file of ['src/Engine.cs', 'src/MicroEngine.Cli/Hosts/web/wwwroot/main.js', 'templates/Game/README.md', 'sdk/tests/external.mjs',
     'web/toolchain.env', 'web/tests/package.json', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'Directory.Build.props', '.github/workflows/sdk.yml', 'newfolder/tool.cs',
     'samples/AssetGallery/GalleryScene.cs', 'samples/AssetGallery/scripts/tour.script', 'samples/AssetGallery/CREDITS.md',
-    'samples/PhysicsSubstitution/Program.cs', 'samples/PhysicsSubstitution/PhysicsSubstitution.csproj', '.github/workflows/box2d-natives.yml'])
+    'samples/PhysicsSubstitution/Program.cs', 'samples/PhysicsSubstitution/PhysicsSubstitution.csproj', 'natives/box2d/native.json'])
     assert.equal(isInput('sdk', file), true, file);
   for (const file of ['games/Alpha/Game.cs', 'tests/Alpha.Tests/A.cs', 'samples/Hello/Program.cs', 'docs/guide.md', 'site/src/page.astro',
     'platforms/android/A.cs', 'README.md', 'odd/tasks/x.md'])
@@ -64,13 +64,15 @@ test('inputs: the SDK check reads what the packages and the external project tes
 });
 
 test('inputs: the Box2D check reads its natives, the physics it implements, its tests and the web toolchain', () => {
-  for (const file of ['src/MicroEngine.Physics.Box2D/native/me_box2d.c', 'src/MicroEngine.Physics.Box2D/Box2DPhysicsWorld2D.cs',
+  for (const file of ['natives/box2d/companion/me_box2d.c', 'natives/box2d/native.json', 'natives/toolchains.json', 'natives/MicroEngine.Natives/Builder.cs',
+    'src/MicroEngine.Physics.Box2D/Box2DPhysicsWorld2D.cs',
     'src/MicroEngine.Physics/IPhysicsWorld2D.cs', 'src/MicroEngine.Physics.Tiles/TileSweep.cs', 'src/MicroEngine.Scene/SceneWorld.cs',
     'src/MicroEngine.Kernel/Engine.cs', 'tests/MicroEngine.Physics.Box2D.Tests/A.cs', 'tests/Shared/Physics/PhysicsConformance.cs',
     'samples/PhysicsSubstitution/Program.cs', 'web/toolchain.env', 'web/setup.sh', 'Directory.Build.props', '.github/workflows/box2d.yml', 'newfolder/tool.cs'])
     assert.equal(isInput('box2d', file), true, file);
   for (const file of ['src/Engine.cs', 'src/MicroEngine/Core/GameLoop.cs', 'src/MicroEngine.Sdl/A.cs', 'games/Alpha/Game.cs', 'tests/Alpha.Tests/A.cs',
-    'samples/Hello/Program.cs', 'web/build.sh', 'docs/guide.md', 'site/src/page.astro', 'odd/tasks/x.md', 'src/MicroEngine.Physics.Box2D/README.md'])
+    'samples/Hello/Program.cs', 'web/build.sh', 'docs/guide.md', 'site/src/page.astro', 'odd/tasks/x.md', 'src/MicroEngine.Physics.Box2D/README.md',
+    'natives/sdl/native.json', 'natives/README.md'])
     assert.equal(isInput('box2d', file), false, file);
 });
 
