@@ -14,10 +14,19 @@ internal static class Packer
     public static IEnumerable<string> Families(Manifest manifest) =>
         manifest.Runtimes.Keys.Select(r => Rids.Families[r]).Distinct().Order(StringComparer.Ordinal);
 
-    public static string Pack(Manifest manifest, string family, string version, string outDir, string work)
+    /// <summary>
+    /// Packs <paramref name="family"/>. With <paramref name="partial"/>, only the runtimes made on this machine go in (a
+    /// package for local work; a family with none made is skipped and null returned); releases never pass it.
+    /// </summary>
+    public static string? Pack(Manifest manifest, string family, string version, string outDir, string work, bool partial = false)
     {
         var rids = manifest.Runtimes.Keys.Where(r => Rids.Families[r] == family).Order(StringComparer.Ordinal).ToList();
         if (rids.Count == 0) throw new NativesException($"{manifest.Name} has no {family} runtime.");
+        if (partial)
+        {
+            rids = rids.Where(r => Directory.Exists(Repository.Output(manifest.Name, r))).ToList();
+            if (rids.Count == 0) return null;
+        }
         foreach (var rid in rids)
         {
             var output = Repository.Output(manifest.Name, rid);
@@ -37,10 +46,24 @@ internal static class Packer
         File.WriteAllText(Path.Combine(project, "native.json"), File.ReadAllText(Path.Combine(manifest.Directory, "native.json")));
         File.WriteAllText(Path.Combine(project, "Pack.csproj"), Project(manifest, id, family, version, layout));
         Shell.Run("dotnet", ["pack", Path.Combine(project, "Pack.csproj"), "-c", "Release", "-o", outDir, "-nologo", "-v", "quiet"]);
+        Evict(id, version);
         return Path.Combine(outDir, $"{id}.{version}.nupkg");
     }
 
-    internal sealed record Entry(string Source, string PackagePath, string? Item, string? Rid);
+    /// <summary>
+    /// Removes this package's copy from NuGet's global packages folder: NuGet never reads a package again once it holds
+    /// that id and version, so a package packed again (other runtimes, a new revision under the same version) would
+    /// otherwise not reach the next restore.
+    /// </summary>
+    static void Evict(string id, string version)
+    {
+        var root = System.Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } configured ? configured
+            : Path.Combine(System.Environment.GetFolderPath(System.Environment.SpecialFolder.UserProfile), ".nuget", "packages");
+        var cached = Path.Combine(root, id.ToLowerInvariant(), version.ToLowerInvariant());
+        if (Directory.Exists(cached)) Directory.Delete(cached, recursive: true);
+    }
+
+    internal sealed record Entry(string Source, string PackagePath, string? Item, string? Rid, string Metadata = "");
 
     /// <summary>Where each runtime file goes in the package, and the MSBuild item that consumes it, if any.</summary>
     internal static List<Entry> Layout(Manifest manifest, IEnumerable<string> rids, string id)
@@ -63,7 +86,9 @@ internal static class Packer
                         continue;
                     }
                     shared[name] = source;
-                    entries.Add(new(source, $"android/{name}", "AndroidLibrary", null));
+                    entries.Add(new(source, $"android/{name}", "AndroidLibrary", null, manifest.Package.AndroidBind is null ? " Bind=\"false\"" : " Bind=\"true\""));
+                    if (manifest.Package.AndroidBind is { } transforms)
+                        entries.Add(new(Path.Combine(manifest.Directory, transforms), $"android/{Path.GetFileName(transforms)}", "TransformFile", null));
                     continue;
                 }
                 var item = name.EndsWith(".framework", StringComparison.OrdinalIgnoreCase) || name.EndsWith(".xcframework", StringComparison.OrdinalIgnoreCase) ? "NativeReference"
@@ -88,14 +113,13 @@ internal static class Packer
             var path = $"$(MSBuildThisFileDirectory)../{entry.PackagePath}";
             var condition = entry.Item switch
             {
-                "AndroidLibrary" => "'$(TargetPlatformIdentifier)' == 'android'",
+                "AndroidLibrary" or "TransformFile" => "'$(TargetPlatformIdentifier)' == 'android'",
                 _ => $"'$(RuntimeIdentifier)' == '{entry.Rid}'",
             };
             var metadata = entry.Item switch
             {
-                "AndroidLibrary" => " Bind=\"false\"",
                 "NativeReference" => " Kind=\"Framework\"",
-                _ => "",
+                _ => entry.Metadata,
             };
             text.Append($"  <ItemGroup Condition=\"{SecurityElement.Escape(condition)}\">\n    <{entry.Item} Include=\"{SecurityElement.Escape(path)}\"{metadata} />\n  </ItemGroup>\n");
         }

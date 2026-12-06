@@ -15,6 +15,12 @@
          running instead of ending with "0 failed" and no test named (issue #243). -->
     <VSTestBlame>true</VSTestBlame>
   </PropertyGroup>
+  <!-- Native libraries (natives/README.md): inside the repository their packages come from the folder the natives
+       driver packs into, the same packages a game restores from nuget.org. `natives build` and `natives pack` make
+       them (CI: natives.yml); without them, projects that use SDL fail to restore with the package's name. -->
+  <PropertyGroup Condition="Exists('$(MSBuildThisFileDirectory)artifacts/natives/packages')">
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(MSBuildThisFileDirectory)artifacts/natives/packages</RestoreAdditionalProjectSources>
+  </PropertyGroup>
   <!-- Browser packages are published (web/build.sh passes MicroEngineWebPackage=true): the engine and games they
        contain are compiled without debug information, so no build-machine path (.pdb location) ends up in them, and
        into their own folders, so desktop builds keep their debug information. -->

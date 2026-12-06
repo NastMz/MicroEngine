@@ -204,13 +204,25 @@ public sealed class DriverTests
             new("a", "runtimes/win-x64/native/demo.dll", null, "win-x64"),
             new("b", "runtimes/browser-wasm/native/demo.a", "NativeFileReference", "browser-wasm"),
             new("c", "runtimes/ios-arm64/native/Demo.framework", "NativeReference", "ios-arm64"),
-            new("d", "android/demo.aar", "AndroidLibrary", null),
+            new("d", "android/demo.aar", "AndroidLibrary", null, " Bind=\"false\""),
         ]);
         Assert.DoesNotContain("demo.dll", targets);
         StringAssert.Contains(targets, "<NativeFileReference Include=\"$(MSBuildThisFileDirectory)../runtimes/browser-wasm/native/demo.a\" />");
         StringAssert.Contains(targets, "Condition=\"&apos;$(RuntimeIdentifier)&apos; == &apos;ios-arm64&apos;\"");
         StringAssert.Contains(targets, "Kind=\"Framework\"");
         StringAssert.Contains(targets, "<AndroidLibrary Include=\"$(MSBuildThisFileDirectory)../android/demo.aar\" Bind=\"false\" />");
+    }
+
+    [TestMethod]
+    public void AnAndroidArchiveWithBindingMetadataIsBoundInTheApp()
+    {
+        var targets = Packer.Targets([
+            new("d", "android/demo.aar", "AndroidLibrary", null, " Bind=\"true\""),
+            new("m", "android/Metadata.xml", "TransformFile", null),
+        ]);
+        StringAssert.Contains(targets, "<AndroidLibrary Include=\"$(MSBuildThisFileDirectory)../android/demo.aar\" Bind=\"true\" />");
+        StringAssert.Contains(targets, "<TransformFile Include=\"$(MSBuildThisFileDirectory)../android/Metadata.xml\" />");
+        Assert.AreEqual(2, Regex.Matches(targets, "&apos;\\$\\(TargetPlatformIdentifier\\)&apos; == &apos;android&apos;").Count, "both items only in Android builds");
     }
 
     [TestMethod]

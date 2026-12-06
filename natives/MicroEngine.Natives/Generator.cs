@@ -225,11 +225,22 @@ internal sealed class Generator(Manifest manifest, Toolchains toolchains, Builde
             <RootNamespace>{spec.Namespace}</RootNamespace>
             <IsTrimmable>true</IsTrimmable>
             <IsAotCompatible>true</IsAotCompatible>
-            <IsPackable>false</IsPackable>
+            <PackageId>{manifest.Package.Id}</PackageId>
+            <Description>{System.Security.SecurityElement.Escape($"C# bindings of {manifest.Upstream.Repository.Split('/').Last()} {manifest.Upstream.Version} (commit {manifest.Upstream.Commit}): every declaration of its API that .NET can call, generated from its headers.")}</Description>
           </PropertyGroup>
+          <!-- The natives these declarations call: desktop and browser games get them with this package. An Android or
+               iOS app references {manifest.Package.Id}.Android or .iOS itself (natives/README.md, Packages). -->
+          <ItemGroup>
+        {NativeReferences()}  </ItemGroup>
         </Project>
 
         """;
+
+    string NativeReferences() =>
+        string.Concat(NativeFamilies().Select(f => $"    <PackageReference Include=\"{manifest.Package.Id}.{f}\" Version=\"$(Version)\" />" + "\n"));
+
+    /// <summary>The native packages the bindings package depends on: the families every game of a framework restores.</summary>
+    IEnumerable<string> NativeFamilies() => Packer.Families(manifest).Where(f => f is "Desktop" or "Browser");
 
     // ---------------------------------------------------------------- merging
 
