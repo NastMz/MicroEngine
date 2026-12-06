@@ -23,6 +23,8 @@ public static partial class WebHost
     // several updates has a press shorter than a frame down in its first update only, so the state after the frame's
     // last update would not show it.
     private static readonly HashSet<string> DownSinceProbe = new(StringComparer.Ordinal);
+    // Development packages: how many times each action was pressed in this run (a press is one update's Pressed).
+    private static readonly SortedDictionary<string, int> PressCounts = new(StringComparer.Ordinal);
     private static readonly GameSession Session = BrowserLauncher.CreateSession(host =>
     {
         GameEntry.Configure(host);
@@ -33,7 +35,11 @@ public static partial class WebHost
     {
         if (Session.Game is not { } game) return;
         var input = game.Input;
-        foreach (var action in input.Actions) if (input.Down(action)) DownSinceProbe.Add(action);
+        foreach (var action in input.Actions)
+        {
+            if (input.Down(action)) DownSinceProbe.Add(action);
+            if (input.Pressed(action)) PressCounts[action] = PressCounts.GetValueOrDefault(action) + 1;
+        }
         foreach (var action in game.Touch.Actions) if (input.Down(action)) DownSinceProbe.Add(action);
     }
 
@@ -48,6 +54,7 @@ public static partial class WebHost
         var request = GameEntry.DevHooks && script.Length > 0
             ? new LaunchRequest { ScriptText = script, ScriptName = "script", CaptureDirectory = "/captures" }
             : new LaunchRequest();
+        PressCounts.Clear();
         try { return Session.Start(request) ? "" : Describe(Session.Result?.Error); }
         catch (FormatException e) { return e.Message; }
     }
@@ -102,6 +109,13 @@ public static partial class WebHost
         DownSinceProbe.Clear();
         return $"{game.Scenes.Current?.GetType().Name} {string.Join(',', actions)} touch={(game.Touch.Shown ? "shown" : "hidden")}:{game.Touch.FingerCount} {game.Scenes.Current?.Describe()}";
     }
+
+    /// <summary>
+    /// Development diagnostics: how many times each action was pressed in the current or last run, "confirm:2,right:5"
+    /// (a press counts once, in the update that reads it pressed).
+    /// </summary>
+    [JSExport]
+    public static string Presses() => GameEntry.DevHooks ? string.Join(',', PressCounts.Select(p => $"{p.Key}:{p.Value}")) : "";
 
     /// <summary>
     /// Development diagnostics: the touch controls as last laid out, one per line, "id x y radius visible" in canvas

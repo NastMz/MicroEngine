@@ -11,6 +11,9 @@ and the browser determinism report ([`experiments/arch-1/browser-determinism`](.
 Amended by [ADR 0067](0067-mix-graph-and-effects.md) (2026-11-19): a bus is no longer only a volume; it carries a
 chain of effects and is mixed in its own buffer while it needs one. The mixer, the queue and the sink contract stand.
 
+Amendment proposed by [ADR 0082](0082-sounds-start-in-the-browser-queue.md) (2026-12-05): a sink may also accept
+additions to its queued audio (`IAudioOverlaySink`), and then a sound starts in the queue instead of after it.
+
 ## Context
 
 Each backend mixed for itself: SDL bound sixteen round-robin audio streams, raylib kept four aliases per sound, and the
