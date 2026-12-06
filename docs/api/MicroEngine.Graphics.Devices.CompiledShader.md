@@ -23,9 +23,10 @@ public sealed class CompiledShader
 
 ## Remarks
 
-The file is UTF-8 JSON: <code>{"format":"microengine-shader","version":2,"stage":"vertex"|"fragment","source":...,
+The file is UTF-8 JSON: <code>{"format":"microengine-shader","version":3,"stage":"vertex"|"fragment","source":...,
 "resources":{"samplers":n,"uniformBuffers":n},"reflection":{"blocks":[{"name":...,"slot":n,"size":n,"uniforms":[{"name":...,
-"offset":n,"size":n}]}],"textures":[{"name":...,"slot":n}]},"code":{"dxil"|"spirv"|"msl":{"entry":...,"base64":...}}}</code>.
+"offset":n,"size":n}]}],"textures":[{"name":...,"slot":n}]},"code":{"dxil"|"spirv"|"msl"|"glsl-es":{"entry":...,"base64":...}}}</code>.
+Version 3 adds the <code>glsl-es</code> code; versions 1 and 2 are still read.
 A version 1 file has no <code>reflection</code> and is still read: its shader works, with [Reflection](MicroEngine.Graphics.Devices.CompiledShader.md#MicroEngine_Graphics_Devices_CompiledShader_Reflection) null,
 so its parameters can only be set by slot. Binding rules are SDL_GPU's (see [ShaderResources](MicroEngine.Graphics.Devices.ShaderResources.md)).
 
@@ -86,7 +87,7 @@ public const string FileExtension = ".shader"
 The file format version this assembly writes; it reads this one and every earlier one.
 
 ```csharp
-public const int FormatVersion = 2
+public const int FormatVersion = 3
 ```
 
 #### Field Value
@@ -182,7 +183,7 @@ See [DescriptionFor](MicroEngine.Graphics.Devices.CompiledShader.md#MicroEngine_
 ### <a id="MicroEngine_Graphics_Devices_CompiledShader_DescriptionFor_MicroEngine_Graphics_Devices_GraphicsCapabilities_"></a> DescriptionFor\(GraphicsCapabilities\)
 
 The description to give a device with <code class="paramref">capabilities</code>: the format its API runs natively
-(DXIL on Direct3D 12, MSL on Metal, SPIR-V on Vulkan), otherwise the first format both sides have.
+(DXIL on Direct3D 12, MSL on Metal, SPIR-V on Vulkan, GLSL ES on WebGL 2), otherwise the first format both sides have.
 
 ```csharp
 public ShaderDescription DescriptionFor(GraphicsCapabilities capabilities)

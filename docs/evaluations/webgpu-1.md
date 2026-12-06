@@ -172,11 +172,43 @@ and one interop call per command list keeps .NET-to-JavaScript crossings per fra
 Known differences on that device, named: on-screen touch controls are drawn with SDL_Renderer and are not drawn on
 the tier-1 device (as on desktop `sdl-gpu`); VSync is the page's.
 
+## 6. Results of the implementation
+
+Measured on 2026-12-05 on Windows 11 with an NVIDIA GeForce RTX 4070 Ti SUPER, with `web/tests/webgl.mjs`: the
+Examples sample's `tour.script` (5,980 updates, 53 captures: every example, among them the water material, masks and
+occluded light on render targets, the post-processing chain with the game's own `fringe` shader, draw order and mip
+levels) played in a development web package on `sdl-gpu`, and on desktop with `--graphics sdl-gpu` (Direct3D 12).
+
+| Run | WebGL renderer | Result against desktop `sdl-gpu` |
+| --- | --- | --- |
+| Chrome (headed) | ANGLE, Direct3D 11 on the RTX 4070 Ti SUPER | 47 of 53 captures pixel-identical; 1 within one level on 273 pixels (`39-screen-effects`); 5 different |
+| Firefox (headed) | ANGLE, Direct3D 11 (Firefox reports a generic GTX 980) | the same 53 files as Chrome, byte for byte |
+| Chrome on `sdl-renderer` (baseline) | — | 49 of 53 identical to desktop `sdl-renderer`; 4 different |
+
+The five differences are not the device's: four (gamepad, sound, saving, settings) differ the same way on the
+default device, where the page and desktop show different facts (no gamepad, the page's audio, `localStorage`,
+the page's settings), and the fifth (`09-camera`) shows the page's mouse position, which a hidden desktop window has
+not. The post-processing example states its support on each device: on `sdl-renderer` "NO SHADERS HERE: BLOOM
+REDUCED, SHADEREFFECT OFF", on `sdl-gpu` nothing, with the shader's colour fringes visible.
+
+- Run time: the tour took 66.6–67.1 s on `sdl-gpu` and 65.5 s on `sdl-renderer` (one update per animation frame,
+  page load included): no visible cost in this sample.
+- Download: `MicroEngine.Graphics.WebGL` adds 20.8 KB and `webgl.js` 5.4 KB with Brotli (the assembly embeds the
+  sprite shaders in every format).
+- Without WebGL 2 (Chrome with `--disable-3d-apis`) the game stops before its first frame with "The graphics device
+  'sdl-gpu' cannot start in this page: this browser has no WebGL 2 context for the page's canvas. Use the graphics
+  device sdl-renderer (tier 0, no shaders) or a browser with WebGL 2."
+- A unit test of the device's .NET half found that the core's `CreateShader` still accepted only SPIR-V, DXIL and
+  MSL; it accepts GLSL ES now.
+
 ## What was not run
 
 - SDL's WebGPU backend was read, not built: its two blockers are stated by its own code and build files.
 - No WebGPU device was prototyped; §2.3 rests on the WebGPU specification's asynchronous readback and the converters'
   distribution, not on a measurement.
 - Availability figures are web.dev's (November 2025), not measured on devices.
-- Results of the WebGL 2 implementation (browser checks, comparison with desktop `sdl-gpu`, size) are recorded in
-  the task record as each slice lands.
+- Only one machine and GPU (§6): no phone browser, no Safari, no Linux or macOS browser, no software WebGL. Mobile
+  uniform limits (224 vectors) are declared by the device but no shader was run near them.
+- The 3D path (`Renderer3D`) was not run in a browser; it uses the same device operations (depth attachments,
+  pipelines with depth) that the unit tests cover only on the .NET side.
+- Precaching pipelines during loading, and the time a first pipeline link takes, were not measured.

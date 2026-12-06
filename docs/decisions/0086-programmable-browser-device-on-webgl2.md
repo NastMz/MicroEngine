@@ -40,10 +40,17 @@ its shading language is a backend of SPIRV-Cross, which the shader tool already 
   own on WebGPU is not built: it would need a WGSL converter the tool cannot obtain as a binary, an asynchronous
   readback the contract does not have, and still WebGL 2 beside it, for no operation the contract lacks today.
 
+## Evidence
+
+[WEBGPU-1 §6](../evaluations/webgpu-1.md#6-results-of-the-implementation): the Examples sample's tour on `sdl-gpu`
+gives captures pixel-identical to desktop `sdl-gpu` in Chrome and Firefox (47 of 53; the rest differ for reasons of
+the page, the same on the default device, or by one level on one capture); a page without WebGL 2 refuses with the
+reason; the device adds about 26 KB with Brotli.
+
 ## Consequences
 
-- Shaders, materials, render targets, post-processing chains and, with depth, the 3D path run in browsers on the
-  tier-1 device, from the same game code and the same `.shader` files.
+- Shaders, materials, render targets and post-processing chains run in browsers on the tier-1 device, from the same
+  game code and the same `.shader` files; the 3D path uses the same operations and has not been run in a browser yet.
 - One more device to keep conformant; it is exercised by the browser checks, not by the desktop test run.
 - `.shader` files grow by a GLSL ES copy of each shader; an older SDK refuses version-3 files with a message to
   recompile.

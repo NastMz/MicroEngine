@@ -31,8 +31,8 @@ Quoted fragments are the issue's words, verbatim (L1).
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S5, S6, S7 | inline | done | evaluation, ADR 0086 (Proposed) |
 | T2 | S3, S6 | inline | done | `ShaderFormat.GlslEs`, `microengine shaders` writes GLSL ES, `.shader` version 3, all committed shaders recompiled |
-| T3 | S3, S4, S5 | inline | open | `MicroEngine.Graphics.WebGL` device + `webgl.js`; browser profile offers `sdl-gpu` |
-| T4 | S4, S8 | inline | open | browser check: material, render target, post-process chain, compared with desktop `sdl-gpu`; size and timings |
+| T3 | S3, S4, S5 | inline | done | `MicroEngine.Graphics.WebGL` + `webgl.js`; browser profile offers `sdl-gpu`; `WebGlDeviceTests` (12) |
+| T4 | S4, S8 | inline | done | `web/tests/webgl.mjs`: Examples tour in Chrome and Firefox vs desktop `sdl-gpu` (evaluation §6) |
 
 ## Log
 
@@ -49,3 +49,15 @@ Quoted fragments are the issue's words, verbatim (L1).
   stage); the 14 committed `.shader` files are recompiled (version 3, other formats byte-identical). Checks:
   MicroEngine.Cli.Tests 45 passed (ShadersTests 10 + 1 skipped off-Windows), MicroEngine.Graphics.Tests 118,
   MicroEngine.Tests 1765 passed.
+- L4 (2026-12-05) T3: `MicroEngine.Graphics.WebGL` (`WebGlDevice`, `WebGlBackendFactory`): the .NET half validates
+  through the shared core and encodes each list into integers plus the list's payload (`WebGlCommands`); the page half
+  (`wwwroot/webgl.js`, registered as `webgl` in main.js's imports) keeps the WebGL objects behind integer ids. The
+  browser profile offers `sdl-gpu`, which creates `WebGlDevice` in a page. A unit test caught that the core's
+  `CreateShader` still accepted only SPIR-V, DXIL and MSL: fixed. Development packages accept `graphics=<device>`
+  (`WebHost.Start(script, graphics)`) so a page can be run on `sdl-gpu` without changing the game.
+- L5 (2026-12-05) T4: `web/tests/webgl.mjs` played the Examples tour on `sdl-gpu` in headed Chrome and Firefox
+  (ANGLE D3D11, RTX 4070 Ti SUPER): 47 of 53 captures pixel-identical to desktop `sdl-gpu`, Chrome and Firefox
+  identical to each other; the other 6 are page facts also seen on `sdl-renderer` (4), the page's mouse (1) and one
+  level on 273 pixels (1). No WebGL 2: the game stops with the reason. +26 KB Brotli. Not run: phones, Safari, the 3D
+  path, pipeline precaching (evaluation §6 and "What was not run"). The Examples project declares no scripts folder,
+  so the check copied `tour.script` into the built package.
