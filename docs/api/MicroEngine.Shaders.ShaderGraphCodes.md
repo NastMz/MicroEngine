@@ -211,6 +211,18 @@ public const string UnsupportedStage = "SG0010"
 
  [string](https://learn.microsoft.com/dotnet/api/system.string)
 
+### <a id="MicroEngine_Shaders_ShaderGraphCodes_UnsupportedTarget"></a> UnsupportedTarget
+
+A node one of the targets cannot run ([UnsupportedTargets](MicroEngine.Shaders.ShaderNodeType.md#MicroEngine_Shaders_ShaderNodeType_UnsupportedTargets)): coarse and fine derivatives, texel loads and texture sizes in web browsers.
+
+```csharp
+public const string UnsupportedTarget = "SG0018"
+```
+
+#### Field Value
+
+ [string](https://learn.microsoft.com/dotnet/api/system.string)
+
 ### <a id="MicroEngine_Shaders_ShaderGraphCodes_UnusedNode"></a> UnusedNode
 
 A node no output depends on (a warning: editors keep unfinished work).

@@ -84,11 +84,20 @@ public sealed class ShaderGraph
     }
 
     /// <summary>
-    /// Every problem the graph has, errors and warnings, each with its code, node and port: unknown node types and
-    /// ports, links to nothing, types that do not fit, cycles, a missing output, undeclared parameters, operations the
-    /// stage cannot run and backend limits. An empty list, or warnings only, means the graph generates a shader.
+    /// Every problem the graph has on every platform (<see cref="ShaderTargets.All"/>), errors and warnings, each with
+    /// its code, node and port: unknown node types and ports, links to nothing, types that do not fit, cycles, a missing
+    /// output, undeclared parameters, operations the stage cannot run and the limits of every platform's graphics API.
+    /// An empty list, or warnings only, means the graph generates a shader that runs everywhere.
     /// </summary>
-    public IReadOnlyList<ShaderGraphDiagnostic> Validate() => ShaderGraphChecker.Check(this).Diagnostics;
+    public IReadOnlyList<ShaderGraphDiagnostic> Validate() => Validate(ShaderTargets.All);
+
+    /// <summary>
+    /// Every problem the graph has on <paramref name="targets"/>: what <see cref="Validate()"/> reports, with the limits
+    /// of a platform's graphics API (<see cref="ShaderGraphCodes.BackendLimit"/>) only for the platforms in
+    /// <paramref name="targets"/>. <see cref="ShaderTargets.None"/> checks only what every platform needs.
+    /// </summary>
+    /// <param name="targets">The platforms the game ships on.</param>
+    public IReadOnlyList<ShaderGraphDiagnostic> Validate(ShaderTargets targets) => ShaderGraphChecker.Check(this, targets).Diagnostics;
 
     /// <summary>
     /// The type of output <paramref name="output"/> of node <paramref name="node"/> (in <paramref name="function"/>, for

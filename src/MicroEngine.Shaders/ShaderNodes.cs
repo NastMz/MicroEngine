@@ -362,6 +362,14 @@ public static partial class ShaderNodes
         yield return new ShaderNodeType("texture.sample-gradient", "Sample Texture Gradient", "The texture's colour at uv with the mip level chosen from the given derivatives of uv.",
             [texture, uv, P("ddx", F2), P("ddy", F2)], rgba,
             Channels((e, t) => $"{t}.SampleGrad({e.Texture("texture").Sampler}, {e.In("uv")}, {e.In("ddx")}, {e.In("ddy")})"));
+        // WebGL 2's GLSL ES reads a texel or a size only through a combined sampler, which the browser's device does
+        // not bind for these: they run everywhere else.
+        yield return new ShaderNodeType("texture.load", "Load Texel", "The texel at pixel (whole pixels from the top-left, fractions dropped) of mip level lod, unfiltered.",
+            [texture, P("pixel", F2, "Which texel, in pixels."), P("lod", F)], rgba,
+            Channels((e, t) => $"{t}.Load(int3(int2({e.In("pixel")}), (int){e.In("lod")}))")) { UnsupportedTargets = ShaderTargets.Browser };
+        yield return new ShaderNodeType("texture.size", "Texture Size", "The width and height in pixels of the texture's mip level lod (0 is the full image).",
+            [texture, P("lod", F)], [O(F2)],
+            (e, _) => $"me_texture_size({e.Texture("texture").Texture}, {e.In("lod")})") { Helpers = ["me_texture_size"], UnsupportedTargets = ShaderTargets.Browser };
     }
 
     private static IEnumerable<ShaderNodeType> DerivativeNodes()
@@ -369,6 +377,16 @@ public static partial class ShaderNodes
         yield return new ShaderNodeType("derivative.ddx", "DDX", "How in changes from this pixel to the next one across.", [P("in", D)], [O(D)], (e, _) => $"ddx({e.In("in")})") { FragmentOnly = true };
         yield return new ShaderNodeType("derivative.ddy", "DDY", "How in changes from this pixel to the next one down.", [P("in", D)], [O(D)], (e, _) => $"ddy({e.In("in")})") { FragmentOnly = true };
         yield return new ShaderNodeType("derivative.fwidth", "DDXY", "abs(ddx(in)) + abs(ddy(in)): how fast in changes around the pixel.", [P("in", D)], [O(D)], (e, _) => $"fwidth({e.In("in")})") { FragmentOnly = true };
+        // GLSL ES 3.00 (WebGL 2) has only the plain derivatives.
+        foreach (var (axis, across) in new[] { ("x", "across"), ("y", "down") })
+        {
+            yield return new ShaderNodeType($"derivative.dd{axis}-coarse", $"DD{axis.ToUpperInvariant()} Coarse",
+                $"How in changes {across}, one value per 2×2 block of pixels: cheaper, and the same for the block's four pixels.", [P("in", D)], [O(D)],
+                (e, _) => $"dd{axis}_coarse({e.In("in")})") { FragmentOnly = true, UnsupportedTargets = ShaderTargets.Browser };
+            yield return new ShaderNodeType($"derivative.dd{axis}-fine", $"DD{axis.ToUpperInvariant()} Fine",
+                $"How in changes {across}, from this pixel's own neighbour: the most precise derivative.", [P("in", D)], [O(D)],
+                (e, _) => $"dd{axis}_fine({e.In("in")})") { FragmentOnly = true, UnsupportedTargets = ShaderTargets.Browser };
+        }
     }
 
     private static IEnumerable<ShaderNodeType> ColorNodes()

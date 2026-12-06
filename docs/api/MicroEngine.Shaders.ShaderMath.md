@@ -423,12 +423,92 @@ public static T Ddx<T>(T x) where T : struct, IShaderVector<T>
 
 `T` 
 
+### <a id="MicroEngine_Shaders_ShaderMath_DdxCoarse__1___0_"></a> DdxCoarse<T\>\(T\)
+
+How x changes across, one value per 2×2 block of pixels. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public static T DdxCoarse<T>(T x) where T : struct, IShaderVector<T>
+```
+
+#### Parameters
+
+`x` T
+
+#### Returns
+
+ T
+
+#### Type Parameters
+
+`T` 
+
+### <a id="MicroEngine_Shaders_ShaderMath_DdxFine__1___0_"></a> DdxFine<T\>\(T\)
+
+How x changes across, from this pixel's own neighbour. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public static T DdxFine<T>(T x) where T : struct, IShaderVector<T>
+```
+
+#### Parameters
+
+`x` T
+
+#### Returns
+
+ T
+
+#### Type Parameters
+
+`T` 
+
 ### <a id="MicroEngine_Shaders_ShaderMath_Ddy__1___0_"></a> Ddy<T\>\(T\)
 
 How x changes from this pixel to the next one down.
 
 ```csharp
 public static T Ddy<T>(T x) where T : struct, IShaderVector<T>
+```
+
+#### Parameters
+
+`x` T
+
+#### Returns
+
+ T
+
+#### Type Parameters
+
+`T` 
+
+### <a id="MicroEngine_Shaders_ShaderMath_DdyCoarse__1___0_"></a> DdyCoarse<T\>\(T\)
+
+How x changes down, one value per 2×2 block of pixels. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public static T DdyCoarse<T>(T x) where T : struct, IShaderVector<T>
+```
+
+#### Parameters
+
+`x` T
+
+#### Returns
+
+ T
+
+#### Type Parameters
+
+`T` 
+
+### <a id="MicroEngine_Shaders_ShaderMath_DdyFine__1___0_"></a> DdyFine<T\>\(T\)
+
+How x changes down, from this pixel's own neighbour. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public static T DdyFine<T>(T x) where T : struct, IShaderVector<T>
 ```
 
 #### Parameters

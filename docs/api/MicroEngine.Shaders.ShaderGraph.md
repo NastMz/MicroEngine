@@ -258,13 +258,34 @@ public ShaderType? TypeOf(string node, string output = "out", string? function =
 
 ### <a id="MicroEngine_Shaders_ShaderGraph_Validate"></a> Validate\(\)
 
-Every problem the graph has, errors and warnings, each with its code, node and port: unknown node types and
-ports, links to nothing, types that do not fit, cycles, a missing output, undeclared parameters, operations the
-stage cannot run and backend limits. An empty list, or warnings only, means the graph generates a shader.
+Every problem the graph has on every platform ([All](MicroEngine.Shaders.ShaderTargets.md)), errors and warnings, each with
+its code, node and port: unknown node types and ports, links to nothing, types that do not fit, cycles, a missing
+output, undeclared parameters, operations the stage cannot run and the limits of every platform's graphics API.
+An empty list, or warnings only, means the graph generates a shader that runs everywhere.
 
 ```csharp
 public IReadOnlyList<ShaderGraphDiagnostic> Validate()
 ```
+
+#### Returns
+
+ [IReadOnlyList](https://learn.microsoft.com/dotnet/api/system.collections.generic.ireadonlylist\-1)<[ShaderGraphDiagnostic](MicroEngine.Shaders.ShaderGraphDiagnostic.md)\>
+
+### <a id="MicroEngine_Shaders_ShaderGraph_Validate_MicroEngine_Shaders_ShaderTargets_"></a> Validate\(ShaderTargets\)
+
+Every problem the graph has on <code class="paramref">targets</code>: what [Validate](MicroEngine.Shaders.ShaderGraph.md#MicroEngine_Shaders_ShaderGraph_Validate) reports, with the limits
+of a platform's graphics API ([BackendLimit](MicroEngine.Shaders.ShaderGraphCodes.md#MicroEngine_Shaders_ShaderGraphCodes_BackendLimit)) only for the platforms in
+<code class="paramref">targets</code>. [None](MicroEngine.Shaders.ShaderTargets.md) checks only what every platform needs.
+
+```csharp
+public IReadOnlyList<ShaderGraphDiagnostic> Validate(ShaderTargets targets)
+```
+
+#### Parameters
+
+`targets` [ShaderTargets](MicroEngine.Shaders.ShaderTargets.md)
+
+The platforms the game ships on.
 
 #### Returns
 

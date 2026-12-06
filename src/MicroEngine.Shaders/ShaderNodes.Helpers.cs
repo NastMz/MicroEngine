@@ -257,5 +257,13 @@ public static partial class ShaderNodes
                 return frac((cell.x + cell.y) * 0.5) * 2.0;
             }
             """),
+        ("me_texture_size", """
+            float2 me_texture_size(Texture2D<float4> t, float lod)
+            {
+                uint w, h, levels;
+                t.GetDimensions((uint)lod, w, h, levels);
+                return float2(w, h);
+            }
+            """),
     ];
 }

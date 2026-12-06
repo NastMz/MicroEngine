@@ -99,6 +99,40 @@ static ShaderTexture From(ShaderGraphBuilder builder, ShaderGraphPort port)
 
  [ShaderTexture](MicroEngine.Shaders.ShaderTexture.md)
 
+### <a id="MicroEngine_Shaders_ShaderTexture_Load_MicroEngine_Shaders_ShaderFloat2_"></a> Load\(ShaderFloat2\)
+
+The texel at <code class="paramref">pixel</code> (whole pixels from the top-left), unfiltered. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public ShaderFloat4 Load(ShaderFloat2 pixel)
+```
+
+#### Parameters
+
+`pixel` [ShaderFloat2](MicroEngine.Shaders.ShaderFloat2.md)
+
+#### Returns
+
+ [ShaderFloat4](MicroEngine.Shaders.ShaderFloat4.md)
+
+### <a id="MicroEngine_Shaders_ShaderTexture_Load_MicroEngine_Shaders_ShaderFloat2_MicroEngine_Shaders_ShaderFloat_"></a> Load\(ShaderFloat2, ShaderFloat\)
+
+The texel at <code class="paramref">pixel</code> of mip level <code class="paramref">lod</code>, unfiltered. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public ShaderFloat4 Load(ShaderFloat2 pixel, ShaderFloat lod)
+```
+
+#### Parameters
+
+`pixel` [ShaderFloat2](MicroEngine.Shaders.ShaderFloat2.md)
+
+`lod` [ShaderFloat](MicroEngine.Shaders.ShaderFloat.md)
+
+#### Returns
+
+ [ShaderFloat4](MicroEngine.Shaders.ShaderFloat4.md)
+
 ### <a id="MicroEngine_Shaders_ShaderTexture_Sample_MicroEngine_Shaders_ShaderFloat2_"></a> Sample\(ShaderFloat2\)
 
 The colour at <code class="paramref">uv</code> (premultiplied, for the engine's textures), its mip level chosen from neighbouring pixels.
@@ -170,5 +204,33 @@ public ShaderFloat4 SampleLevel(ShaderFloat2 uv, ShaderFloat lod)
 #### Returns
 
  [ShaderFloat4](MicroEngine.Shaders.ShaderFloat4.md)
+
+### <a id="MicroEngine_Shaders_ShaderTexture_Size"></a> Size\(\)
+
+The width and height in pixels. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public ShaderFloat2 Size()
+```
+
+#### Returns
+
+ [ShaderFloat2](MicroEngine.Shaders.ShaderFloat2.md)
+
+### <a id="MicroEngine_Shaders_ShaderTexture_Size_MicroEngine_Shaders_ShaderFloat_"></a> Size\(ShaderFloat\)
+
+The width and height in pixels of mip level <code class="paramref">lod</code>. Not in web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)).
+
+```csharp
+public ShaderFloat2 Size(ShaderFloat lod)
+```
+
+#### Parameters
+
+`lod` [ShaderFloat](MicroEngine.Shaders.ShaderFloat.md)
+
+#### Returns
+
+ [ShaderFloat2](MicroEngine.Shaders.ShaderFloat2.md)
 
 </div>
