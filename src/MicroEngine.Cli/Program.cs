@@ -68,7 +68,6 @@ namespace MicroEngine.Cli
                   --debug-key        android: sign with this machine's debug key (test builds only)
                   --version-code N   android, ios: the build number stores compare (default: minutes since 2026-01-01 at the commit)
                   --dev              web: a development build that accepts input scripts and URL parameters
-                  --sdl-wasm F       web: the SDL3.a to link (default: the one in the MicroEngine.Sdl package)
                   --key LABEL        a label recorded in build-info.json (MicroEngine's release pipeline uses content keys)
 
                 Signing reads only environment variables (docs/guide/signing.md): ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD,
@@ -265,7 +264,6 @@ namespace MicroEngine.Cli
                 Key = o.Get("key") ?? "local",
                 DebugKey = o.Has("debug-key"),
                 Dev = o.Has("dev"),
-                SdlWasm = o.Get("sdl-wasm") is { } s ? Path.GetFullPath(s) : null,
             };
             string? code = o.Get("version-code");
             o.RejectUnknown("package");

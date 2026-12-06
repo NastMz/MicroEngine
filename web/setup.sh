@@ -1,25 +1,22 @@
 #!/usr/bin/env bash
 # Prepares the pinned web toolchain (web/toolchain.env) in a private folder, without touching the system .NET:
 #   1. the .NET SDK, installed with Microsoft's dotnet-install script;
-#   2. the wasm-tools workload (which brings emscripten) into that SDK;
-#   3. SDL 3 at the commit src/MicroEngine.Sdl/native/sdl.env pins, compiled to SDL3.a with that emscripten
-#      (src/MicroEngine.Sdl/native/build.sh, into sdl-web/browser-wasm/; CI builds it in its own cached job).
-# Each step is skipped when its result is already in place, so running it again is cheap.
+#   2. the wasm-tools workload (which brings emscripten) into that SDK.
+# Each step is skipped when its result is already in place, so running it again is cheap. SDL for the web is not
+# built here: it comes with the MicroEngine.Native.SDL3.Browser package, which the natives driver makes and packs
+# (natives/README.md; CI: natives.yml).
 #
-# Usage: web/setup.sh [--no-sdl]   (tools go to $MICROENGINE_WEB_TOOLS, default ~/.microengine/web-tools)
-#   --no-sdl  skips step 3 (the CI job that builds SDL3.a itself)
-# Needs: bash, curl, git; for step 3 also CMake (and Ninja on Windows); on Windows Git Bash plus PowerShell
-# (for dotnet-install.ps1).
+# Usage: web/setup.sh   (tools go to $MICROENGINE_WEB_TOOLS, default ~/.microengine/web-tools)
+# Needs: bash and curl; on Windows Git Bash plus PowerShell (for dotnet-install.ps1).
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=toolchain.env
 source "$here/toolchain.env"
 tools=${MICROENGINE_WEB_TOOLS:-$HOME/.microengine/web-tools}
-sdl=true
 for arg in "$@"; do
   case "$arg" in
-    --no-sdl) sdl=false ;;
-    *) echo "error: unknown option $arg (web/setup.sh [--no-sdl])" >&2; exit 2 ;;
+    --no-sdl) ;; # accepted and ignored: SDL is no longer built here
+    *) echo "error: unknown option $arg (web/setup.sh takes none)" >&2; exit 2 ;;
   esac
 done
 case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) windows=1; exe=.exe ;; *) windows=0; exe= ;; esac
@@ -28,7 +25,6 @@ dotnet="$tools/dotnet/dotnet$exe"
 die() { echo "error: $*" >&2; exit 1; }
 need() { command -v "$1" >/dev/null 2>&1 || die "'$1' is required ($2)."; }
 need curl "to download the .NET SDK"
-need git "to fetch SDL"
 [ "$windows" = 0 ] || need powershell "to run dotnet-install.ps1"
 mkdir -p "$tools"
 
@@ -59,17 +55,6 @@ else
   [ -n "$(emsdk_pack)" ] || die "the workload did not bring emscripten $EMSCRIPTEN_VERSION; update web/toolchain.env together with the SDK version."
   [ -d "$tools/dotnet/packs/Microsoft.NETCore.App.Runtime.Mono.browser-wasm/$DOTNET_RUNTIME_VERSION" ] \
     || die "the browser-wasm runtime pack $DOTNET_RUNTIME_VERSION is missing; update DOTNET_RUNTIME_VERSION in web/toolchain.env."
-fi
-
-if [ "$sdl" = true ]; then
-  echo "== SDL for the web"
-  sdl_build="$here/../src/MicroEngine.Sdl/native/build.sh"
-  sdl_key=$(MICROENGINE_WEB_TOOLS="$tools" bash "$sdl_build" key browser-wasm)
-  if [ -f "$tools/sdl-web/browser-wasm/SDL3.a" ] && grep -qx "key: $sdl_key" "$tools/sdl-web/browser-wasm/build.txt" 2>/dev/null; then
-    echo "SDL3.a up to date ($sdl_key)"
-  else
-    MICROENGINE_WEB_TOOLS="$tools" bash "$sdl_build" browser-wasm --out "$tools/sdl-web"
-  fi
 fi
 
 echo "Toolchain ready in $tools. Build with web/build.sh."

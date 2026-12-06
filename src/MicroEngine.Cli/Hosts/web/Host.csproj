@@ -32,20 +32,19 @@
     <Content Include="$(GameScriptsDir)*.script" Link="wwwroot/scripts/%(Filename)%(Extension)" CopyToPublishDirectory="PreserveNewest" Condition="'$(GameScriptsDir)' != '' and '$(WebDevHooks)' == 'true'" />
   </ItemGroup>
 
-  <!-- SDL 3: SDL3.a built with the workload's own emscripten (src/MicroEngine.Sdl/native/build.sh), from the
-       MicroEngine.Sdl package or web/setup.sh's. SDL_Renderer's OpenGL ES 2 driver draws on WebGL. The bindings are
-       trimmed, so only the SDL functions the engine calls reach the native link (SDL3-CS declares about 1300); a game
-       that also references raylib (MicroEngine.Desktop) keeps none of it. -->
+  <!-- SDL 3: SDL3.a comes with the MicroEngine.Native.SDL3.Browser package (natives/README.md), which MicroEngine.Sdl
+       depends on, built with the workload's own emscripten. SDL_Renderer's OpenGL ES 2 driver draws on WebGL. The
+       bindings are trimmed, so only the SDL functions the engine calls reach the native link; a game that also
+       references raylib (MicroEngine.Desktop) keeps none of it. -->
   <PropertyGroup>
     <EmccExtraLDFlags>$(EmccExtraLDFlags) -sMAX_WEBGL_VERSION=2</EmccExtraLDFlags>
   </PropertyGroup>
   <ItemGroup>
-    <TrimmableAssembly Include="SDL3-CS" />
+    <TrimmableAssembly Include="MicroEngine.Native.SDL3" />
     <TrimmableAssembly Include="Raylib-cs" />
     <TrimmableAssembly Include="MicroEngine.Raylib" />
   </ItemGroup>
-  <Target Name="_UseWorkloadSdl" BeforeTargets="_PrepareForBrowserWasmBuildNative">
-    <Error Condition="!Exists('$(SdlWasmLib)')" Text="SDL for the web is missing ($(SdlWasmLib)). It comes with the MicroEngine.Sdl package; in a MicroEngine checkout run web/setup.sh, or pass --sdl-wasm &lt;path&gt;." />
+  <Target Name="_DropRaylibNative" BeforeTargets="_PrepareForBrowserWasmBuildNative">
     <PropertyGroup>
       <!-- Raylib-cs adds GLFW's JavaScript for raylib; the page has no raylib. -->
       <EmccFlags>$(EmccFlags.Replace('-sUSE_GLFW=3', ''))</EmccFlags>
@@ -53,7 +52,6 @@
     <ItemGroup>
       <!-- Raylib-cs's own browser raylib.a, which nothing calls. -->
       <NativeFileReference Remove="@(NativeFileReference)" Condition="'%(Filename)' == 'raylib'" />
-      <NativeFileReference Include="$(SdlWasmLib)" />
     </ItemGroup>
   </Target>
 
