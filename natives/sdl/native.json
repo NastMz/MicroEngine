@@ -11,7 +11,13 @@
       "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz",
       "sha256": "60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427",
       "root": "SDL3-3.4.22",
-      "commitFile": ".git-hash"
+      "commitFile": ".git-hash",
+      // SDL signs its source archives twice, with Sam Lantinga's two keys (as the keyserver gives them); both must verify.
+      "signature": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz.sig",
+        "keys": "signing-keys.asc",
+        "fingerprints": [ "1528635D8053A57F77D1E08630A59377A7763BE6", "0900104363B4C9D4223DE149D913FE7D4B61D39B" ]
+      }
     },
     "license": "LICENSE.txt",
     "updates": {
@@ -33,7 +39,7 @@
     // Calls into the loaded binary on each runtime (`natives verify --gates smoke`): the binary is the pinned release,
     // and functions taking pointers, structs and strings return what SDL computes.
     "smoke": [
-      { "cSharp": "SDL_GetVersion()", "value": 3004022, "note": "SDL_VERSIONNUM(3, 4, 22): the loaded binary is the pinned release." },
+      { "cSharp": "SDL_GetVersion() == SDL_VERSION ? 1 : 0", "value": 1, "note": "The loaded binary is the release whose headers the bindings were generated from (SDL_VERSION), so the check holds across updates." },
       { "cSharp": "((Func<long>)(() => { var a = new SDL_Rect { x = 0, y = 0, w = 10, h = 10 }; var b = new SDL_Rect { x = 5, y = 5, w = 10, h = 10 }; SDL_Rect r; return SDL_GetRectIntersection(&a, &b, &r) ? r.x * 1000 + r.w : -1; }))()", "value": 5005 },
       { "cSharp": "((Func<long>)(() => { var s = \"123456789\"u8; fixed (byte* p = s) return SDL_crc32(0, p, (nuint)s.Length); }))()", "value": 3421780262, "note": "The CRC-32 check value." },
       { "cSharp": "((Func<long>)(() => { SDL_ClearError(); return SDL_GetError()[0]; }))()", "value": 0 },

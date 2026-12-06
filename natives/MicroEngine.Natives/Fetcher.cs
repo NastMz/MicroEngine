@@ -46,6 +46,32 @@ internal sealed class Fetcher(string work)
         return path;
     }
 
+    /// <summary>
+    /// Downloads a file whose hash is not pinned yet (a new upstream release being pinned) into the same cache and
+    /// returns it with its SHA-256. Only `natives update` uses it; everything else downloads by pinned hash.
+    /// </summary>
+    public (string Path, string Sha256) DownloadUnpinned(string url)
+    {
+        var uri = new Uri(url);
+        var temp = Path.Combine(work, "downloads", "unpinned-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(Path.GetDirectoryName(temp)!);
+        if (Shell.Verbose) Console.Error.WriteLine($"download {url}");
+        if (uri.IsFile) File.Copy(uri.LocalPath, temp, overwrite: true);
+        else
+        {
+            using var response = Http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+            if (!response.IsSuccessStatusCode) throw new NativesException($"{url}: {(int)response.StatusCode} {response.ReasonPhrase}.");
+            using var source = response.Content.ReadAsStream();
+            using var target = File.Create(temp);
+            source.CopyTo(target);
+        }
+        var sha = Hashing.Sha256File(temp);
+        var path = Path.Combine(work, "downloads", sha, Path.GetFileName(uri.LocalPath));
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.Move(temp, path, overwrite: true);
+        return (path, sha);
+    }
+
     /// <summary>Extracts an archive once into work/extract/&lt;sha256&gt;; later calls reuse it.</summary>
     public string Extract(string archive)
     {

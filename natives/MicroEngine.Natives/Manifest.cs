@@ -74,6 +74,16 @@ internal sealed record Manifest
         if (!Regex.IsMatch(Upstream.Commit, "^[0-9a-f]{40}$")) errors.Add("upstream.commit must be a full 40-character commit id.");
         CheckDownload(errors, "upstream.source", Upstream.Source);
         if (Upstream.Source.Root is { } root && (root.Contains("..") || Path.IsPathRooted(root))) errors.Add("upstream.source.root must be a relative path.");
+        if (Upstream.Source.Signature is { } signature)
+        {
+            if (!Uri.TryCreate(signature.Url, UriKind.Absolute, out var sigUri) || sigUri.Scheme is not ("https" or "file"))
+                errors.Add("upstream.source.signature.url must be an absolute https (or file) URL.");
+            if (signature.Keys.Contains("..") || Path.IsPathRooted(signature.Keys)) errors.Add("upstream.source.signature.keys must be a path inside the manifest's folder.");
+            else if (!File.Exists(Path.Combine(Directory, signature.Keys))) errors.Add($"upstream.source.signature.keys: {signature.Keys} does not exist.");
+            if (signature.Fingerprints.Count == 0) errors.Add("upstream.source.signature.fingerprints is empty.");
+            foreach (var f in signature.Fingerprints)
+                if (!Regex.IsMatch(f, "^[0-9A-F]{40}$")) errors.Add($"upstream.source.signature.fingerprints: '{f}' must be 40 upper-case hex digits.");
+        }
         if (Upstream.Updates is { } updates)
         {
             try
@@ -177,6 +187,18 @@ internal sealed record SourceDownload : Download
     public string? Root { get; init; }
     /// <summary>A file in the source root that records the commit the archive was made from; checked when given.</summary>
     public string? CommitFile { get; init; }
+    /// <summary>The archive's detached OpenPGP signature, checked by `natives fetch` and `natives update`.</summary>
+    public SourceSignature? Signature { get; init; }
+}
+
+/// <summary>A detached signature of the source archive and the keys allowed to make it.</summary>
+internal sealed record SourceSignature
+{
+    public required string Url { get; init; }
+    /// <summary>Armored public keys, relative to the manifest's folder, imported into a keyring of their own.</summary>
+    public required string Keys { get; init; }
+    /// <summary>The primary-key fingerprints a valid signature may come from.</summary>
+    public required List<string> Fingerprints { get; init; }
 }
 
 internal sealed record OfficialArtifact : Download
