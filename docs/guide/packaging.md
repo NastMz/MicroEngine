@@ -65,6 +65,6 @@ same page in desktop and mobile browsers, with touch controls.
 
 It needs the `wasm-tools` workload (`dotnet workload install wasm-tools`); with a newer .NET SDK than the game's
 .NET 10, the workload for .NET 10 instead (`dotnet workload install wasm-tools-net10` with .NET SDK 11), because
-`wasm-tools` serves only the SDK's own .NET. `microengine doctor web` names the one your SDK needs. SDL for the browser comes inside the
-`MicroEngine.Sdl` package, built with the same emscripten as that workload, so any game that references
-`MicroEngine.Sdl` or `MicroEngine.Desktop` can be packaged for the web (`--sdl-wasm FILE` names another SDL library).
+`wasm-tools` serves only the SDK's own .NET. `microengine doctor web` names the one your SDK needs. SDL for the browser comes with the
+`MicroEngine.Native.SDL3.Browser` package, which `MicroEngine.Sdl` brings, built with the same emscripten as that
+workload, so any game that references `MicroEngine.Sdl` or `MicroEngine.Desktop` can be packaged for the web.

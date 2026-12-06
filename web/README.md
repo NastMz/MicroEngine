@@ -11,11 +11,11 @@ Decisions: [ADR 0007](../docs/decisions/0007-browser-host.md), [ADR 0008](../doc
 | Path | Purpose |
 | --- | --- |
 | `toolchain.env` | Pinned versions: .NET SDK, workload set (and so emscripten) |
-| `setup.sh` | Installs that toolchain in a private folder and builds SDL 3 for the web with its emscripten (`../src/MicroEngine.Sdl/native/build.sh`; `--no-sdl` skips it) |
-| `build.sh` | Builds one or all games into `dist/web/<Game>/` |
+| `setup.sh` | Installs that toolchain in a private folder (`--no-sdl` is accepted and ignored: SDL is no longer built here) |
+| `build.sh` | Builds one or all games into `dist/web/<Game>/`; needs the `MicroEngine.Native.SDL3.Browser` package in `artifacts/natives/packages` |
 | `serve.mjs` | Local static server (Brotli, correct MIME types) |
-| [`../src/MicroEngine.Cli/Hosts/web`](../src/MicroEngine.Cli/Hosts/web) | The host template: `Host.csproj` (browser build settings, the game, SDL3.a), `Program.cs` (page bridge) and `wwwroot/` (page, styles, page glue) |
-| [`../src/MicroEngine.Sdl/native`](../src/MicroEngine.Sdl/native) | `build.sh` compiles SDL for the web from the commit `sdl.env` pins (called by `setup.sh`; CI: `sdl-web.yml`) |
+| [`../src/MicroEngine.Cli/Hosts/web`](../src/MicroEngine.Cli/Hosts/web) | The host template: `Host.csproj` (browser build settings, the game), `Program.cs` (page bridge) and `wwwroot/` (page, styles, page glue) |
+| [`../natives/sdl`](../natives/sdl) | SDL's manifest: the pinned release and the browser build the natives driver makes (CI: `natives.yml`) |
 | `tests/` | Browser checks in Chrome and Firefox (`run.mjs`), touch checks on emulated phones and tablets (`mobile.mjs`), the desktop comparison (`desktop.mjs`) and size, start-up and frame time of packages (`measure.mjs`) |
 
 The host is not in `MicroEngine.slnx`: it needs a toolchain the normal build does not, and `microengine` generates its project per game.
@@ -27,7 +27,8 @@ The host is not in `MicroEngine.slnx`: it needs a toolchain the normal build doe
 - Node.js 18 or later to serve packages locally and to run the browser tests.
 
 `setup.sh` and `build.sh` were run on Windows 11 (Git Bash) and on Linux x64. The macOS branch is written but was
-not run. Building SDL needs CMake (and Ninja on Windows: Visual Studio's copy is found, or set `NINJA`).
+not run. SDL for the web comes from the `MicroEngine.Native.SDL3.Browser` package (below); building it needs CMake
+and Ninja ([natives/README.md](../natives/README.md)).
 
 ## Set up the toolchain (once)
 
@@ -36,16 +37,24 @@ web/setup.sh
 ```
 
 It installs .NET SDK 10.0.403 with Microsoft's install script into the private folder (the system .NET is not
-touched), installs the `wasm-tools` workload set 10.0.403 into it (emscripten 3.1.56), fetches SDL 3.5.0 at the
-pinned commit and compiles it with that emscripten (about two minutes). Each step is skipped when its result is already there; a
-missing tool, an SDK that did not install or a workload without the expected emscripten stops with a message
-saying what to do. From scratch it took under two minutes on a fast connection.
+touched) and installs the `wasm-tools` workload set 10.0.403 into it (emscripten 3.1.56). Each step is skipped when
+its result is already there; a missing tool, an SDK that did not install or a workload without the expected emscripten
+stops with a message saying what to do. From scratch it took under two minutes on a fast connection. It no longer
+builds SDL (`--no-sdl` is accepted and ignored).
 
-**Why SDL is built here.** `ppy.SDL3-CS` has no browser build, and a library must be compiled by the workload's own
-emscripten (one built by a newer emscripten fails in `wasm-opt`). `build.sh` compiles the SDL commit the bindings were
-made from, single-threaded like the .NET browser runtime, and checks that the archive defines what the engine calls.
-To move to another .NET SDK, change `toolchain.env` as a set (SDK, workload set, runtime pack, emscripten) and run
-`setup.sh` again; it rebuilds SDL when its key (inputs and toolchain) changes.
+**SDL for the web.** SDL publishes no browser build, and a library must be compiled by the workload's own emscripten
+(one built by a newer emscripten fails in `wasm-opt`). The natives driver builds SDL 3.4.22, pinned in
+[`natives/sdl/native.json`](../natives/sdl/native.json), with that emscripten, single-threaded like the .NET browser
+runtime, and packs it as `MicroEngine.Native.SDL3.Browser` (`SDL3.a`, linked through the package's `buildTransitive`
+`NativeFileReference`). `build.sh` needs that package in `artifacts/natives/packages`; make it once, after `setup.sh`:
+
+```bash
+dotnet run --project natives/MicroEngine.Natives -- build sdl browser-wasm
+dotnet run --project natives/MicroEngine.Natives -- pack sdl --partial
+```
+
+To move to another .NET SDK, change `toolchain.env` as a set (SDK, workload set, runtime pack, emscripten), run
+`setup.sh` again and make the package again (its key includes the toolchain).
 
 ## Build
 

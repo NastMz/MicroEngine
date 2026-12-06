@@ -17,9 +17,10 @@ starts it (the experimental platforms also monthly).
 | SDK release | [`sdk-release.yml`](../.github/workflows/sdk-release.yml) | after ci passes on `main` (ends at once unless `main` documents an unpublished version), or by hand to resume | the SDK on nuget.org after the `nuget` environment's approval, then the site |
 | Rollback | [`rollback.yml`](../.github/workflows/rollback.yml) | manually | an earlier production deployment |
 
-The jobs themselves live in five reusable workflows: [`checks.yml`](../.github/workflows/checks.yml) (.NET, native
-Linux, release package builds, site and browsers, browser engine suites), [`sdl-web.yml`](../.github/workflows/sdl-web.yml) (SDL
-for the web, called by `checks.yml`, [SDL for the web](#sdl-for-the-web)), [`sdk.yml`](../.github/workflows/sdk.yml)
+The jobs themselves live in six reusable workflows: [`checks.yml`](../.github/workflows/checks.yml) (.NET, native
+Linux, release package builds, site and browsers, browser engine suites), [`natives.yml`](../.github/workflows/natives.yml)
+(the native libraries' packages, which `checks.yml`, `sdk.yml` and `platforms.yml` call before every job that builds
+.NET, [SDL packages](#sdl-packages)), [`sdk.yml`](../.github/workflows/sdk.yml)
 (the SDK packages from outside the repository), [`box2d.yml`](../.github/workflows/box2d.yml) (the Box2D natives,
 [Box2D natives](#box2d-natives)) and [`deploy-site.yml`](../.github/workflows/deploy-site.yml) (Vercel). How the three publications relate
 and how to run each: [Releasing](releasing.md); decision: [ADR 0022](decisions/0022-release-coordination.md).
@@ -37,8 +38,9 @@ flowchart LR
   linux --> windows[.NET Windows]
   linux --> macos[.NET macOS<br/>informative]
   linux --> native[Native Linux]
-  plan --> sdlweb[SDL for the web<br/>cached SDL3.a]
-  sdlweb --> engine[Browser engine<br/>one job per game]
+  plan --> sdlpkg[SDL packages<br/>cached runtimes]
+  sdlpkg --> linux
+  sdlpkg --> engine[Browser engine<br/>one job per game]
   plan --> sdk[SDK<br/>Windows, Linux, macOS]
   plan --> box2d[Box2D natives<br/>every runtime]
   plan --> site[Site and browsers]
@@ -61,8 +63,8 @@ flowchart LR
    pass, so a broken change never occupies a Windows runner. **SDK** (`sdk.yml`) runs beside them when a package
    input changed: pack, check, a game made from the packages on Windows, Linux and macOS, and trimmed and NativeAOT
    programs published and run on Linux ([NativeAOT](#nativeaot)). The **browser engine**
-   suites run beside them too, one job per game the change reaches, after SDL for the web
-   ([SDL for the web](#sdl-for-the-web), [Browser tests](#browser-tests)). **Box2D**
+   suites run beside them too, one job per game the change reaches. Every job that builds .NET starts after **SDL
+   packages** ([SDL packages](#sdl-packages), [Browser tests](#browser-tests)). **Box2D**
    (`box2d.yml`) runs beside them when the native layer, the physics or what it builds on changed
    ([Box2D natives](#box2d-natives)).
 3. **Deploy**: a protected preview for pull requests that change the site; production for pushes to
@@ -85,7 +87,6 @@ Pull requests are cancelled when a newer commit arrives; pushes to `main` are no
 | Engine core (`src/MicroEngine`) | yes | yes | yes | yes | — | all games | — |
 | raylib backend (`src/MicroEngine.Raylib`, desktop only) | yes | yes | yes | yes | — | all games | — |
 | SDL backend (`src/MicroEngine.Sdl`) | yes | yes | yes | yes | — | all games | — |
-| SDL for the web (`src/MicroEngine.Sdl/native`) | — | — | — | yes | all | all games | preview |
 | One game's code (`games/<Name>`) | that game's tests | — | that game's captures | — | — | that game | — |
 | A game's Markdown or screenshots | — | — | — | — | layout | — | preview, production |
 | Engine or backend tests | those tests | yes | backend tests only | — | — | — | — |
@@ -97,7 +98,7 @@ Pull requests are cancelled when a newer commit arrives; pushes to `main` are no
 | Web host or toolchain (`web/`) | — | — | — | toolchain, server | all | all games | preview, production |
 | Site (`site/`) | — | — | — | — | all | — | preview, production |
 | Documentation (`docs/`, other Markdown) | — | — | — | — | layout | — | preview, production |
-| Daily workflows (`sdk.yml`, `box2d.yml` and `sdl-web.yml` too), their scripts, build settings | yes | yes | yes | yes | all | all games | preview, production |
+| Daily workflows (`sdk.yml`, `box2d.yml` and `natives.yml` too), their scripts, build settings | yes | yes | yes | yes | all | all games | preview, production |
 | Manual workflows (validate, release, sdk-release, platforms, rollback) | lint only | — | — | — | — | — | — |
 | Mobile hosts (`platforms/`) | advisory only: run validate or platforms | — | — | — | — | — | — |
 | Task records, experiments (`odd/`, `experiments/`) | — | — | — | — | — | — | — |
@@ -265,7 +266,7 @@ cannot start.
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `sdk.yml` | called by daily CI when a package input changed (the `sdk` check, with evidence, required through **CI result**), by validate, by `sdk-release.yml`, or by hand | builds the Box2D natives (`box2d-natives.yml`, every runtime for a release) and packs every SDK package (with SDL for the web, and `MicroEngine.Physics.Box2D` with those natives), checks them (`sdk/tests/packages.mjs`), then on Windows, Linux and macOS installs the tool and template from that feed into a folder outside the repository and creates, builds, runs and packages a game (`sdk/tests/external.mjs`); beside it, publishes trimmed and NativeAOT programs from the feed and runs them (`sdk/tests/trimmed.mjs`, [NativeAOT](#nativeaot)) |
+| `sdk.yml` | called by daily CI when a package input changed (the `sdk` check, with evidence, required through **CI result**), by validate, by `sdk-release.yml`, or by hand | builds the Box2D natives (`box2d-natives.yml`, every runtime for a release) and packs every SDK package (`MicroEngine.Physics.Box2D` with those natives, and SDL's packages from `natives.yml` copied into the same feed), checks them (`sdk/tests/packages.mjs`), then on Windows, Linux and macOS installs the tool and template from that feed into a folder outside the repository and creates, builds, runs and packages a game (`sdk/tests/external.mjs`); beside it, publishes trimmed and NativeAOT programs from the feed and runs them (`sdk/tests/trimmed.mjs`, [NativeAOT](#nativeaot)) |
 | `sdk-release.yml` | after every ci run that passed for a push to `main`; by hand to resume | preflight (`sdk/version.mjs release-plan`) reads nuget.org and the GitHub release `sdk-v<version>`: nothing to do unless `main` documents a version nuget.org lacks; otherwise checks with `sdk.yml`, drafts, waits for the `nuget` environment's approval, pushes exactly the draft's packages with a one-hour Trusted Publishing key (GitHub OIDC), publishes the release, waits for nuget.org and builds a game and the documented samples from it, then deploys the site |
 
 ```mermaid
@@ -532,20 +533,21 @@ checks use `sdl-windows-ci.json`. A change that alters a capture on purpose re-r
 holds it (`desktop.mjs --write-reference`, or only the changed entries), the Windows runner one included: that one is
 read only by the package checks of validate and release.
 
-### SDL for the web
+### SDL packages
 
-The browser build of SDL (`SDL3.a`, a static WebAssembly library) is not in any package SDL publishes: MicroEngine
-builds it from the SDL commit `src/MicroEngine.Sdl/native/sdl.env` pins (the one the `ppy.SDL3-CS` bindings were made
-from) with the Emscripten of the .NET `wasm-tools` workload, by `src/MicroEngine.Sdl/native/build.sh`. Locally
-`web/setup.sh` runs it into its toolchain folder. In CI the reusable workflow
-[`sdl-web.yml`](../.github/workflows/sdl-web.yml) (called by `checks.yml` before every job that builds a web package,
-or started by hand) builds it once per content: its cache key is `build.sh key browser-wasm`, a hash of `sdl.env`,
-`build.sh` and the toolchain (Emscripten pack and CMake versions), so a cache hit reuses the library and only a change
-of one of them rebuilds it (about two minutes). The build fails when the archive lacks a function the engine calls;
-the job verifies `SHA256SUMS` and uploads the artifact `sdl-web-browser-wasm` (30 days), which the web jobs put where
-`web/setup.sh` would have built it, so none of them compiles SDL. The `MicroEngine.Sdl` package carries the library
-for browser builds; a release pack (`-p:MicroEngineRelease=true`) fails without it. Changing `sdl.env` or `build.sh`
-runs the browser checks, the SDK check and the browser engine suites.
+The engine restores SDL from MicroEngine's own packages: the bindings `MicroEngine.Native.SDL3`, which depend on
+`MicroEngine.Native.SDL3.Desktop` and `.Browser`, and `.Android` and `.iOS`, which the phone hosts reference
+([natives/README.md](../natives/README.md#packages)). Inside the repository they come from the local feed
+`artifacts/natives/packages`, which the natives driver makes; nothing builds .NET without it. So `checks.yml`,
+`sdk.yml` and `platforms.yml` each start with a `natives` job (**SDL packages**) that calls
+[`natives.yml`](../.github/workflows/natives.yml) with `gates: false`: every runtime is made (official artifacts
+extracted, Linux and the browser built; normally cache hits, by `natives key`) and packed, without the validation
+gates and the bindings job, which daily CI runs through the planner's `natives` check
+([Native dependencies](#native-dependencies)); `natives pack` still checks every runtime's `SHA256SUMS` and exports.
+Every job that builds .NET needs it and downloads its artifact `natives-packages` into `artifacts/natives/packages`.
+The packages keep the SDK's version while their content changes, so the NuGet caches of those jobs exclude
+`~/.nuget/packages/microengine.native.*`: a restore always takes the packages this run made. `sdk.yml` copies them
+into `sdk-feed`, the feed the SDK checks install from, and `sdk/version.mjs` lists them among the SDK's packages.
 
 ### Box2D natives
 
@@ -578,8 +580,9 @@ Native libraries consumed from their upstream projects are described as data, on
 (`natives/MicroEngine.Natives`), the program developers run locally the same way. [`natives.yml`](../.github/workflows/natives.yml)
 runs it for every runtime of every manifest. Daily CI calls it when the planner's `natives` check is needed; full
 validation runs it every night; it can also be started by hand (Actions → natives). Nothing in it publishes: the
-packages stay a workflow artifact and the artifacts expire. No engine package uses these natives yet (SDL moves onto
-them in the SDL migration, ADR 0083).
+packages stay a workflow artifact and the artifacts expire. The engine restores SDL from these packages
+([SDL packages](#sdl-packages)); the `gates` input (default on) turns off the validation gates and the bindings job
+for the calls that only need the packages.
 
 | Job | What it shows |
 | --- | --- |

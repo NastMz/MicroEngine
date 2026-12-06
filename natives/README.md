@@ -14,8 +14,9 @@ binary, unmodified.
 | `<library>/companion/` | C sources a library's companion is built from (see [Bindings](#bindings)) |
 | `bindings-headers/` | the C library headers the generator parses with instead of a platform SDK's |
 
-Libraries: [`sdl`](sdl/native.json) (SDL 3, ADR 0083). No engine package consumes these natives yet: SDL moves onto
-them in the SDL migration (#261).
+Libraries: [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083). Its manifest is the one pin of SDL's revision: the engine
+(`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`), the `microengine package` hosts and the experiments consume SDL
+through the packages and bindings made from it (see [Packages](#packages)).
 
 ## Running the driver
 
@@ -31,7 +32,7 @@ dotnet run --project natives/MicroEngine.Natives -- check
 | `build <library> [rid...] [--force]` | makes `artifacts/natives/<library>/<rid>`: official files extracted, other runtimes built |
 | `key <library> <rid>` | the cache key: a hash of every input of the runtime's bytes (the driver's own sources included) |
 | `verify <library> [rid...] [--gates G,...]` | runs the [validation gates](#validation) on made runtimes; by default `files` and `exports` |
-| `pack <library> [--family F] [--version V] [--out DIR]` | one NuGet package per platform family into `artifacts/natives/packages`, from runtimes whose `files` and `exports` gates pass |
+| `pack <library> [--family F] [--version V] [--out DIR] [--partial]` | one NuGet package per platform family into `artifacts/natives/packages`, from runtimes whose `files` and `exports` gates pass; `--partial` packs only the runtimes made on this machine (local work; a family with none is skipped), releases never pass it |
 | `outdated [library...]` | upstream tags newer than the pin that the manifest's update policy accepts (`git ls-remote`) |
 | `generate <library> [--check]` | writes `<library>/bindings/` from the pinned headers; `--check` writes nothing and fails when the committed files differ. Both fail when the coverage gate does |
 | `values <library>` | runs the manifest's `bindings.checks` in C and in C# and fails on any difference |
@@ -85,8 +86,13 @@ them (Box2D, #264).
 }
 ```
 
-- Unknown properties are errors. Runtimes are the ones MicroEngine ships: `win-x64`, `linux-x64`, `osx-arm64`,
-  `browser-wasm`, `android-arm64`, `android-x64`, `ios-arm64`, `iossimulator-arm64`.
+- Unknown properties are errors. Runtimes are the ones MicroEngine ships: `win-x64`, `win-arm64`, `linux-x64`,
+  `osx-arm64`, `osx-x64`, `browser-wasm`, `android-arm64`, `android-x64`, `ios-arm64`, `iossimulator-arm64`.
+  `win-x86` and `linux-arm64` are not shipped: on 32-bit Windows MSVC lays out SDL's event structs differently, so
+  bindings generated for the other runtimes would lose 67 declarations, and no `linux-arm64` build exists yet.
+- `package.androidBind` names binding metadata next to the manifest (SDL's is `android/Metadata.xml`): the Android
+  archive is then bound to C# (`AndroidLibrary Bind="true"`, so an app's activity can derive from the library's Java
+  classes) and the metadata is packed as a `TransformFile`. Without it the archive is packed with `Bind="false"`.
 - A capability is disabled only with a technical reason (ADR 0083); a capability the engine does not use yet stays on.
 - `"a.aar!/b"` reaches into an archive inside the downloaded archive; a folder (an Apple framework) can be an output.
 - A new library or version changes a manifest only. Checking a new pin: `natives fetch`, `natives build`,
@@ -98,9 +104,22 @@ them (Box2D, #264).
 `runtimes/<rid>/native/`, where .NET finds them; a generated `buildTransitive` targets file adds what .NET does not
 find by itself: static archives for the browser (`NativeFileReference`), Apple frameworks (`NativeReference`) and
 Android archives (`AndroidLibrary`, packed once). Each package carries the licence and the manifest it was made from.
-A companion's static archive (see [Bindings](#bindings)) is packed next to the library's. How engine packages depend
-on these packages and on the bindings is decided in the SDL migration (#261); none of this is verified on Android, iOS
-or in a browser build until then.
+A companion's static archive (see [Bindings](#bindings)) is packed next to the library's. `pack` removes the package's
+copy from NuGet's global packages folder (`NUGET_PACKAGES`, else `~/.nuget/packages`): NuGet never reads a package
+again once it holds that id and version, so a package packed again would otherwise not reach the next restore.
+
+How engine packages consume them (SDL is the first):
+
+- The bindings project is the package `<package.id>` (`MicroEngine.Native.SDL3`, at the SDK's version). It depends on
+  `.Desktop` and `.Browser`, so a desktop or browser game gets SDL's binary through `MicroEngine.Sdl` alone.
+- `.Android` and `.iOS` are referenced only by the Android and iOS hosts of `microengine package`
+  (`src/MicroEngine.Cli/Hosts/{android,ios}/Host.csproj`), at the game's engine version: the hosts are the only
+  Android and iOS projects, and a desktop game restores no mobile payload.
+- Inside the repository the packages come from the local feed `artifacts/natives/packages`: the root
+  `Directory.Build.props` adds it to `RestoreAdditionalProjectSources` when the folder exists, and without it projects
+  that use SDL fail to restore with the package's name. `natives build` and `natives pack` make it; for one machine's
+  work, `natives build sdl` (the runtimes it can make) and `natives pack sdl --partial`. CI makes the packages in
+  `natives.yml` and hands them to every .NET job ([docs/ci.md](../docs/ci.md#native-dependencies)).
 
 ## Bindings
 

@@ -46,8 +46,7 @@ In a browser (SDL compiled to WebAssembly, [BrowserProfile](MicroEngine.Sdl.SdlP
 delay, no wait while suspended); the window is the page's canvas, sized from the canvas after start; a hidden page
 suspends the game; touches, safe-area insets, density and vibration come from the page ([BrowserPage](MicroEngine.Sdl.BrowserPage.md));
 sound plays through the page's AudioWorklet ([SdlAudioDevice](MicroEngine.Sdl.SdlAudioDevice.md)); full screen and the window's place
-belong to the page. A few SDL calls go through declarations of the engine's own there (<code>SdlWeb</code>), because .NET's
-WebAssembly interpreter mispasses SDL3-CS's 64-bit enum parameters.
+belong to the page.
 
 ## Constructors
 

@@ -38,8 +38,9 @@ browser, Android and iOS builds run the same composition with the same launch ru
 - **Saves**: `%LOCALAPPDATA%/MicroEngine/<GameId>` on Windows, `$XDG_DATA_HOME/MicroEngine/<GameId>` (by default
   `~/.local/share`) on Linux, `~/Library/Application Support/MicroEngine/<GameId>` on macOS
   ([Persistence](../manual/persistence.md#where-saves-live)).
-- **Native libraries** come with the NuGet packages: SDL 3.5 (`ppy.SDL3-CS`) and raylib 6.0 (`Raylib-cs`). Packages
-  are built for x64 on Windows and Linux and for arm64 on macOS.
+- **Native libraries** come with the NuGet packages: SDL 3.4.22 (`MicroEngine.Native.SDL3`, which `MicroEngine.Sdl`
+  brings, with SDL for x64 and Arm on Windows, x64 on Linux and Apple silicon and Intel on macOS) and raylib 6.0
+  (`Raylib-cs`). Packages are built for x64 on Windows and Linux and for arm64 on macOS.
 - **Linux**: needs glibc 2.34 or later for SDL and 2.38 for raylib; an older system gets a clear error naming the
   missing glibc version.
 

@@ -249,7 +249,7 @@ Hosts choose a platform through a `PlatformCatalog` of named `PlatformProfile`s 
 `headless`, or one of the developer's own) and may supply an audio device or extra input sources of their own; window,
 renderer and graphics device stay together because they share a graphics context ([Backends](manual/backends.md)).
 SDL is the default on desktops and phones, and the platform of browsers too (SDL compiled to
-WebAssembly by `src/MicroEngine.Sdl/native/build.sh`, with its `BrowserLauncher` and `BrowserPage` in
+WebAssembly by the natives driver and consumed from the `MicroEngine.Native.SDL3.Browser` package, with its `BrowserLauncher` and `BrowserPage` in
 `MicroEngine.Sdl`); raylib runs on desktops only. `BrowserLauncher` returns a `GameSession` that the page starts, ticks
 from `requestAnimationFrame` and restarts; saves go to `localStorage` (`BrowserStorage`). Every host composes the game with its `Configure` entry
 point through the same launcher model (`GameHost`), so a page's scripted run is deterministic like a desktop one.

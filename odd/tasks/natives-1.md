@@ -41,7 +41,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | T1 N1 #258 | S1, S5, S7 | inline | done | merged with #266 (main 8cac941f); see L3 |
 | T2 N2 #259 | S2, S3, S5 | inline | done | merged with #268; see L4, L4b |
 | T3 N3 #260 | S4, S5, S8 | inline | done locally; CI and platforms.yml run on its pull request | branch `feat/natives-n3`; see L5 |
-| T4 S1 #261 | S2, S4, S8 | inline | pending | |
+| T4 S1 #261 | S2, S4, S8 | inline | done, record `odd/tasks/natives-s1.md` | `feat/natives-s1` |
 | T5 P1 #262 | S5, S6 | inline | pending | |
 | T6 U1 #263 | S5 | inline | pending | |
 | T7 B1 #264 | S6, S9 | inline | pending | |
@@ -168,3 +168,5 @@ Quoted fragments are the owner's words, verbatim (L1).
   ios-arm64 on a device (no device; their exports gate runs); the suite on any runtime but linux-x64 (each has its
   reason in the manifest); an engine package calling these natives (#261).
 - Next: T4 (#261), the SDL migration.
+- 2026-12-05: T4 (#261) implemented on `feat/natives-s1`: the engine calls SDL through `MicroEngine.Native.SDL3` and its
+  four native packages; the record and its evidence are `odd/tasks/natives-s1.md`.
