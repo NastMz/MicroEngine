@@ -100,6 +100,14 @@ public interface IWorld
     bool Detach<T>(EntityId entity) where T : class;
     /// <summary>The attachments of type <typeparamref name="T"/> of live entities, in attach order; <c>foreach</c> allocates nothing.</summary>
     Attachments<T> All<T>() where T : class;
+    /// <summary>
+    /// Adds every attachment of <paramref name="entity"/> to <paramref name="into"/>, whatever its type, and returns how
+    /// many it added: what an inspector, a debugger or a test lists without knowing the game's types. The order is the
+    /// order in which this world first stored each attachment type. Each object is the attachment itself (cast it, or
+    /// ask for its type); an entity destroyed this step still lists its attachments, as <see cref="TryGet{T}"/> finds them.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The id is stale or was not issued by this world.</exception>
+    int AttachmentsOf(EntityId entity, List<object> into);
 }
 
 /// <summary>An attachment told when its entity is released (at the end of the step its entity was destroyed in).</summary>
