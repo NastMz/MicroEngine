@@ -1,6 +1,6 @@
 {
   "format": "microengine-shader",
-  "version": 2,
+  "version": 3,
   "stage": "fragment",
   "source": "color.frag.hlsl",
   "resources": {
@@ -25,6 +25,10 @@
     "msl": {
       "entry": "main0",
       "base64": "I2luY2x1ZGUgPG1ldGFsX3N0ZGxpYj4KI2luY2x1ZGUgPHNpbWQvc2ltZC5oPgoKdXNpbmcgbmFtZXNwYWNlIG1ldGFsOwoKc3RydWN0IG1haW4wX291dAp7CiAgICBmbG9hdDQgb3V0X3Zhcl9TVl9UYXJnZXQwIFtbY29sb3IoMCldXTsKfTsKCnN0cnVjdCBtYWluMF9pbgp7CiAgICBmbG9hdDQgaW5fdmFyX1RFWENPT1JEMCBbW3VzZXIobG9jbjApXV07Cn07CgpmcmFnbWVudCBtYWluMF9vdXQgbWFpbjAobWFpbjBfaW4gaW4gW1tzdGFnZV9pbl1dKQp7CiAgICBtYWluMF9vdXQgb3V0ID0ge307CiAgICBvdXQub3V0X3Zhcl9TVl9UYXJnZXQwID0gaW4uaW5fdmFyX1RFWENPT1JEMDsKICAgIHJldHVybiBvdXQ7Cn0KCg=="
+    },
+    "glsl-es": {
+      "entry": "main",
+      "base64": "I3ZlcnNpb24gMzAwIGVzCnByZWNpc2lvbiBoaWdocCBmbG9hdDsKcHJlY2lzaW9uIGhpZ2hwIGludDsKCmluIHZlYzQgbWVfaW8wOwpsYXlvdXQobG9jYXRpb24gPSAwKSBvdXQgdmVjNCBvdXRfdmFyX1NWX1RhcmdldDA7Cgp2b2lkIG1haW4oKQp7CiAgICBvdXRfdmFyX1NWX1RhcmdldDAgPSBtZV9pbzA7Cn0KCg=="
     }
   }
 }

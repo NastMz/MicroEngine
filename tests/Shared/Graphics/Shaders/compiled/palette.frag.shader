@@ -1,6 +1,6 @@
 {
   "format": "microengine-shader",
-  "version": 2,
+  "version": 3,
   "stage": "fragment",
   "source": "palette.frag.hlsl",
   "resources": {
@@ -34,6 +34,10 @@
     "msl": {
       "entry": "main0",
       "base64": "I2luY2x1ZGUgPG1ldGFsX3N0ZGxpYj4KI2luY2x1ZGUgPHNpbWQvc2ltZC5oPgoKdXNpbmcgbmFtZXNwYWNlIG1ldGFsOwoKc3RydWN0IG1haW4wX291dAp7CiAgICBmbG9hdDQgb3V0X3Zhcl9TVl9UYXJnZXQwIFtbY29sb3IoMCldXTsKfTsKCnN0cnVjdCBtYWluMF9pbgp7CiAgICBmbG9hdDIgaW5fdmFyX1RFWENPT1JEMCBbW3VzZXIobG9jbjApXV07CiAgICBmbG9hdDQgaW5fdmFyX1RFWENPT1JEMSBbW3VzZXIobG9jbjEpXV07Cn07CgpmcmFnbWVudCBtYWluMF9vdXQgbWFpbjAobWFpbjBfaW4gaW4gW1tzdGFnZV9pbl1dLCB0ZXh0dXJlMmQ8ZmxvYXQ+IEluZGV4ZWQgW1t0ZXh0dXJlKDApXV0sIHRleHR1cmUyZDxmbG9hdD4gUGFsZXR0ZSBbW3RleHR1cmUoMSldXSwgc2FtcGxlciBJbmRleGVkU2FtcGxlciBbW3NhbXBsZXIoMCldXSwgc2FtcGxlciBQYWxldHRlU2FtcGxlciBbW3NhbXBsZXIoMSldXSkKewogICAgbWFpbjBfb3V0IG91dCA9IHt9OwogICAgb3V0Lm91dF92YXJfU1ZfVGFyZ2V0MCA9IFBhbGV0dGUuc2FtcGxlKFBhbGV0dGVTYW1wbGVyLCBmbG9hdDIoKGZsb29yKChJbmRleGVkLnNhbXBsZShJbmRleGVkU2FtcGxlciwgaW4uaW5fdmFyX1RFWENPT1JEMCkueCAqIDI1NS4wKSArIDAuNSkgKyAwLjUpICogMC4wMDM5MDYyNSwgMC41KSkgKiBpbi5pbl92YXJfVEVYQ09PUkQxOwogICAgcmV0dXJuIG91dDsKfQoK"
+    },
+    "glsl-es": {
+      "entry": "main",
+      "base64": "I3ZlcnNpb24gMzAwIGVzCnByZWNpc2lvbiBoaWdocCBmbG9hdDsKcHJlY2lzaW9uIGhpZ2hwIGludDsKCnVuaWZvcm0gaGlnaHAgc2FtcGxlcjJEIG1lX3QwOwp1bmlmb3JtIGhpZ2hwIHNhbXBsZXIyRCBtZV90MTsKCmluIHZlYzIgbWVfaW8wOwppbiB2ZWM0IG1lX2lvMTsKbGF5b3V0KGxvY2F0aW9uID0gMCkgb3V0IHZlYzQgb3V0X3Zhcl9TVl9UYXJnZXQwOwoKdm9pZCBtYWluKCkKewogICAgb3V0X3Zhcl9TVl9UYXJnZXQwID0gdGV4dHVyZShtZV90MSwgdmVjMigoZmxvb3IoKHRleHR1cmUobWVfdDAsIG1lX2lvMCkueCAqIDI1NS4wKSArIDAuNSkgKyAwLjUpICogMC4wMDM5MDYyNSwgMC41KSkgKiBtZV9pbzE7Cn0KCg=="
     }
   }
 }

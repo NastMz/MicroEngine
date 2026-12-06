@@ -5,6 +5,9 @@
 #   runtime   official artifacts downloaded and extracted, the rest built (Linux in the pinned container, the browser
 #             with the .NET workload's Emscripten); every download hash-checked; cached by `natives key` (every input of
 #             the runtime's bytes), a cache hit verified against SHA256SUMS and its key; uploaded as natives-<lib>-<rid>
+#   bindings  for each library with bindings: its C# bindings and coverage report regenerated from the pinned headers
+#             and compared with the committed ones (`natives generate --check`, which also fails the coverage gate),
+#             and its ported macros checked against a C program linked with the browser runtime (`natives values`)
 #   pack      one NuGet package per platform family and library, from runtimes whose SHA256SUMS still hold; kept as the
 #             workflow artifact natives-packages (7 days), never pushed anywhere; records the evidence of the check
 # All runtimes are made on Linux runners: official Apple artifacts are read with 7-Zip, nothing is compiled for Apple.
@@ -111,9 +114,55 @@ jobs:
           path: artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}
           retention-days: 7
 
+  bindings:
+    name: Native bindings
+    needs: [plan, runtime]
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - name: Driver
+        run: |
+          dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
+          echo "MICROENGINE_NATIVES_WORK=$RUNNER_TEMP/natives-work" >> "$GITHUB_ENV"
+          echo "MICROENGINE_WEB_TOOLS=$RUNNER_TEMP/web-tools" >> "$GITHUB_ENV"
+      # The generator parses with the workload Emscripten's clang headers; the value check runs its C side with it.
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/web-tools
+          key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
+      - name: Web toolchain
+        run: bash web/setup.sh --no-sdl
+      # The browser runtimes made by the runtime jobs: the value check links them instead of building them again.
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: natives-*-browser-wasm
+          path: ${{ runner.temp }}/runtimes
+      - name: Generate and check
+        run: |
+          natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
+          for dir in "$RUNNER_TEMP"/runtimes/natives-*-browser-wasm; do
+            [ -d "$dir" ] || continue
+            library=$(basename "$dir"); library=${library#natives-}; library=${library%-browser-wasm}
+            mkdir -p "artifacts/natives/$library" && mv "$dir" "artifacts/natives/$library/browser-wasm"
+          done
+          for manifest in natives/*/native.json; do
+            grep -q '^  "bindings": {' "$manifest" || continue
+            library=$(basename "$(dirname "$manifest")")
+            natives generate "$library" --check | tee -a "$GITHUB_STEP_SUMMARY"
+            natives values "$library" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
   pack:
     name: Native packages
-    needs: [plan, runtime]
+    needs: [plan, runtime, bindings]
     if: ${{ !cancelled() && needs.plan.result == 'success' }}
     runs-on: ubuntu-latest
     defaults:
@@ -134,8 +183,10 @@ jobs:
         env:
           RUNTIMES: ${{ needs.plan.outputs.runtimes }}
           RESULT: ${{ needs.runtime.result }}
+          BINDINGS: ${{ needs.bindings.result }}
         run: |
           [ "$RESULT" = success ] || { echo "::error::A runtime was not made ($RESULT)."; exit 1; }
+          [ "$BINDINGS" = success ] || { echo "::error::The bindings check did not pass ($BINDINGS)."; exit 1; }
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
           natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
           for row in $(echo "$RUNTIMES" | jq -r '.[] | "\(.library)/\(.rid)"'); do

@@ -446,7 +446,7 @@ public sealed class PostProcessTests
             var declared = shader.Reflection!.Blocks.SelectMany(block => block.Uniforms).Select(uniform => uniform.Name).ToArray();
             CollectionAssert.AreEquivalent(parameters, declared, name);
             Assert.AreEqual(1, shader.Resources.Samplers, $"{name} samples the picture only");
-            foreach (var format in new[] { Dev.ShaderFormat.Dxil, Dev.ShaderFormat.SpirV, Dev.ShaderFormat.Msl })
+            foreach (var format in new[] { Dev.ShaderFormat.Dxil, Dev.ShaderFormat.SpirV, Dev.ShaderFormat.Msl, Dev.ShaderFormat.GlslEs })
                 Assert.IsTrue(shader.TryGetCode(format, out _), $"{name} is compiled to {format}");
         }
     }

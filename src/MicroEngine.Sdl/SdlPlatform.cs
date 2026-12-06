@@ -7,6 +7,7 @@ using GraphicsDeviceOptions = MicroEngine.Graphics.Devices.GraphicsDeviceOptions
 using PresentMode = MicroEngine.Graphics.Devices.PresentMode;
 using Dev = MicroEngine.Graphics.Devices;
 using GpuBackend = MicroEngine.Graphics.SdlGpu;
+using WebGlBackend = MicroEngine.Graphics.WebGL;
 using MicroEngine.Input;
 using MicroEngine.Kernel;
 using MicroEngine.Platform;
@@ -90,8 +91,9 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         return new("sdl", "SDL 3 in a browser page: WebGL canvas, page input and Web Audio sound", request => new SdlPlatform(request, null, page))
         {
             CheckSupport = () => OperatingSystem.IsBrowser() ? null : "a browser page profile runs only in a browser",
-            // SDL for the web is built without SDL_GPU (native/build.sh): pages draw with SDL_Renderer on WebGL only.
-            GraphicsDevices = [RendererDevice],
+            // SDL for the web is built without SDL_GPU (native/build.sh): a page draws with SDL_Renderer on WebGL, or
+            // with the tier-1 device on WebGL 2 (MicroEngine.Graphics.WebGL), which games select by the same name.
+            GraphicsDevices = [RendererDevice, GpuDevice],
         };
     }
 
@@ -290,7 +292,8 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
     /// <summary>The tier-1 device on the window, or a clear error naming why SDL_GPU cannot start here.</summary>
     private Dev.GraphicsDeviceBase CreateGpuDevice(PresentMode present, GraphicsSettings graphics)
     {
-        var factory = new GpuBackend.SdlGpuBackendFactory();
+        // A page has no SDL_GPU (SDL for the web is built without it): its tier-1 device is WebGL 2 on the page's canvas.
+        Dev.IGraphicsBackendFactory factory = OperatingSystem.IsBrowser() ? new WebGlBackend.WebGlBackendFactory() : new GpuBackend.SdlGpuBackendFactory();
         string? why = factory.UnsupportedReason(_surface);
         Dev.IGraphicsDevice? created = null;
         if (why is null)
@@ -303,7 +306,9 @@ public sealed unsafe class SdlPlatform : IPlatform, IPlatformDiagnostics, IDispl
         created?.Dispose();
         SDL_DestroyWindow(_window);
         SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
-        throw new InvalidOperationException($"SDL's graphics device '{GpuDevice}' cannot start here: {why}. Run with --graphics {RendererDevice} (tier 0, no 3D) or on a system with Direct3D 12, Vulkan or Metal.");
+        throw new InvalidOperationException(_browser
+            ? $"The graphics device '{GpuDevice}' cannot start in this page: {why}. Use the graphics device {RendererDevice} (tier 0, no shaders) or a browser with WebGL 2."
+            : $"SDL's graphics device '{GpuDevice}' cannot start here: {why}. Run with --graphics {RendererDevice} (tier 0, no 3D) or on a system with Direct3D 12, Vulkan or Metal.");
     }
 
     /// <summary>The tier-0 device on SDL_Renderer: the game's preferred APIs first, then the profile's driver or SDL's choice.</summary>

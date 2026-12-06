@@ -1,0 +1,134 @@
+using System.Text;
+
+namespace MicroEngine.Natives;
+
+/// <summary>
+/// What the headers declare against what is bound (NATIVES-1 §6.3): every declaration is bound, ported by hand, or
+/// listed with why it is not. The gate fails when a declaration has no reason, and when a reason or a ported name no
+/// longer matches the headers, so an update never loses or keeps something silently.
+/// </summary>
+internal sealed class Coverage
+{
+    internal sealed record Entry(string Name, string Kind, string File, string Reason);
+
+    public int Declared { get; private set; }
+    public int Bound { get; private set; }
+    public List<Entry> Ported { get; } = [];
+    public List<Entry> NotBound { get; } = [];
+    public List<Entry> PlatformOnly { get; } = [];
+    public List<(string File, string Reason)> SkippedHeaders { get; private set; } = [];
+    public List<string> CompanionBound { get; } = [];
+    public List<string> Problems { get; } = [];
+
+    /// <summary>Reasons the driver gives by itself: what no C# declaration can express, whatever the library.</summary>
+    static string? Automatic(Inventory.Declaration d) => d.Kind switch
+    {
+        "typedef" => "a typedef: bound as the type it names",
+        "empty-macro" => "a macro that defines nothing (a header guard or a marker)",
+        "variadic" => "variadic (`...`): .NET has no portable call to it; a companion binds it with a fixed signature when needed",
+        _ => null,
+    };
+
+    public static Coverage Compute(BindingsSpec spec, Inventory inventory, Generator.Merged merged, Generator.Merged? companion,
+        SortedDictionary<string, string> ported, List<(string File, string Reason)> skipped, IReadOnlyList<string> rids)
+    {
+        var coverage = new Coverage { SkippedHeaders = skipped };
+        var bound = merged.BoundNames.ToHashSet(StringComparer.Ordinal);
+        var dropped = merged.Dropped.GroupBy(d => d.Name).ToDictionary(g => g.Key, g => g.First().Reason, StringComparer.Ordinal);
+        var excluded = spec.Exclude.ToDictionary(e => e.Name, e => e.Reason, StringComparer.Ordinal);
+        var notBound = spec.NotBound.ToDictionary(e => e.Name, e => e.Reason, StringComparer.Ordinal);
+        foreach (var d in inventory.Items.Values)
+        {
+            coverage.Declared++;
+            if (bound.Contains(d.Name))
+            {
+                coverage.Bound++;
+                if (notBound.ContainsKey(d.Name)) coverage.Problems.Add($"{d.Name} is bound; remove it from bindings.notBound.");
+                if (ported.ContainsKey(d.Name)) coverage.Problems.Add($"{d.Name} is bound by the generator and also declared in {ported[d.Name]}.");
+                continue;
+            }
+            if (ported.TryGetValue(d.Name, out var portedIn))
+            {
+                coverage.Ported.Add(new Entry(d.Name, d.Kind, d.File, portedIn));
+                if (notBound.ContainsKey(d.Name)) coverage.Problems.Add($"{d.Name} is ported in {portedIn}; remove it from bindings.notBound.");
+                continue;
+            }
+            var reason = excluded.GetValueOrDefault(d.Name) ?? dropped.GetValueOrDefault(d.Name) ?? notBound.GetValueOrDefault(d.Name) ?? Automatic(d);
+            if (reason is null)
+            {
+                coverage.Problems.Add($"{d.Name} ({d.Kind}, {d.File}) is not bound and has no reason: port it, or list it in bindings.notBound with why.");
+                reason = "(no reason)";
+            }
+            coverage.NotBound.Add(new Entry(d.Name, d.Kind, d.File, reason));
+        }
+        foreach (var name in excluded.Keys.Concat(notBound.Keys).Where(n => !inventory.Items.ContainsKey(n)))
+            coverage.Problems.Add($"{name} is listed in the manifest but no API header declares it.");
+        foreach (var (name, file) in ported.Where(p => !inventory.Items.ContainsKey(p.Key)))
+            coverage.Problems.Add($"{name} in {file} is not declared by an API header.");
+        foreach (var unit in merged.Types.Concat(merged.Members).Where(u => u.Runtimes.Count < rids.Count))
+            coverage.PlatformOnly.Add(new Entry(unit.Name, unit.IsType ? "type" : "member", "", string.Join(", ", unit.Runtimes)));
+        if (companion is not null)
+        {
+            coverage.CompanionBound.AddRange(companion.Members.Select(m => m.Name));
+            foreach (var d in companion.Dropped) coverage.Problems.Add($"companion: {d.Name} cannot be bound: {d.Reason}.");
+        }
+        var checkedText = string.Join("\n", spec.Checks.Select(c => c.C));
+        foreach (var p in coverage.Ported.Where(p => !System.Text.RegularExpressions.Regex.IsMatch(checkedText, $@"\b{p.Name}\b")))
+            coverage.Problems.Add($"{p.Name} is ported in {p.Reason} but no bindings.checks expression uses it.");
+        return coverage;
+    }
+
+    public string Report(Manifest manifest, string generator)
+    {
+        var text = new StringBuilder();
+        text.Append($"""
+            <!-- Generated by `natives generate {manifest.Name}`. Do not edit: regenerate. -->
+            # {manifest.Upstream.Repository.Split('/').Last()} {manifest.Upstream.Version}: binding coverage
+
+            What the API headers of {manifest.Upstream.Repository} {manifest.Upstream.Version} (commit `{manifest.Upstream.Commit[..12]}`) declare,
+            and how each declaration reaches C#. Generated with {generator}.
+
+            | | Count |
+            | --- | ---: |
+            | Declarations in the API headers | {Declared} |
+            | Bound by the generator | {Bound} |
+            | Ported by hand (macros and inline functions) | {Ported.Count} |
+            | Not bound, each with its reason | {NotBound.Count} |
+
+
+            """);
+        if (SkippedHeaders.Count > 0)
+        {
+            text.Append("## Headers that do not declare the API\n\n| Header | Why |\n| --- | --- |\n");
+            foreach (var (file, reason) in SkippedHeaders) text.Append($"| `{file}` | {reason} |\n");
+            text.Append('\n');
+        }
+        text.Append("## Not bound\n\n");
+        foreach (var group in NotBound.GroupBy(e => e.Reason).OrderByDescending(g => g.Count()).ThenBy(g => g.Key, StringComparer.Ordinal))
+        {
+            var names = group.Select(e => $"`{e.Name}`").ToList();
+            text.Append($"- {group.Key} ({names.Count}): {string.Join(", ", names)}\n");
+        }
+        text.Append('\n');
+        if (Ported.Count > 0)
+        {
+            text.Append("## Ported by hand\n\nChecked against the values a C program built from the same headers prints (`natives values`).\n\n");
+            foreach (var group in Ported.GroupBy(e => e.Reason).OrderBy(g => g.Key, StringComparer.Ordinal))
+                text.Append($"- `{group.Key}` ({group.Count()}): {string.Join(", ", group.Select(e => $"`{e.Name}`"))}\n");
+            text.Append('\n');
+        }
+        if (PlatformOnly.Count > 0)
+        {
+            text.Append("## Bound on some runtimes only\n\nMarked `[SupportedOSPlatform]`; declared only where the platform defines them.\n\n");
+            foreach (var group in PlatformOnly.GroupBy(e => e.Reason).OrderBy(g => g.Key, StringComparer.Ordinal))
+                text.Append($"- {group.Key} ({group.Count()}): {string.Join(", ", group.Select(e => $"`{e.Name}`"))}\n");
+            text.Append('\n');
+        }
+        if (CompanionBound.Count > 0)
+        {
+            text.Append($"## Companion\n\n`{manifest.Companion!.Library}`, built for {string.Join(", ", manifest.Companion.Runtimes)}: ");
+            text.Append(string.Join(", ", CompanionBound.Select(n => $"`{n}`"))).Append(".\n\n");
+        }
+        return text.ToString().TrimEnd() + "\n";
+    }
+}

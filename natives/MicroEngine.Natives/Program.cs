@@ -14,6 +14,9 @@ const string Usage = """
       natives pack <library> [--family F] [--version V] [--out DIR]
                                             one NuGet package per platform family from the made runtimes
       natives outdated [library...]         upstream tags newer than the pin that the update policy accepts
+      natives generate <library> [--check]  generate natives/<library>/bindings (C# and coverage.md) from the headers;
+                                            --check fails when the committed files differ; both fail the coverage gate
+      natives values <library>              compare the ported macros and inline functions with what C computes
 
     Work folder: $MICROENGINE_NATIVES_WORK, default ~/.microengine/natives-work. Output: artifacts/natives.
     """;
@@ -24,6 +27,7 @@ try
     var command = args[0];
     var rest = args.Skip(1).ToList();
     var json = Flag(rest, "--json");
+    var check = Flag(rest, "--check");
     var force = Flag(rest, "--force");
     var family = Option(rest, "--family");
     var version = Option(rest, "--version");
@@ -96,6 +100,32 @@ try
             foreach (var f in family is null ? Packer.Families(manifest) : [family])
                 Console.WriteLine(Packer.Pack(manifest, f, version, outDir, work));
             return 0;
+        }
+        case "generate":
+        {
+            var manifest = One(rest);
+            var generator = new Generator(manifest, Toolchains.Load(), new Builder(manifest, Toolchains.Load(), new Fetcher(work), work), work);
+            var (files, coverage) = generator.Generate();
+            var differences = Generator.Compare(generator.Folder, files);
+            if (check)
+            {
+                foreach (var d in differences) Console.Error.WriteLine($"differs from the headers: {d}");
+                if (differences.Count > 0) Console.Error.WriteLine($"The committed bindings are not what the headers generate: run `natives generate {manifest.Name}` and commit the result.");
+            }
+            else Generator.Write(generator.Folder, files);
+            Console.WriteLine($"{manifest.Name}: {coverage.Declared} declarations, {coverage.Bound} bound, {coverage.Ported.Count} ported, {coverage.NotBound.Count} not bound with a reason.");
+            foreach (var problem in coverage.Problems) Console.Error.WriteLine($"coverage: {problem}");
+            return coverage.Problems.Count > 0 || check && differences.Count > 0 ? 1 : 0;
+        }
+        case "values":
+        {
+            var manifest = One(rest);
+            var toolchains = Toolchains.Load();
+            var builder = new Builder(manifest, toolchains, new Fetcher(work), work);
+            var failures = new ValueChecker(manifest, toolchains, builder, new Generator(manifest, toolchains, builder, work), work).Run();
+            foreach (var f in failures) Console.Error.WriteLine(f);
+            Console.WriteLine($"{manifest.Name}: {manifest.Bindings?.Checks.Count ?? 0} values, {failures.Count} differ.");
+            return failures.Count == 0 ? 0 : 1;
         }
         case "outdated":
             foreach (var manifest in Libraries(rest))
