@@ -132,7 +132,9 @@ internal static class Signatures
     {
         if (!File.Exists(keys)) throw new NativesException($"{keys}: the signing keys are missing.");
         var gpg = Tools.Gpg();
-        var home = Path.Combine(Path.GetTempPath(), "natives-gpg-" + Guid.NewGuid().ToString("N"));
+        // gpg puts sockets in its home, and a Unix socket path has a limit of about 100 bytes: macOS's temporary folder
+        // (/var/folders/...) is too long for it, so on Unix the home goes under /tmp.
+        var home = Path.Combine(OperatingSystem.IsWindows() ? Path.GetTempPath() : "/tmp", "ng-" + Guid.NewGuid().ToString("N")[..12]);
         Directory.CreateDirectory(home);
         try
         {
