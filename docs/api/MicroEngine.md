@@ -48,6 +48,8 @@ Guide: [Graphics](../manual/rendering.md)
 
  [MicroEngine.Sdl](MicroEngine.Sdl.md)
 
+ [MicroEngine.Shaders](MicroEngine.Shaders.md)
+
  [MicroEngine.Tiled](MicroEngine.Tiled.md)
 
  [MicroEngine.UI](MicroEngine.UI.md)
