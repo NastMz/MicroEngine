@@ -18,7 +18,13 @@ const string Usage = """
                                             a named gate that cannot run here fails
       natives pack <library> [--family F] [--version V] [--out DIR]
                                             one NuGet package per platform family from the made runtimes
-      natives outdated [library...]         upstream tags newer than the pin that the update policy accepts
+      natives outdated [library...] [--json]
+                                            upstream tags newer than the pin that the update policy accepts
+      natives update <library> [tag] [--pending]
+                                            move the pin to a tag the update policy accepts (the newest when none is
+                                            named): tag, version, commit, URLs and every SHA-256, the source archive's
+                                            signature and recorded commit checked; a manifest whose tag was moved alone
+                                            (by Renovate) is completed for that tag; --pending does only that
       natives generate <library> [--check]  generate natives/<library>/bindings (C# and coverage.md) from the headers;
                                             --check fails when the committed files differ; both fail the coverage gate
       natives values <library>              compare the ported macros and inline functions with what C computes
@@ -34,6 +40,7 @@ try
     var json = Flag(rest, "--json");
     var check = Flag(rest, "--check");
     var force = Flag(rest, "--force");
+    var pending = Flag(rest, "--pending");
     var family = Option(rest, "--family");
     var version = Option(rest, "--version");
     var outDir = Option(rest, "--out");
@@ -65,6 +72,7 @@ try
             var manifest = One(rest);
             var fetcher = new Fetcher(work);
             Console.WriteLine(fetcher.Download(manifest.Upstream.Source));
+            if (Updater.VerifySource(manifest, fetcher, work) is { } signer) Console.WriteLine($"source signed by {signer}");
             foreach (var official in manifest.Runtimes.Values.Select(r => r.Official).OfType<OfficialArtifact>().DistinctBy(o => o.Sha256))
                 Console.WriteLine(fetcher.Download(official));
             return 0;
@@ -129,14 +137,38 @@ try
             return failures.Count == 0 ? 0 : 1;
         }
         case "outdated":
-            foreach (var manifest in Libraries(rest))
+        {
+            var rows = Libraries(rest).Select(m => new
             {
-                var newer = Outdated.Newer(manifest, Outdated.RemoteTags(manifest.Upstream.Repository));
-                Console.WriteLine(manifest.Upstream.Updates is null ? $"{manifest.Name}: no update policy"
-                    : newer.Count == 0 ? $"{manifest.Name}: {manifest.Upstream.Tag} is current"
-                    : $"{manifest.Name}: {manifest.Upstream.Tag} -> {string.Join(", ", newer)}");
-            }
+                library = m.Name,
+                tag = m.Upstream.Tag,
+                policy = m.Upstream.Updates is not null,
+                newer = m.Upstream.Updates is null ? [] : Outdated.Newer(m, Outdated.RemoteTags(m.Upstream.Repository)),
+            }).ToList();
+            if (json) Console.WriteLine(JsonSerializer.Serialize(rows));
+            else foreach (var r in rows)
+                Console.WriteLine(!r.policy ? $"{r.library}: no update policy"
+                    : r.newer.Count == 0 ? $"{r.library}: {r.tag} is current"
+                    : $"{r.library}: {r.tag} -> {string.Join(", ", r.newer)}");
             return 0;
+        }
+        case "update":
+        {
+            var manifest = One(rest.Take(1).ToList());
+            if (rest.Count > 2) throw new NativesException("usage: natives update <library> [tag] [--pending]");
+            var pendingTag = Updater.Pending(manifest);
+            var tag = rest.Count == 2 ? rest[1]
+                : pendingTag ?? (pending ? null : Outdated.Newer(manifest, Outdated.RemoteTags(manifest.Upstream.Repository)).FirstOrDefault());
+            if (tag is null || tag == manifest.Upstream.Tag && pendingTag is null)
+            {
+                Console.WriteLine($"{manifest.Name}: {manifest.Upstream.Tag} is current");
+                return 0;
+            }
+            var result = Updater.Update(manifest, tag, Outdated.RemoteCommit(manifest.Upstream.Repository, tag), new Fetcher(work), work);
+            Console.WriteLine($"{result.Library}: {result.FromTag} -> {result.ToTag} ({result.Version}, commit {result.Commit}, {result.Downloads} downloads hashed"
+                + (result.Signer is null ? ")" : $", source signed by {result.Signer})"));
+            return 0;
+        }
         default:
             throw new NativesException($"unknown command {command}.\n\n{Usage}");
     }

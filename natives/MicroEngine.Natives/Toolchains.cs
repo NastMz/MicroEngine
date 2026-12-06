@@ -145,6 +145,15 @@ internal static class Tools
 
     public static string Docker() => Shell.Which("docker") ?? throw new NativesException("Docker is needed for the linux-container toolchain.");
 
+    /// <summary>GnuPG checks signed source archives; on Windows the one Git for Windows installs is used.</summary>
+    public static string Gpg()
+    {
+        if (Environment.GetEnvironmentVariable("GPG") is { Length: > 0 } env) return env;
+        if (Shell.Which("gpg") is { } found) return found;
+        if (OperatingSystem.IsWindows() && File.Exists(@"C:\Program Files\Git\usr\bin\gpg.exe")) return @"C:\Program Files\Git\usr\bin\gpg.exe";
+        throw new NativesException("GnuPG (gpg) is needed to check a signed source archive (set GPG=<path>).");
+    }
+
     /// <summary>7-Zip reads disk images on systems without hdiutil.</summary>
     public static string? SevenZip()
     {
