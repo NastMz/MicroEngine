@@ -15,7 +15,7 @@ namespace MicroEngine.Definitions;
 /// level.Entity("room");
 /// level.Entity("guard").ChildOf("room").At(new Vector2(40, 120)).With(new EnemyData { Health = 3 });
 /// </code>
-/// One definition has one owner: code that builds it or a file it is loaded from, never both (ADR 0085).
+/// One definition has one owner: code that builds it or a file it is loaded from, never both.
 /// </summary>
 public sealed class SceneDefinition
 {
