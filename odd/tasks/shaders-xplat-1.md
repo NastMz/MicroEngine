@@ -131,3 +131,6 @@ Evaluation [`docs/evaluations/shaders-xplat-1.md`](../../docs/evaluations/shader
   an error by default). Both macOS recipes now pass `-Wno-invalid-specialization` through
   `CMAKE_CXX_FLAGS_RELEASE`, because the driver owns `CMAKE_CXX_FLAGS` (its prefix maps). DXC win-x64 and linux-x64
   build in CI.
+- L6 (2026-12-06), CI round 4: the pull request's macOS runners have an older Apple clang that does not know
+  `-Wno-invalid-specialization`, and SPIRV-Tools builds with `-Werror`, so the unknown option failed the build. The
+  macOS recipes now add `-Wno-unknown-warning-option` and set `SPIRV_WERROR=OFF`.
