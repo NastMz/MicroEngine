@@ -15,9 +15,17 @@ binary, unmodified.
 | `bindings-headers/` | the C library headers the generator parses with instead of a platform SDK's |
 
 Libraries: [`box2d`](box2d/native.json) (Box2D v3 with MicroEngine's me_box2d layer, ADR 0051: the natives of the
-`MicroEngine.Physics.Box2D` package) and [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083). SDL's manifest is the one pin
-of its revision: the engine (`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`), the `microengine package` hosts and the
-experiments consume SDL through the packages and bindings made from it (see [Packages](#packages)).
+`MicroEngine.Physics.Box2D` package), [`sdl`](sdl/native.json) (SDL 3.4.22, ADR 0083) and
+[`spirv-cross`](spirv-cross/native.json) (SPIRV-Cross, the shader compiler of `microengine shaders`: source builds of its
+C API, bindings in `spirv-cross/bindings`, the package `MicroEngine.Native.SpirvCross.Desktop` that the tool restores
+and carries). SDL's manifest is the one pin of its revision: the engine (`MicroEngine.Sdl`, `MicroEngine.Graphics.SdlGpu`),
+the `microengine package` hosts and the experiments consume SDL through the packages and bindings made from it (see
+[Packages](#packages)).
+
+SPIRV-Cross is built for `win-x64` only, a TEMPORARY restriction (issue #279, SHADERS-XPLAT-1): compiling shaders needs
+Windows today, and the CI callers of `natives.yml` pack with `apple: false`, which leaves out a desktop family that has
+macOS builds. Once #279 makes shader compiling cross-platform, SPIRV-Cross goes back to every desktop runtime (the
+recipes are kept, commented, in its manifest).
 
 ## Running the driver
 

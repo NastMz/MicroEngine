@@ -1,7 +1,8 @@
 using System.Diagnostics;
 using System.Text;
 using MicroEngine.Graphics.Devices;
-using Silk.NET.SPIRV.Cross;
+using MicroEngine.Native.SpirvCross;
+using static MicroEngine.Native.SpirvCross.SpirvCross;
 
 namespace MicroEngine.Cli;
 
@@ -33,6 +34,9 @@ public static class Shaders
     {
         if (!OperatingSystem.IsWindows())
             throw new CliException("compiling shaders needs Windows: DXC comes from the Microsoft.Direct3D.DXC package, which carries Windows binaries only. Compile on Windows and commit the .shader files; games load them on every platform.", 3);
+        // The tool carries SPIRV-Cross for win-x64 only (natives/spirv-cross, issue #279).
+        if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
+            throw new CliException("compiling shaders needs 64-bit x64 Windows: the tool carries SPIRV-Cross for win-x64 only. Compile on an x64 Windows machine and commit the .shader files; games load them on every platform.", 3);
         if (!Directory.Exists(source)) throw new CliException($"no shader folder {source}.", 2);
         var files = Directory.GetFiles(source, "*.hlsl").Where(f => StageOf(f) is not null).Order(StringComparer.Ordinal).ToList();
         if (files.Count == 0) throw new CliException($"no *.vert.hlsl or *.frag.hlsl file in {source}.", 2);
@@ -166,156 +170,165 @@ public static class Shaders
     /// </summary>
     public static unsafe string GlslEs(byte[] spirv, ShaderStage stage)
     {
-        var api = Cross.GetApi();
-        Context* context = null;
-        Check(api, null, api.ContextCreate(&context), "context");
+        spvc_context_s* context = null;
+        Check(null, spvc_context_create(&context), "context");
         try
         {
-            ParsedIr* ir = null;
+            spvc_parsed_ir_s* ir = null;
             fixed (byte* words = spirv)
-                Check(api, context, api.ContextParseSpirv(context, (uint*)words, (nuint)(spirv.Length / 4), &ir), "parse");
-            Compiler* compiler = null;
-            Check(api, context, api.ContextCreateCompiler(context, Backend.Glsl, ir, CaptureMode.TakeOwnership, &compiler), "glsl compiler");
-            CompilerOptions* options = null;
-            Check(api, context, api.CompilerCreateCompilerOptions(compiler, &options), "glsl options");
-            Check(api, context, api.CompilerOptionsSetUint(options, CompilerOption.GlslVersion, 300), "glsl version");
-            Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.GlslES, 1), "glsl es");
-            Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.GlslESDefaultFloatPrecisionHighp, 1), "glsl float precision");
-            Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.GlslESDefaultIntPrecisionHighp, 1), "glsl int precision");
-            Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.GlslSupportNonzeroBaseInstance, 0), "glsl base instance");
-            Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.GlslEnable420PackExtension, 0), "glsl 420pack");
+                Check(context, spvc_context_parse_spirv(context, (uint*)words, (nuint)(spirv.Length / 4), &ir), "parse");
+            spvc_compiler_s* compiler = null;
+            Check(context, spvc_context_create_compiler(context, spvc_backend.SPVC_BACKEND_GLSL, ir, spvc_capture_mode.SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, &compiler), "glsl compiler");
+            spvc_compiler_options_s* options = null;
+            Check(context, spvc_compiler_create_compiler_options(compiler, &options), "glsl options");
+            Check(context, spvc_compiler_options_set_uint(options, spvc_compiler_option.SPVC_COMPILER_OPTION_GLSL_VERSION, 300), "glsl version");
+            Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_GLSL_ES, 1), "glsl es");
+            Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_GLSL_ES_DEFAULT_FLOAT_PRECISION_HIGHP, 1), "glsl float precision");
+            Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_GLSL_ES_DEFAULT_INT_PRECISION_HIGHP, 1), "glsl int precision");
+            Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_GLSL_SUPPORT_NONZERO_BASE_INSTANCE, 0), "glsl base instance");
+            Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_GLSL_ENABLE_420PACK_EXTENSION, 0), "glsl 420pack");
             if (stage == ShaderStage.Vertex)
             {
-                Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.FixupDepthConvention, 1), "glsl depth");
-                Check(api, context, api.CompilerOptionsSetBool(options, CompilerOption.FlipVertexY, 1), "glsl flip");
+                Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_FIXUP_DEPTH_CONVENTION, 1), "glsl depth");
+                Check(context, spvc_compiler_options_set_bool(options, spvc_compiler_option.SPVC_COMPILER_OPTION_FLIP_VERTEX_Y, 1), "glsl flip");
             }
-            Check(api, context, api.CompilerInstallCompilerOptions(compiler, options), "glsl install options");
+            Check(context, spvc_compiler_install_compiler_options(compiler, options), "glsl install options");
 
-            Resources* resources = null;
-            Check(api, context, api.CompilerCreateShaderResources(compiler, &resources), "glsl resources");
+            spvc_resources_s* resources = null;
+            Check(context, spvc_compiler_create_shader_resources(compiler, &resources), "glsl resources");
             string prefix = stage == ShaderStage.Vertex ? "me_v" : "me_f";
-            foreach (var block in List(api, context, resources, ResourceType.UniformBuffer))
+            foreach (var block in List(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_UNIFORM_BUFFER))
             {
-                uint slot = api.CompilerGetDecoration(compiler, block.Id, Silk.NET.SPIRV.Decoration.Binding);
-                Check(api, context, api.CompilerFlattenBufferBlock(compiler, block.Id), "flatten uniform block");
-                api.CompilerSetName(compiler, block.Id, $"{prefix}{slot}_data");
-                api.CompilerSetName(compiler, block.BaseTypeId, $"{prefix}{slot}"); // a flattened block takes its type's name
+                uint slot = spvc_compiler_get_decoration(compiler, block.Id, SpvDecoration_.SpvDecorationBinding);
+                Check(context, spvc_compiler_flatten_buffer_block(compiler, block.Id), "flatten uniform block");
+                SetName(compiler, block.Id, $"{prefix}{slot}_data");
+                SetName(compiler, block.BaseTypeId, $"{prefix}{slot}"); // a flattened block takes its type's name
             }
             var images = new Dictionary<uint, uint>();
-            foreach (var image in List(api, context, resources, ResourceType.SeparateImage))
-                images[image.Id] = api.CompilerGetDecoration(compiler, image.Id, Silk.NET.SPIRV.Decoration.Binding);
-            foreach (var image in List(api, context, resources, ResourceType.SampledImage))
-                api.CompilerSetName(compiler, image.Id, $"me_t{api.CompilerGetDecoration(compiler, image.Id, Silk.NET.SPIRV.Decoration.Binding)}");
-            Check(api, context, api.CompilerBuildCombinedImageSamplers(compiler), "combined samplers");
-            CombinedImageSampler* combined = null;
+            foreach (var image in List(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_SEPARATE_IMAGE))
+                images[image.Id] = spvc_compiler_get_decoration(compiler, image.Id, SpvDecoration_.SpvDecorationBinding);
+            foreach (var image in List(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_SAMPLED_IMAGE))
+                SetName(compiler, image.Id, $"me_t{spvc_compiler_get_decoration(compiler, image.Id, SpvDecoration_.SpvDecorationBinding)}");
+            Check(context, spvc_compiler_build_combined_image_samplers(compiler), "combined samplers");
+            spvc_combined_image_sampler* combined = null;
             nuint combinedCount = 0;
-            Check(api, context, api.CompilerGetCombinedImageSamplers(compiler, &combined, &combinedCount), "combined sampler list");
+            Check(context, spvc_compiler_get_combined_image_samplers(compiler, &combined, &combinedCount), "combined sampler list");
             var named = new HashSet<uint>();
             for (nuint i = 0; i < combinedCount; i++)
             {
                 // A texture sampled with two samplers would need two names for one slot: the device binds one sampler per slot.
-                uint slot = images[combined[i].ImageId];
+                uint slot = images[combined[i].image_id];
                 if (!named.Add(slot)) throw new CliException($"texture slot {slot} is sampled with two samplers; a shader samples each texture with one sampler.", 1);
-                api.CompilerSetName(compiler, combined[i].CombinedId, $"me_t{slot}");
+                SetName(compiler, combined[i].combined_id, $"me_t{slot}");
             }
             // Vertex inputs keep layout(location); what passes between the stages is matched by name in ES 3.00.
-            var between = stage == ShaderStage.Vertex ? ResourceType.StageOutput : ResourceType.StageInput;
-            foreach (var io in List(api, context, resources, between))
-                api.CompilerSetName(compiler, io.Id, $"me_io{api.CompilerGetDecoration(compiler, io.Id, Silk.NET.SPIRV.Decoration.Location)}");
+            var between = stage == ShaderStage.Vertex ? spvc_resource_type.SPVC_RESOURCE_TYPE_STAGE_OUTPUT : spvc_resource_type.SPVC_RESOURCE_TYPE_STAGE_INPUT;
+            foreach (var io in List(context, resources, between))
+                SetName(compiler, io.Id, $"me_io{spvc_compiler_get_decoration(compiler, io.Id, SpvDecoration_.SpvDecorationLocation)}");
 
             byte* text = null;
-            Check(api, context, api.CompilerCompile(compiler, &text), "glsl compile");
+            Check(context, spvc_compiler_compile(compiler, &text), "glsl compile");
             return Utf8(text);
         }
-        finally { api.ContextDestroy(context); }
+        finally { spvc_context_destroy(context); }
     }
 
     private static unsafe (string Msl, ShaderResources Resources, ShaderReflection Reflection) CrossCompile(byte[] spirv)
     {
-        var api = Cross.GetApi();
-        Context* context = null;
-        Check(api, null, api.ContextCreate(&context), "context");
+        spvc_context_s* context = null;
+        Check(null, spvc_context_create(&context), "context");
         try
         {
-            ParsedIr* ir = null;
+            spvc_parsed_ir_s* ir = null;
             fixed (byte* words = spirv)
-                Check(api, context, api.ContextParseSpirv(context, (uint*)words, (nuint)(spirv.Length / 4), &ir), "parse");
-            Compiler* compiler = null;
-            Check(api, context, api.ContextCreateCompiler(context, Backend.Msl, ir, CaptureMode.TakeOwnership, &compiler), "compiler");
-            CompilerOptions* options = null;
-            Check(api, context, api.CompilerCreateCompilerOptions(compiler, &options), "options");
-            Check(api, context, api.CompilerOptionsSetUint(options, CompilerOption.MslVersion, 2 * 10000 + 1 * 100), "msl version");
-            Check(api, context, api.CompilerInstallCompilerOptions(compiler, options), "install options");
+                Check(context, spvc_context_parse_spirv(context, (uint*)words, (nuint)(spirv.Length / 4), &ir), "parse");
+            spvc_compiler_s* compiler = null;
+            Check(context, spvc_context_create_compiler(context, spvc_backend.SPVC_BACKEND_MSL, ir, spvc_capture_mode.SPVC_CAPTURE_MODE_TAKE_OWNERSHIP, &compiler), "compiler");
+            spvc_compiler_options_s* options = null;
+            Check(context, spvc_compiler_create_compiler_options(compiler, &options), "options");
+            // MSL 2.1 (SPVC_MAKE_MSL_VERSION(2, 1, 0)).
+            Check(context, spvc_compiler_options_set_uint(options, spvc_compiler_option.SPVC_COMPILER_OPTION_MSL_VERSION, 2 * 10000 + 1 * 100), "msl version");
+            Check(context, spvc_compiler_install_compiler_options(compiler, options), "install options");
             byte* text = null;
-            Check(api, context, api.CompilerCompile(compiler, &text), "compile");
+            Check(context, spvc_compiler_compile(compiler, &text), "compile");
             var msl = Utf8(text);
 
-            Resources* resources = null;
-            Check(api, context, api.CompilerCreateShaderResources(compiler, &resources), "resources");
+            spvc_resources_s* resources = null;
+            Check(context, spvc_compiler_create_shader_resources(compiler, &resources), "resources");
             var counts = new ShaderResources(
-                Samplers: Count(api, context, resources, ResourceType.SeparateImage) + Count(api, context, resources, ResourceType.SampledImage),
-                UniformBuffers: Count(api, context, resources, ResourceType.UniformBuffer),
-                StorageTextures: Count(api, context, resources, ResourceType.StorageImage),
-                StorageBuffers: Count(api, context, resources, ResourceType.StorageBuffer));
-            return (msl, counts, Reflect(api, context, compiler, resources));
+                Samplers: Count(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_SEPARATE_IMAGE) + Count(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_SAMPLED_IMAGE),
+                UniformBuffers: Count(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_UNIFORM_BUFFER),
+                StorageTextures: Count(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_STORAGE_IMAGE),
+                StorageBuffers: Count(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_STORAGE_BUFFER));
+            return (msl, counts, Reflect(context, compiler, resources));
         }
-        finally { api.ContextDestroy(context); }
+        finally { spvc_context_destroy(context); }
 
         // The names, places and sizes of the parameters. The SPIR-V was compiled with Direct3D's layout rules
         // (-fvk-use-dx-layout), so the places found here are also the DXIL's and, through SPIRV-Cross, the MSL's.
-        static ShaderReflection Reflect(Cross api, Context* context, Compiler* compiler, Resources* resources)
+        static ShaderReflection Reflect(spvc_context_s* context, spvc_compiler_s* compiler, spvc_resources_s* resources)
         {
             var blocks = new List<ShaderUniformBlock>();
-            foreach (var resource in List(api, context, resources, ResourceType.UniformBuffer))
+            foreach (var resource in List(context, resources, spvc_resource_type.SPVC_RESOURCE_TYPE_UNIFORM_BUFFER))
             {
-                var type = api.CompilerGetTypeHandle(compiler, resource.BaseTypeId);
+                var type = spvc_compiler_get_type_handle(compiler, resource.BaseTypeId);
                 nuint size = 0;
-                Check(api, context, api.CompilerGetDeclaredStructSize(compiler, type, &size), "block size");
+                Check(context, spvc_compiler_get_declared_struct_size(compiler, type, &size), "block size");
                 var uniforms = new List<ShaderUniform>();
-                uint members = api.TypeGetNumMemberTypes(type);
+                uint members = spvc_type_get_num_member_types(type);
                 for (uint m = 0; m < members; m++)
                 {
                     uint offset = 0;
                     nuint memberSize = 0;
-                    Check(api, context, api.CompilerTypeStructMemberOffset(compiler, type, m, &offset), "member offset");
-                    Check(api, context, api.CompilerGetDeclaredStructMemberSize(compiler, type, m, &memberSize), "member size");
-                    uniforms.Add(new ShaderUniform(Utf8(api.CompilerGetMemberName(compiler, resource.BaseTypeId, m)), (int)offset, (int)memberSize));
+                    Check(context, spvc_compiler_type_struct_member_offset(compiler, type, m, &offset), "member offset");
+                    Check(context, spvc_compiler_get_declared_struct_member_size(compiler, type, m, &memberSize), "member size");
+                    uniforms.Add(new ShaderUniform(Utf8(spvc_compiler_get_member_name(compiler, resource.BaseTypeId, m)), (int)offset, (int)memberSize));
                 }
-                string name = Utf8(api.CompilerGetName(compiler, resource.Id));
-                if (name.Length == 0) name = Utf8(resource.Name);
+                string name = Utf8(spvc_compiler_get_name(compiler, resource.Id));
+                if (name.Length == 0) name = resource.Name;
                 if (name.StartsWith("type.", StringComparison.Ordinal)) name = name[5..];
                 // Direct3D rounds a block up to whole 16-byte rows; the data a game sends has that size on every API.
-                blocks.Add(new ShaderUniformBlock(name, (int)api.CompilerGetDecoration(compiler, resource.Id, Silk.NET.SPIRV.Decoration.Binding), ((int)size + 15) / 16 * 16, uniforms));
+                blocks.Add(new ShaderUniformBlock(name, (int)spvc_compiler_get_decoration(compiler, resource.Id, SpvDecoration_.SpvDecorationBinding), ((int)size + 15) / 16 * 16, uniforms));
             }
             var textures = new List<ShaderTextureSlot>();
-            foreach (var type in new[] { ResourceType.SeparateImage, ResourceType.SampledImage })
-                foreach (var resource in List(api, context, resources, type))
-                    textures.Add(new ShaderTextureSlot(Utf8(resource.Name), (int)api.CompilerGetDecoration(compiler, resource.Id, Silk.NET.SPIRV.Decoration.Binding)));
+            foreach (var type in new[] { spvc_resource_type.SPVC_RESOURCE_TYPE_SEPARATE_IMAGE, spvc_resource_type.SPVC_RESOURCE_TYPE_SAMPLED_IMAGE })
+                foreach (var resource in List(context, resources, type))
+                    textures.Add(new ShaderTextureSlot(resource.Name, (int)spvc_compiler_get_decoration(compiler, resource.Id, SpvDecoration_.SpvDecorationBinding)));
             try { return new ShaderReflection(blocks, textures); }
             catch (ArgumentException e) { throw new CliException($"the shader's parameters cannot be named: {e.Message}", 1); }
         }
     }
 
-    private static unsafe ReflectedResource[] List(Cross api, Context* context, Resources* resources, ResourceType type)
+    /// <summary>A reflected resource, copied out of SPIRV-Cross's list (whose memory the context owns).</summary>
+    private readonly record struct Resource(uint Id, uint BaseTypeId, string Name);
+
+    private static unsafe Resource[] List(spvc_context_s* context, spvc_resources_s* resources, spvc_resource_type type)
     {
-        ReflectedResource* list = null;
+        spvc_reflected_resource* list = null;
         nuint count = 0;
-        Check(api, context, api.ResourcesGetResourceListForType(resources, type, &list, &count), type.ToString());
-        return new ReadOnlySpan<ReflectedResource>(list, (int)count).ToArray();
+        Check(context, spvc_resources_get_resource_list_for_type(resources, type, &list, &count), type.ToString());
+        var result = new Resource[(int)count];
+        for (int i = 0; i < result.Length; i++) result[i] = new Resource(list[i].id, list[i].base_type_id, Utf8(list[i].name));
+        return result;
     }
 
-    private static unsafe int Count(Cross api, Context* context, Resources* resources, ResourceType type)
+    private static unsafe int Count(spvc_context_s* context, spvc_resources_s* resources, spvc_resource_type type)
     {
-        ReflectedResource* list = null;
+        spvc_reflected_resource* list = null;
         nuint count = 0;
-        Check(api, context, api.ResourcesGetResourceListForType(resources, type, &list, &count), type.ToString());
+        Check(context, spvc_resources_get_resource_list_for_type(resources, type, &list, &count), type.ToString());
         return (int)count;
     }
 
-    private static unsafe void Check(Cross api, Context* context, Silk.NET.SPIRV.Cross.Result result, string what)
+    private static unsafe void SetName(spvc_compiler_s* compiler, uint id, string name)
     {
-        if (result == Silk.NET.SPIRV.Cross.Result.Success) return;
-        var detail = context == null ? "" : Utf8(api.ContextGetLastErrorString(context));
+        fixed (byte* text = Encoding.UTF8.GetBytes(name + "\0")) spvc_compiler_set_name(compiler, id, text);
+    }
+
+    private static unsafe void Check(spvc_context_s* context, spvc_result result, string what)
+    {
+        if (result == spvc_result.SPVC_SUCCESS) return;
+        var detail = context == null ? "" : Utf8(spvc_context_get_last_error_string(context));
         throw new CliException($"SPIRV-Cross {what}: {result} {detail}", 1);
     }
 

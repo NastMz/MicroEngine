@@ -30,6 +30,10 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   with the game's materials, render targets and post-processing chains, from the same `.shader` files.
   `Capabilities.ApiName` is `webgl2`. A page without WebGL 2 refuses to start the game on `sdl-gpu` and says why, as on
   desktops; the default device still runs no shaders. Development web packages accept `graphics=sdl-gpu` in the URL.
+- **SPIRV-Cross built from its sources.** The `microengine` tool carries SPIRV-Cross (the release of the Vulkan SDK
+  1.3.296.0) built by MicroEngine from SPIRV-Cross's sources, with bindings generated from its C API, instead of the
+  Silk.NET packages. `microengine shaders` writes the same `.shader` files byte for byte. It runs on x64 Windows; on
+  Windows on Arm it stops with exit code 3 and says why.
 
 ### Captures: the same frame is the same file
 

@@ -550,6 +550,13 @@ The packages keep the SDK's version while their content changes, so the NuGet ca
 `~/.nuget/packages/microengine.native.*`: a restore always takes the packages this run made. `sdk.yml` copies them
 into `sdk-feed`, the feed the SDK checks install from, and `sdk/version.mjs` lists them among the SDK's packages.
 
+The `microengine` tool restores SPIRV-Cross the same way (`MicroEngine.Native.SpirvCross.Desktop`, from
+`natives/spirv-cross`), so the same three workflows have a second job, **SPIRV-Cross package**, that calls
+`natives.yml` with `library: spirv-cross`; the jobs that build .NET need both and download every `<prefix>-*-packages`
+artifact into the feed. The tool carries SPIRV-Cross's native library itself, so `sdk.yml` does not copy that package
+into `sdk-feed`. TEMPORARY (issue #279): SPIRV-Cross is built for `win-x64` only, since these callers pack with
+`apple: false`; it returns to every desktop runtime once shader compiling is cross-platform.
+
 ### Box2D natives
 
 The Box2D physics backend (`MicroEngine.Physics.Box2D`, ADR 0031) calls native Box2D through the engine's own C layer

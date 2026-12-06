@@ -79,6 +79,7 @@
     <Project Path="natives/MicroEngine.Natives/MicroEngine.Natives.csproj" />
     <Project Path="natives/box2d/bindings/MicroEngine.Native.Box2D.csproj" />
     <Project Path="natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
+    <Project Path="natives/spirv-cross/bindings/MicroEngine.Native.SpirvCross.csproj" />
   </Folder>
   <Folder Name="/templates/">
     <Project Path="templates/MicroEngine.Templates/MicroEngine.Templates.csproj" />
