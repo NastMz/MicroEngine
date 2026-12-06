@@ -105,3 +105,7 @@ Quoted from #261 and the owner's request (L1), verbatim.
   project is not packable, because the generator made every bindings project a package. The package is now opt-in
   (`package.bindingsPackage`, true for SDL); Box2D's project is generated as before. Local: `generate sdl --check` and
   `generate box2d --check` pass, driver tests 43 pass. The Box2D determinism jobs failed only because its natives did.
+- L7 (2026-12-06, evidence on GitHub): PR #273 CI at 96ff2171: 79 checks pass, 5 skipped. `platforms.yml` on the
+  branch: run 47608862092 at 1aa907ba, iOS Meadow Run and Neon Rift (SDL with Metal; simulator), Android Meadow Run
+  (emulator) and web demos on mobile pass (Android Neon Rift passed in run 47607457286); run 47610657617 at 3724e789, the
+  native runtime gates (android-x64 on the emulator, osx-arm64, iossimulator-arm64 in the simulator) pass.
