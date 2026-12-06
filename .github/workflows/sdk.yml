@@ -1,7 +1,8 @@
 # The SDK as an outside developer gets it (docs/releasing.md, "How the SDK is checked"):
 #   box2d     the Box2D natives for every runtime identifier (box2d-natives.yml, artifacts sdk-box2d-<rid>)
+#   natives   SDL's packages (natives.yml without its gates), which MicroEngine.Native.SDL3 depends on
 #   pack      every SDK package (dotnet pack MicroEngine.slnx), MicroEngine.Raylib with the web raylib, and
-#             MicroEngine.Physics.Box2D with those natives; the feed is an artifact
+#             MicroEngine.Physics.Box2D with those natives; with SDL's packages, the feed is an artifact
 #   external  sdk/tests/external.mjs on Windows, Linux and macOS: install microengine and the template from that feed into
 #             a folder outside the repository, create, build, run and package a game, check expected failures
 #   trimmed   sdk/tests/trimmed.mjs --aot beside the external project, on the same feed: a game with its own save types
@@ -58,9 +59,16 @@ jobs:
       apple: ${{ inputs.release || vars.MACOS_RUNNERS != 'off' }}
       prefix: sdk-box2d
 
+  natives:
+    name: SDL packages
+    uses: ./.github/workflows/natives.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+      gates: false
+
   pack:
     name: Pack the SDK
-    needs: box2d
+    needs: [box2d, natives]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -72,19 +80,24 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-      # SDL for browser builds (SDL3.a), compiled by the pinned web toolchain; MicroEngine.Sdl carries it and a release
-      # pack (MicroEngineRelease) requires it. The key holds SDL's build inputs, so a cache hit already has it built.
+      # The pinned web toolchain, for MicroEngine.Raylib's browser raylib.
       - name: Toolchain folder
         run: echo "MICROENGINE_WEB_TOOLS=${{ runner.temp }}/web-tools" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/web-tools
-          key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh', 'src/MicroEngine.Sdl/native/sdl.env', 'src/MicroEngine.Sdl/native/build.sh') }}
+          key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
       - run: bash web/setup.sh
       - uses: actions/download-artifact@v4
         with:
           pattern: sdk-box2d-*
           path: box2d-natives
+      # SDL's packages: the feed the engine restores from here, and part of the SDK feed (MicroEngine.Native.SDL3 depends
+      # on them).
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - name: Box2D natives in place
         run: |
           mkdir -p artifacts/box2d
@@ -95,6 +108,7 @@ jobs:
           ALL: ${{ inputs.release || vars.MACOS_RUNNERS != 'off' }}
         run: |
           dotnet pack MicroEngine.slnx -c Release -o sdk-feed -p:MicroEngineRelease=true
+          cp artifacts/natives/packages/MicroEngine.Native.*.nupkg sdk-feed/
           # The optional Box2D package packs only when asked; every runtime built must be in it, all of them for a release.
           dotnet pack src/MicroEngine.Physics.Box2D -c Release -o sdk-feed -p:MicroEngineRelease=true             -p:MicroEngineBox2DPackage=true -p:MicroEngineBox2DRequireNatives="$ALL"
           version=$(sed -n 's:.*<MicroEngineVersion>\(.*\)</MicroEngineVersion>.*:\1:p' Directory.Build.props)

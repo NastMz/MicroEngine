@@ -87,7 +87,7 @@ test('inputs: the browser engine suites read what a development web package and 
   for (const file of ['src/Engine.cs', 'src/MicroEngine.Raylib/A.cs', 'src/MicroEngine.Cli/Hosts/web/wwwroot/main.js', 'games/Alpha/Game.cs',
     'games/Alpha/Content/notes.md', 'games/Alpha/scripts/smoke.script', 'web/build.sh', 'web/tests/run.mjs', 'web/tests/reference/linux-x64.json',
     'Directory.Build.props', '.github/workflows/checks.yml', 'newfolder/tool.cs', 'src/MicroEngine.Sdl/SdlPlatform.cs',
-    'src/MicroEngine.Sdl/native/build.sh', 'web/tests/mobile.mjs', '.github/workflows/sdl-web.yml'])
+    'natives/sdl/native.json', 'web/tests/mobile.mjs', '.github/workflows/natives.yml'])
     assert.equal(isInput('web', file), true, file);
   for (const file of ['docs/guide.md', 'games/Alpha/README.md', 'site/src/page.astro', 'platforms/android/A.cs', 'tests/Alpha.Tests/A.cs',
     'samples/Hello/Program.cs', 'sdk/tests/external.mjs', 'src/MicroEngine.Cli/Hosts/android/MainActivity.cs', 'odd/tasks/x.md'])
@@ -147,7 +147,7 @@ test('inputs agree with the planner: a file whose rule needs a check is an input
     'sdk/version.mjs', 'sdk/tests/docs.mjs', 'sdk/tests/external.mjs', 'games/Alpha/Game.cs', 'tests/Alpha.Tests/A.cs',
     'samples/Hello/Program.cs', 'web/toolchain.env', 'web/tests/package.json', 'web/tests/desktop.mjs', 'THIRD-PARTY-NOTICES.md', 'LICENSE',
     'web/tests/run.mjs', 'web/tests/scenarios.json', 'web/build.sh', 'web/serve.mjs', 'src/MicroEngine.Raylib/A.cs', 'src/MicroEngine.Cli/Hosts/web/main.js',
-    'src/MicroEngine.Sdl/SdlPlatform.cs', 'src/MicroEngine.Sdl/native/build.sh', 'web/tests/mobile.mjs', 'web/tests/measure.mjs'];
+    'src/MicroEngine.Sdl/SdlPlatform.cs', 'natives/sdl/native.json', 'web/tests/mobile.mjs', 'web/tests/measure.mjs'];
   for (const file of files) {
     const checks = planChecks([file]);
     for (const check of ['dotnet', 'windows', 'native', 'sdk', 'web', 'macos']) {

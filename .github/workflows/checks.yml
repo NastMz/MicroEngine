@@ -93,23 +93,44 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
+  # SDL's packages (natives.yml without its validation gates, which ci.yml runs when natives/ changes): every job
+  # below that builds .NET restores SDL from them. Runtimes are cached by their key, so this is mostly cache hits.
+  natives:
+    name: SDL packages
+    if: >-
+      inputs.dotnet || inputs.windows || inputs.macos || inputs.native || inputs.build != '[]'
+      || inputs.native-packages != '[]' || inputs.web-games != '[]'
+    uses: ./.github/workflows/natives.yml
+    with:
+      ref: ${{ inputs.ref }}
+      gates: false
+
   # Fast tier: the engine and the four games' tests (headless simulation) on Linux, the cheapest runner. Native tests
   # (a real window, keyboard or sound server) are filtered out here and run in native-linux. Tests that only apply to
   # another system ([OSCondition]) are reported as skipped with their reason in the job summary, not as failures.
   dotnet-linux:
     name: .NET tests (Linux)
+    needs: natives
     if: inputs.dotnet
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
       - uses: actions/cache@v4
         with:
-          path: ~/.nuget/packages
+          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
+          path: |
+            ~/.nuget/packages
+            !~/.nuget/packages/microengine.native.*
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Tests (${{ inputs.tests }})
         run: .github/scripts/dotnet-test.sh "${{ inputs.tests }}" "TestCategory!=Native" test-results
@@ -138,21 +159,30 @@ jobs:
   # tier that did not run (not needed, or already passed for these inputs) lets a job that is still needed start.
   dotnet-windows:
     name: .NET tests (Windows)
-    needs: dotnet-linux
+    needs: [dotnet-linux, natives]
     if: >-
       !cancelled() && inputs.windows
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
+      && needs.natives.result == 'success'
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
       - uses: actions/cache@v4
         with:
-          path: ~/.nuget/packages
+          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
+          path: |
+            ~/.nuget/packages
+            !~/.nuget/packages/microengine.native.*
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Tests (${{ inputs.tests }})
         shell: bash
@@ -175,16 +205,22 @@ jobs:
   # step skips the evidence steps, so a failure never becomes evidence.
   dotnet-macos:
     name: .NET tests (macOS, informative)
-    needs: dotnet-linux
+    needs: [dotnet-linux, natives]
     if: >-
       !cancelled() && inputs.macos
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
+      && needs.natives.result == 'success'
     runs-on: macos-latest
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -193,7 +229,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
         with:
-          path: ~/.nuget/packages
+          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
+          path: |
+            ~/.nuget/packages
+            !~/.nuget/packages/microengine.native.*
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Tests (${{ inputs.tests }})
         run: .github/scripts/dotnet-test.sh "${{ inputs.tests }}" "TestCategory!=Native" test-results
@@ -213,10 +252,11 @@ jobs:
   # X server, audio through a virtual PulseAudio sink, and the games' scripted runs compared with each backend's Linux reference.
   native-linux:
     name: Native Linux (SDL and raylib, Xvfb)
-    needs: dotnet-linux
+    needs: [dotnet-linux, natives]
     if: >-
       !cancelled() && inputs.native
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
+      && needs.natives.result == 'success'
     runs-on: ubuntu-latest
     env:
       MICROENGINE_NATIVE_TESTS: '1'
@@ -228,6 +268,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -236,7 +281,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
         with:
-          path: ~/.nuget/packages
+          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
+          path: |
+            ~/.nuget/packages
+            !~/.nuget/packages/microengine.native.*
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Virtual display and sound server
         run: |
@@ -309,22 +357,13 @@ jobs:
           retention-days: 30
           overwrite: true
 
-  # SDL for the web (SDL3.a), cached by its sources and toolchain (.github/workflows/sdl-web.yml): the web jobs below
-  # put it where web/setup.sh would build it, so none of them compiles SDL.
-  sdl-web:
-    name: SDL for the web
-    if: inputs.build != '[]' || inputs.web-games != '[]'
-    uses: ./.github/workflows/sdl-web.yml
-    with:
-      ref: ${{ inputs.ref }}
-
   # Release web packages (release.yml only: daily CI and validation never build them). Each is built on Linux with the
   # pinned toolchain, as the browser engine suites build their development packages, and stored in the integration
   # store under its content key (site/scripts/demos.mjs), replacing the game's earlier package. A key is built once;
   # building never publishes a demo: the release's verify job plays exactly these packages before anything is public.
   build-demos:
     name: Build ${{ matrix.game }} (WebAssembly)
-    needs: sdl-web
+    needs: natives
     if: inputs.build != '[]'
     runs-on: ubuntu-latest
     permissions:
@@ -340,6 +379,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       # The toolchain lives outside the runner's home and the checkout; web/build.sh maps its path to /web-tools in
       # what it compiles, so no build-machine path reaches a package.
       - name: Toolchain folder
@@ -354,10 +398,6 @@ jobs:
           cache: npm
           cache-dependency-path: site/package-lock.json
       - run: npm ci --prefix site
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdl-web-browser-wasm
-          path: ${{ runner.temp }}/web-tools/sdl-web/browser-wasm
       - run: bash web/setup.sh
       - run: bash web/build.sh "${{ matrix.game }}"
       - name: Store the package
@@ -370,6 +410,7 @@ jobs:
   # reference) and only then stored under its content key. A stored package is never rebuilt; a release copies it.
   build-native:
     name: Package ${{ matrix.game }} for ${{ matrix.target }}
+    needs: natives
     if: inputs.native-packages != '[]'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -389,6 +430,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -400,7 +446,10 @@ jobs:
       - run: npm ci --prefix site
       - uses: actions/cache@v4
         with:
-          path: ~/.nuget/packages
+          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
+          path: |
+            ~/.nuget/packages
+            !~/.nuget/packages/microengine.native.*
           key: nuget-${{ matrix.target }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Virtual display and sound server (Linux)
         if: matrix.target == 'linux-x64'
@@ -490,7 +539,7 @@ jobs:
   # (web/tests/measure.mjs), reported.
   browser-engine:
     name: Browser engine ${{ matrix.game }}
-    needs: sdl-web
+    needs: natives
     if: inputs.web-games != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 75
@@ -507,6 +556,11 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
+      # SDL's packages from natives.yml in this run (natives/README.md): the local feed the build restores SDL from.
+      - uses: actions/download-artifact@v4
+        with:
+          name: natives-packages
+          path: artifacts/natives/packages
       - name: Toolchain folder
         run: echo "MICROENGINE_WEB_TOOLS=${{ runner.temp }}/web-tools" >> "$GITHUB_ENV"
       - uses: actions/cache@v4
@@ -523,7 +577,10 @@ jobs:
           cache-dependency-path: web/tests/package-lock.json
       - uses: actions/cache@v4
         with:
-          path: ~/.nuget/packages
+          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
+          path: |
+            ~/.nuget/packages
+            !~/.nuget/packages/microengine.native.*
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Virtual display and sound server
         run: |
@@ -535,10 +592,6 @@ jobs:
           pulseaudio --start --exit-idle-time=-1
           pactl load-module module-null-sink sink_name=microengine
           pactl set-default-sink microengine
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdl-web-browser-wasm
-          path: ${{ runner.temp }}/web-tools/sdl-web/browser-wasm
       - run: bash web/setup.sh
       - name: Development package
         run: bash web/build.sh --dev --out dist/web-dev "$GAME"

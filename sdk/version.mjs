@@ -33,8 +33,9 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
-/** The twelve SDK packages, engine first: the tool and the template must never point at a version nuget.org lacks. */
-export const packageIds = ['MicroEngine', 'MicroEngine.Sdl', 'MicroEngine.Raylib', 'MicroEngine.Desktop', 'MicroEngine.Text.Shaping', 'MicroEngine.Physics.Box2D', 'MicroEngine.Tiled', 'MicroEngine.Aseprite', 'MicroEngine.Navigation', 'MicroEngine.Ecs', 'MicroEngine.Cli', 'MicroEngine.Templates'];
+/** The SDK packages, engine first and SDL's packages before the backend that depends on them: the tool and the template
+ * must never point at a version nuget.org lacks. */
+export const packageIds = ['MicroEngine', 'MicroEngine.Native.SDL3.Desktop', 'MicroEngine.Native.SDL3.Browser', 'MicroEngine.Native.SDL3.Android', 'MicroEngine.Native.SDL3.iOS', 'MicroEngine.Native.SDL3', 'MicroEngine.Sdl', 'MicroEngine.Raylib', 'MicroEngine.Desktop', 'MicroEngine.Text.Shaping', 'MicroEngine.Physics.Box2D', 'MicroEngine.Tiled', 'MicroEngine.Aseprite', 'MicroEngine.Navigation', 'MicroEngine.Ecs', 'MicroEngine.Cli', 'MicroEngine.Templates'];
 /** Published SDK versions that shipped without a package (it was added later): never required of those versions. */
 const shippedWithout = {
   'MicroEngine.Text.Shaping': ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.5.0-alpha.1'],
@@ -43,6 +44,9 @@ const shippedWithout = {
   'MicroEngine.Navigation': ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.5.0-alpha.1', '0.5.0-alpha.2', '0.6.0-alpha.1'],
   'MicroEngine.Ecs': ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.5.0-alpha.1', '0.5.0-alpha.2', '0.6.0-alpha.1'],
   'MicroEngine.Aseprite': ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.5.0-alpha.1', '0.5.0-alpha.2', '0.6.0-alpha.1'],
+  // SDL on MicroEngine's own bindings and natives (ADR 0083); before, MicroEngine.Sdl depended on ppy.SDL3-CS.
+  ...Object.fromEntries(['MicroEngine.Native.SDL3.Desktop', 'MicroEngine.Native.SDL3.Browser', 'MicroEngine.Native.SDL3.Android', 'MicroEngine.Native.SDL3.iOS', 'MicroEngine.Native.SDL3']
+    .map(id => [id, ['0.4.0-alpha.1', '0.4.0-alpha.2', '0.5.0-alpha.1', '0.5.0-alpha.2', '0.6.0-alpha.1', '0.7.0-alpha.1']])),
 };
 /** The packages SDK `version` is made of, in push order. */
 export const packagesAt = version => packageIds.filter(id => !shippedWithout[id]?.includes(version.toLowerCase()));

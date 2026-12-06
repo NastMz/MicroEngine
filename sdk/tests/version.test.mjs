@@ -170,7 +170,7 @@ test('wait-public: polls until every package is served, survives a failed reques
   const fetchJson = async () => { calls++; if (calls === 2) throw new Error('HTTP 503'); return index(calls > 8 ? ['1.0.0'] : []); };
   const state = await waitPublic('1.0.0', { fetchJson, sleep: async () => {}, timeoutSeconds: 60 });
   assert.equal(isPublic(state), true);
-  await assert.rejects(waitPublic('1.0.0', { fetchJson: async () => index([]), sleep: async () => {}, timeoutSeconds: 0 }), /does not serve MicroEngine, MicroEngine\.Sdl/);
+  await assert.rejects(waitPublic('1.0.0', { fetchJson: async () => index([]), sleep: async () => {}, timeoutSeconds: 0 }), /does not serve MicroEngine, MicroEngine\.Native\.SDL3\.Desktop/);
 });
 
 // sdk-release.yml's preflight: one test per state a release can be found in.
@@ -211,8 +211,8 @@ test('release plan: a publication that stopped part way finishes from its draft,
 });
 
 test('release plan: states no run can repair are refused with what to do', () => {
-  assert.throws(() => releasePlan(state({ packages: some(2) })), /2 of 8 packages of 0\.6\.0-alpha\.1 but there is no draft .* by hand/);
-  assert.throws(() => releasePlan(state({ packages: some(6), release: { draft: false, target: 'a' } })), /published on GitHub but nuget\.org lacks MicroEngine\.Cli, MicroEngine\.Templates/);
+  assert.throws(() => releasePlan(state({ packages: some(7) })), /2 of 8 packages of 0\.6\.0-alpha\.1 but there is no draft .* by hand/);
+  assert.throws(() => releasePlan(state({ packages: some(11), release: { draft: false, target: 'a' } })), /published on GitHub but nuget\.org lacks MicroEngine\.Cli, MicroEngine\.Templates/);
   assert.throws(() => releasePlan(state({ prepared: '0.6.0-alpha.2' })), /presents 0\.6\.0-alpha\.1, which nuget\.org does not serve, but this commit packs 0\.6\.0-alpha\.2/);
   assert.throws(() => releasePlan(state({ notes: false })), /no "## 0\.6\.0-alpha\.1" section/);
 });
@@ -231,9 +231,11 @@ test('release plan: frozen, no state releases, publishes or deploys anything, by
 });
 
 test('packages: a package a published SDK version did not have is never required of that version', () => {
-  assert.deepEqual(packagesAt('0.6.0-alpha.2'), packageIds);
-  assert.deepEqual(packagesAt('0.6.0-alpha.1'), packageIds.filter(id => id !== 'MicroEngine.Tiled' && id !== 'MicroEngine.Navigation' && id !== 'MicroEngine.Ecs' && id !== 'MicroEngine.Aseprite'));
-  assert.deepEqual(packagesAt('0.5.0-alpha.2'), packageIds.filter(id => id !== 'MicroEngine.Physics.Box2D' && id !== 'MicroEngine.Tiled' && id !== 'MicroEngine.Navigation' && id !== 'MicroEngine.Ecs' && id !== 'MicroEngine.Aseprite'));
+  const sdl = id => id.startsWith('MicroEngine.Native.SDL3');
+  assert.deepEqual(packagesAt('0.7.0-alpha.2'), packageIds);
+  assert.deepEqual(packagesAt('0.7.0-alpha.1'), packageIds.filter(id => !sdl(id)));
+  assert.deepEqual(packagesAt('0.6.0-alpha.1'), packageIds.filter(id => !sdl(id) && id !== 'MicroEngine.Tiled' && id !== 'MicroEngine.Navigation' && id !== 'MicroEngine.Ecs' && id !== 'MicroEngine.Aseprite'));
+  assert.deepEqual(packagesAt('0.5.0-alpha.2'), packageIds.filter(id => !sdl(id) && id !== 'MicroEngine.Physics.Box2D' && id !== 'MicroEngine.Tiled' && id !== 'MicroEngine.Navigation' && id !== 'MicroEngine.Ecs' && id !== 'MicroEngine.Aseprite'));
   const withoutBox2D = Object.fromEntries(packageIds.map(id => [id, id !== 'MicroEngine.Physics.Box2D']));
   const published = { documented: '0.5.0-alpha.2', prepared: '0.5.0-alpha.2', packages: withoutBox2D, release: { draft: false, target: 'a'.repeat(40) } };
   const plan = releasePlan(state(published));
