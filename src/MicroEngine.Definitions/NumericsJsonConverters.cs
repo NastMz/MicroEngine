@@ -1,6 +1,7 @@
 using System.Numerics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using MicroEngine;
 
 namespace MicroEngine.Definitions;
 
@@ -84,4 +85,23 @@ public sealed class QuaternionJsonConverter : JsonConverter<Quaternion>
     /// <inheritdoc/>
     public override void Write(Utf8JsonWriter writer, Quaternion value, JsonSerializerOptions options) =>
         NumericsJson.WriteFloats(writer, [value.X, value.Y, value.Z, value.W]);
+}
+
+/// <summary>
+/// Reads and writes <see cref="Color"/> as <c>"#rrggbb"</c> (opaque) or <c>"#rrggbbaa"</c>, the form an editor's color
+/// picker and a person write; reading accepts what <see cref="Color.Hex"/> accepts.
+/// </summary>
+public sealed class ColorJsonConverter : JsonConverter<Color>
+{
+    /// <inheritdoc/>
+    public override Color Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType != JsonTokenType.String) throw new JsonException("A color is a string such as \"#ff8800\".");
+        try { return Color.Hex(reader.GetString()!); }
+        catch (Exception e) when (e is FormatException or ArgumentException) { throw new JsonException(e.Message, e); }
+    }
+
+    /// <inheritdoc/>
+    public override void Write(Utf8JsonWriter writer, Color value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value.A == 255 ? $"#{value.R:x2}{value.G:x2}{value.B:x2}" : $"#{value.R:x2}{value.G:x2}{value.B:x2}{value.A:x2}");
 }

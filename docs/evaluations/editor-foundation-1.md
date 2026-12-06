@@ -240,8 +240,12 @@ owner, and none of them blocks the scene model.
 - `tests/MicroEngine.Definitions.Tests`: the format (read, write, round trip, 2D and 3D transforms, unknown types kept,
   migrations, version errors), validation, inspection through fields, instantiation with entity and asset references,
   and the 3D spike (B.3), in a project that does not reference the 2D layer.
-- `tests/MicroEngine.Tests/Scenes/SceneDefinitionSliceTests.cs`: the editorless vertical slice through a real `Game`
-  and `Scene`: a level authored in code and as a file, with a custom C# enemy behaviour whose state machine is built
-  from its data, a sprite reference, a particle configuration, inspected, serialized, restored, edited, validated,
-  instantiated and run.
-- `samples/Examples`: the tour's definitions example loads a level file and its test plays it.
+- `tests/Samples.Tests/DefinitionsExampleTests.cs`: the editorless vertical slice through a real `Game` and `Scene`,
+  on the tour's level-as-data example (`samples/Examples/Examples/DefinitionsExample.cs`, the file
+  `samples/Examples/Content/levels/guards.scene.json`): the same level authored in code and as a file (written equal),
+  with a custom C# guard behaviour whose state machine is configured by its data, a sprite reference owned by the
+  scene's assets and a particle configuration (colours through `ColorJsonConverter`); inspected, serialized and read
+  back, edited through fields, validated (bad edits reported with entity, type and rule), instantiated, run (patrol,
+  then chase) and instantiated again after an edit.
+- `tests/MicroEngine.Tests/Worlds/WorldRulesTests.cs`: `IWorld.AttachmentsOf`.
+- The tour script captures the example (`47-level-as-data.png`).

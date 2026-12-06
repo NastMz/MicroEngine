@@ -45,11 +45,11 @@ with its evidence.
 
 | ID | Task | Specs | Status |
 | --- | --- | --- | --- |
-| T1 | Evaluation (readiness and boundary matrices, options, rules, remediation) and ADR 0085 | S1, S2, S3, S6, S7, S9 | [x] this commit |
-| T2 | `IWorld.AttachmentsOf`: an entity's attachments without their types | S1 (adapter), S8 | [ ] |
-| T3 | `MicroEngine.Definitions`: model, registry with fields, references, format with versions and migrations, validation, instantiation, numerics converters | S3, S4, S8 | [ ] |
-| T4 | 3D spike in a project without the 2D layer | S5 | [ ] |
-| T5 | Vertical slice through `Game` and `Scene`; tour example, guide page, release notes, architecture | S4, S8 | [ ] |
+| T1 | Evaluation (readiness and boundary matrices, options, rules, remediation) and ADR 0085 | S1, S2, S3, S6, S7, S9 | [x] `25fb2610` |
+| T2 | `IWorld.AttachmentsOf`: an entity's attachments without their types | S1 (adapter), S8 | [x] `526a32f1`; `WorldRulesTests` (68) pass |
+| T3 | `MicroEngine.Definitions`: model, registry with fields, references, format with versions and migrations, validation, instantiation, numerics converters | S3, S4, S8 | [x] `9c3d2c0e` (colour converter in the T5 commit); Definitions.Tests 25/25, architecture tests pass |
+| T4 | 3D spike in a project without the 2D layer | S5 | [x] `9c3d2c0e`; `ThreeDimensionalModuleTests` 3/3 |
+| T5 | Vertical slice through `Game` and `Scene`; tour example, guide page, release notes, architecture | S4, S8 | [x] T5 commit; `DefinitionsExampleTests` 4/4, tour captured and inspected |
 
 ## Log
 
@@ -60,3 +60,13 @@ with its evidence.
   then the generic changes the evidence justifies, each with tests and a sample/docs update, in reviewable slices".
 - L2 (2026-12-05) Mapping by two read-only explorers (scene/world/3D coupling; declarative surfaces per subsystem);
   their path:line evidence is in the evaluation's matrices. ADR 0085 claimed in the shared session notes.
+- L3 (2026-12-05) Found by test: System.Text.Json's source generator builds a record whose properties are `init` with
+  an object initializer that sets every property, so a default is lost for a field the file omits (a guard's speed
+  read as 0). Records use `{ get; set; }` for defaulted properties; the guide and the test records say so.
+- L4 (2026-12-05) The vertical slice lives on the tour's level-as-data example (`samples/Examples`) and its test in
+  `tests/Samples.Tests`, so the guide quotes the same code it proves; the evaluation's section I names it. The tour
+  capture `47-level-as-data.png` shows the guards, the torch with its flame and the player.
+- L5 (2026-12-05) Stop point: the remediation items of the evaluation's H.1 (scene drawing behind a contract, `Scene`
+  out of the core assembly, the tier-1 device as a service, state machine and track descriptions, material files,
+  physics and navigation descriptions, audio and post-processing graphs, sheet and string table writers) are proposed
+  there, not implemented or opened as issues in this round: each is a change of its own for the owner to order.

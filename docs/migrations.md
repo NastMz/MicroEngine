@@ -4,6 +4,14 @@ What changes between SDK versions and how to update a game. MicroEngine is in Al
 a version may change public APIs incompatibly, and when it does, the change is listed here with the version that makes
 it. Newest first.
 
+## Next release
+
+### `IWorld` has `AttachmentsOf`
+
+`IWorld` gains `int AttachmentsOf(EntityId entity, List<object> into)`. A game that uses `SceneWorld` needs no change;
+a class of its own that implements `IWorld` must add the method: it adds each object attached to the entity to `into`
+and returns how many it added.
+
 ## 0.7.0-alpha.1
 
 ### `Wait.Seconds` and tweens in seconds can end one update earlier

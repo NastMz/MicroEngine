@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "@version": 1,
+  "entities": [
+    {
+      "id": "hall",
+      "name": "Guard hall"
+    },
+    {
+      "id": "post-west",
+      "parent": "hall",
+      "position": [70, 120]
+    },
+    {
+      "id": "post-east",
+      "parent": "hall",
+      "position": [250, 120]
+    },
+    {
+      "id": "guard-west",
+      "parent": "hall",
+      "position": [90, 120],
+      "components": {
+        "examples.guard": {
+          "health": 3,
+          "speed": 30,
+          "chaseDistance": 60,
+          "sprite": { "kind": "texture", "path": "hero.png" },
+          "post": "post-west",
+          "tint": "#ffffff"
+        }
+      }
+    },
+    {
+      "id": "guard-east",
+      "parent": "hall",
+      "position": [230, 120],
+      "components": {
+        "examples.guard": {
+          "health": 3,
+          "speed": 45,
+          "chaseDistance": 80,
+          "sprite": { "kind": "texture", "path": "hero.png" },
+          "post": "post-east",
+          "tint": "#ef7d57"
+        }
+      }
+    },
+    {
+      "id": "torch",
+      "parent": "hall",
+      "position": [160, 96],
+      "components": {
+        "examples.torch": { "perStep": 2, "flame": "#ffcd75", "rise": 30 }
+      }
+    }
+  ]
+}
