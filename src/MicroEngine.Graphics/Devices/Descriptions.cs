@@ -259,6 +259,13 @@ public enum ShaderFormat
     Dxil = 2,
     /// <summary>Metal Shading Language source (Metal).</summary>
     Msl = 4,
+    /// <summary>
+    /// GLSL ES 3.00 source (WebGL 2), generated from the SPIR-V by SPIRV-Cross with the conventions of the browser's
+    /// tier-1 device: uniform blocks flattened to <c>vec4</c> arrays named <c>me_v{slot}</c> and <c>me_f{slot}</c>,
+    /// textures as combined samplers named <c>me_t{slot}</c>, stage inputs and outputs named by location, clip-space
+    /// depth remapped to [-1, 1] and y negated (every pass renders into a framebuffer object whose row 0 is its top).
+    /// </summary>
+    GlslEs = 8,
 }
 
 /// <summary>

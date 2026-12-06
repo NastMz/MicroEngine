@@ -30,7 +30,7 @@ Quoted fragments are the issue's words, verbatim (L1).
 | ID | Specs | Route | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | T1 | S1, S2, S5, S6, S7 | inline | done | evaluation, ADR 0086 (Proposed) |
-| T2 | S3, S6 | inline | open | `ShaderFormat.GlslEs`, `microengine shaders` writes GLSL ES, `.shader` version 3, all committed shaders recompiled |
+| T2 | S3, S6 | inline | done | `ShaderFormat.GlslEs`, `microengine shaders` writes GLSL ES, `.shader` version 3, all committed shaders recompiled |
 | T3 | S3, S4, S5 | inline | open | `MicroEngine.Graphics.WebGL` device + `webgl.js`; browser profile offers `sdl-gpu` |
 | T4 | S4, S8 | inline | open | browser check: material, render target, post-process chain, compared with desktop `sdl-gpu`; size and timings |
 
@@ -44,3 +44,8 @@ Quoted fragments are the issue's words, verbatim (L1).
   availability gaps on Android and Firefox Linux; WGSL converters have no prebuilt binaries. Decision: WebGL 2 device
   now, SDL_GPU WebGPU when the toolchain allows (ADR 0086). ADR number 0086 because 0085 is claimed by the
   EDITOR-FOUNDATION-1 session.
+- L3 (2026-12-05) T2: `microengine shaders` writes GLSL ES 3.00 through SPIRV-Cross (flattened blocks `me_v{slot}`/
+  `me_f{slot}`, combined samplers `me_t{slot}`, varyings `me_io{location}`, depth fixup and y flip in the vertex
+  stage); the 14 committed `.shader` files are recompiled (version 3, other formats byte-identical). Checks:
+  MicroEngine.Cli.Tests 45 passed (ShadersTests 10 + 1 skipped off-Windows), MicroEngine.Graphics.Tests 118,
+  MicroEngine.Tests 1765 passed.

@@ -6,6 +6,12 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 
 ## Next release
 
+### Shaders in browsers
+
+- **`.shader` files carry GLSL ES 3.00.** `microengine shaders` adds code for WebGL 2 to every shader it compiles
+  (`ShaderFormat.GlslEs`), from the same HLSL, with the same parameter names. The files are format version 3; see the
+  [migration notes](../migrations.md).
+
 ### Captures: the same frame is the same file
 
 - **PNG files that depend on the pixels alone.** `PngEncoder`, which writes every capture, screenshot and packed sheet

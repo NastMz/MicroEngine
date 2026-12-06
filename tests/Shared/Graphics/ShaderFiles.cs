@@ -23,11 +23,12 @@ public static class ShaderFiles
         return new ShaderDescription(compiled.Stage, format, code.Bytes, code.EntryPoint, compiled.Resources);
     }
 
-    /// <summary>The format to give a device: DXIL on Direct3D 12, MSL on Metal, SPIR-V otherwise.</summary>
+    /// <summary>The format to give a device: DXIL on Direct3D 12, MSL on Metal, GLSL ES on WebGL 2, SPIR-V otherwise.</summary>
     public static ShaderFormat For(GraphicsCapabilities caps) => caps.ApiName switch
     {
         "direct3d12" => ShaderFormat.Dxil,
         "metal" => ShaderFormat.Msl,
+        "webgl2" => ShaderFormat.GlslEs,
         _ => ShaderFormat.SpirV,
     };
 }

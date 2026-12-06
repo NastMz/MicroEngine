@@ -50,7 +50,7 @@ public sealed class ShadersTests
         foreach (var file in result.Unchanged)
         {
             var shader = CompiledShader.Parse(File.ReadAllBytes(file));
-            Assert.AreEqual(ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl, shader.Formats, file);
+            Assert.AreEqual(ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl | ShaderFormat.GlslEs, shader.Formats, file);
             Assert.IsTrue(shader.TryGetCode(ShaderFormat.Msl, out var msl) && msl.EntryPoint == "main0", "SPIRV-Cross names the MSL entry point main0");
         }
     }
@@ -111,6 +111,54 @@ public sealed class ShadersTests
                 new ShaderUniform("Step", 32, 8), new ShaderUniform("Colours", 48, 64),
             }, block.Uniforms.ToArray(), string.Join(", ", block.Uniforms));
             CollectionAssert.AreEqual(new[] { new ShaderTextureSlot("Scene", 0), new ShaderTextureSlot("Glow", 1) }, reflection.Textures.ToArray());
+        }
+        finally { scratch.Delete(recursive: true); }
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void Compile_WritesGlslEsWithTheWebGlDevicesConventions()
+    {
+        var scratch = Directory.CreateTempSubdirectory("microengine-shaders-test-");
+        try
+        {
+            // Direct3D packing that std140 would lay out differently (Direction shares Time's row), two textures and a matrix.
+            string fragment = Path.Combine(scratch.FullName, "look.frag.hlsl");
+            File.WriteAllText(fragment, """
+                Texture2D<float4> Scene : register(t0, space2);
+                SamplerState SceneSampler : register(s0, space2);
+                Texture2D<float4> Glow : register(t1, space2);
+                SamplerState GlowSampler : register(s1, space2);
+                cbuffer Look : register(b0, space3) { float4 Tint; float Time; float3 Direction; float4x4 Colours; };
+                struct Input { float2 TexCoord : TEXCOORD0; float4 Color : TEXCOORD1; };
+                float4 main(Input input) : SV_Target0
+                {
+                    float4 c = Scene.Sample(SceneSampler, input.TexCoord * Time) + Glow.Sample(GlowSampler, input.TexCoord) * Direction.x;
+                    return mul(Colours, c) * Tint * input.Color;
+                }
+
+                """);
+            var shader = Shaders.CompileFile(fragment);
+            Assert.IsTrue(shader.TryGetCode(ShaderFormat.GlslEs, out var code));
+            Assert.AreEqual("main", code.EntryPoint);
+            string glsl = System.Text.Encoding.UTF8.GetString(code.Bytes.Span);
+            StringAssert.StartsWith(glsl, "#version 300 es");
+            // 96 bytes in Direct3D's packing: six rows, read from the reflection's offsets, not from std140's.
+            StringAssert.Contains(glsl, "uniform vec4 me_f0[6];");
+            StringAssert.Contains(glsl, "uniform highp sampler2D me_t0;");
+            StringAssert.Contains(glsl, "uniform highp sampler2D me_t1;");
+            StringAssert.Contains(glsl, "in vec2 me_io0;");
+            StringAssert.Contains(glsl, "in vec4 me_io1;");
+            Assert.DoesNotContain("SceneSampler", glsl, "textures and samplers are combined and named by slot");
+
+            var vertex = Shaders.CompileFile(Path.Combine(Repository(), "src", "MicroEngine.Graphics.SdlGpu", "Shaders", "sprite.vert.hlsl"));
+            Assert.IsTrue(vertex.TryGetCode(ShaderFormat.GlslEs, out var vertexCode));
+            string vertexGlsl = System.Text.Encoding.UTF8.GetString(vertexCode.Bytes.Span);
+            StringAssert.Contains(vertexGlsl, "uniform vec4 me_v0[4];");
+            StringAssert.Contains(vertexGlsl, "out vec2 me_io0;");
+            StringAssert.Contains(vertexGlsl, "layout(location = 0) in vec2");
+            StringAssert.Contains(vertexGlsl, "gl_Position.z = 2.0 * gl_Position.z - gl_Position.w;", "depth from [0, 1] to [-1, 1]");
+            StringAssert.Contains(vertexGlsl, "gl_Position.y = -gl_Position.y;", "row 0 of every framebuffer object is the target's top");
         }
         finally { scratch.Delete(recursive: true); }
     }
