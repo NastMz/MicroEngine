@@ -25,34 +25,77 @@ public static class Shaders
     public static string DxcVersion => Dxc("--version").Trim();
 
     /// <summary>
-    /// Compiles every <c>*.vert.hlsl</c> and <c>*.frag.hlsl</c> directly in <paramref name="source"/> into
-    /// <paramref name="output"/>. With <paramref name="check"/> nothing is written and <see cref="BuildResult.Written"/> lists the
-    /// files that are missing or differ.
+    /// Compiles every <c>*.vert.hlsl</c> and <c>*.frag.hlsl</c> directly in <paramref name="source"/>, every shader graph
+    /// file (<c>*.shadergraph.json</c>) there, and the graphs the game assembly <paramref name="assembly"/> declares
+    /// (<see cref="ShaderGraphSources.ReadAssembly"/>), into <paramref name="output"/>: <c>name.frag.shader</c> for a
+    /// graph named <c>name</c>. With <paramref name="check"/> nothing is written and <see cref="BuildResult.Written"/>
+    /// lists the files that are missing or differ.
     /// </summary>
-    /// <exception cref="CliException">Not on Windows, no HLSL file, or a compilation error (the message is DXC's).</exception>
-    public static BuildResult Compile(string source, string output, bool check)
+    /// <exception cref="CliException">Not on Windows x64, nothing to compile, a graph with errors (its diagnostics), two sources of one file, or a compilation error (the message is DXC's).</exception>
+    public static BuildResult Compile(string source, string output, bool check, string? assembly = null)
+    {
+        RequireHost();
+        var files = Directory.Exists(source) ? Directory.GetFiles(source, "*.hlsl").Where(f => StageOf(f) is not null).Order(StringComparer.Ordinal).ToList() : [];
+        var graphs = ShaderGraphSources.ReadFolder(source).Concat(assembly is null ? [] : ShaderGraphSources.ReadAssembly(assembly)).ToList();
+        if (files.Count == 0 && graphs.Count == 0)
+            throw new CliException(Directory.Exists(source) || assembly is not null
+                ? $"nothing to compile: no *.vert.hlsl, *.frag.hlsl or *{(global::MicroEngine.Shaders.ShaderGraphFormat.FileExtension)} file in {source}{(assembly is null ? "" : ", and no public static ShaderGraph in " + Path.GetFileName(assembly))}."
+                : $"no shader folder {source}.", 2);
+        var origins = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in files) origins[Path.GetFileNameWithoutExtension(file) + CompiledShader.FileExtension] = Path.GetFileName(file);
+        foreach (var (graph, origin) in graphs)
+        {
+            var errors = graph.Validate().Where(d => d.IsError).ToList();
+            if (errors.Count > 0)
+                throw new CliException($"{origin}: the shader graph '{graph.Name}' has {errors.Count} error(s):\n" + string.Join("\n", errors.Select(e => "  " + e)), 1);
+            string name = Path.GetFileNameWithoutExtension(global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph)) + CompiledShader.FileExtension;
+            if (!origins.TryAdd(name, origin))
+                throw new CliException($"{origin} and {origins[name]} both compile to {name}: give one of them another name.", 2);
+        }
+        var written = new List<string>();
+        var unchanged = new List<string>();
+        if (!check) Directory.CreateDirectory(output);
+        void Store(string fileName, CompiledShader shader)
+        {
+            string target = Path.Combine(output, fileName);
+            byte[] bytes = shader.ToBytes();
+            if (Same(target, bytes)) { unchanged.Add(target); return; }
+            if (!check) File.WriteAllBytes(target, bytes);
+            written.Add(target);
+        }
+        foreach (var file in files) Store(Path.GetFileNameWithoutExtension(file) + CompiledShader.FileExtension, CompileFile(file));
+        foreach (var (graph, _) in graphs) Store(Path.GetFileNameWithoutExtension(global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph)) + CompiledShader.FileExtension, CompileGraph(graph));
+        return new BuildResult(written, unchanged);
+    }
+
+    /// <summary>
+    /// Compiles a shader graph: its HLSL (<see cref="global::MicroEngine.Shaders.ShaderGraphHlsl.Generate"/>) written to a scratch folder
+    /// under the graph's file name, then compiled as <see cref="CompileFile"/> compiles a file of the game's.
+    /// </summary>
+    /// <exception cref="global::MicroEngine.Shaders.ShaderGraphException">The graph has errors.</exception>
+    public static CompiledShader CompileGraph(global::MicroEngine.Shaders.ShaderGraph graph)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        string hlsl = global::MicroEngine.Shaders.ShaderGraphHlsl.Generate(graph);
+        string scratch = Path.Combine(Path.GetTempPath(), "microengine-graph-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(scratch);
+        try
+        {
+            string file = Path.Combine(scratch, global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph));
+            File.WriteAllText(file, hlsl);
+            return CompileFile(file);
+        }
+        finally { Directory.Delete(scratch, recursive: true); }
+    }
+
+    /// <summary>Stops on a machine the tool cannot compile shaders on, saying why.</summary>
+    private static void RequireHost()
     {
         if (!OperatingSystem.IsWindows())
             throw new CliException("compiling shaders needs Windows: DXC comes from the Microsoft.Direct3D.DXC package, which carries Windows binaries only. Compile on Windows and commit the .shader files; games load them on every platform.", 3);
         // The tool carries SPIRV-Cross for win-x64 only (natives/spirv-cross, issue #279).
         if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
             throw new CliException("compiling shaders needs 64-bit x64 Windows: the tool carries SPIRV-Cross for win-x64 only. Compile on an x64 Windows machine and commit the .shader files; games load them on every platform.", 3);
-        if (!Directory.Exists(source)) throw new CliException($"no shader folder {source}.", 2);
-        var files = Directory.GetFiles(source, "*.hlsl").Where(f => StageOf(f) is not null).Order(StringComparer.Ordinal).ToList();
-        if (files.Count == 0) throw new CliException($"no *.vert.hlsl or *.frag.hlsl file in {source}.", 2);
-        var written = new List<string>();
-        var unchanged = new List<string>();
-        if (!check) Directory.CreateDirectory(output);
-        foreach (var file in files)
-        {
-            var shader = CompileFile(file);
-            string target = Path.Combine(output, Path.GetFileNameWithoutExtension(file) + CompiledShader.FileExtension);
-            byte[] bytes = shader.ToBytes();
-            if (Same(target, bytes)) { unchanged.Add(target); continue; }
-            if (!check) File.WriteAllBytes(target, bytes);
-            written.Add(target);
-        }
-        return new BuildResult(written, unchanged);
     }
 
     /// <summary>Compiles one HLSL file (its name ends in <c>.vert.hlsl</c> or <c>.frag.hlsl</c>).</summary>

@@ -20,7 +20,7 @@ namespace MicroEngine.Cli
               package <target>      build a package for players: windows, linux, macos, android, ios, ios-simulator, web
               info                  show the game's identity and what each target needs from it
               doctor [target]       check this machine's tools for every target (or one)
-              shaders               compile the game's HLSL shaders ahead of time (Shaders/ to Content/shaders/)
+              shaders               compile the game's HLSL shaders and shader graphs ahead of time (to Content/shaders/)
               content <action>      check the content folder, write its names as C# constants, or pack an atlas
               version               print the tool's version
 
@@ -77,15 +77,20 @@ namespace MicroEngine.Cli
             ["info"] = "Usage: microengine info [--project P]\n\nShows the identity the project declares and whether each target can use it.",
             ["doctor"] = "Usage: microengine doctor [target]\n\nChecks the tools each target needs on this machine and says how to install what is missing.",
             ["shaders"] = """
-                Usage: microengine shaders [--project P] [--source DIR] [--out DIR] [--check]
+                Usage: microengine shaders [--project P] [--source DIR] [--out DIR] [--assembly DLL] [--check]
 
                 Compiles every *.vert.hlsl and *.frag.hlsl in the game's Shaders folder (or --source) into .shader files in
-                Content/shaders (or --out): DXIL for Direct3D 12 and SPIR-V for Vulkan (DXC), MSL for Metal (SPIRV-Cross),
-                and the resource counts the device needs. Entry point main, shader model 6.0, SDL_GPU register spaces
+                Content/shaders (or --out): DXIL for Direct3D 12 and SPIR-V for Vulkan (DXC), MSL for Metal and GLSL ES
+                for WebGL 2 (SPIRV-Cross), and the resource counts and parameter names the device and materials need.
+                Shader graphs compile the same way: each *.shadergraph.json file in the folder, and with --assembly the
+                graphs the built game declares as public static ShaderGraph fields or properties (name.frag.shader for
+                a graph named name). A game with <MicroEngineShaderGraphs>true</MicroEngineShaderGraphs> runs this
+                after each build. Entry point main, shader model 6.0, SDL_GPU register spaces
                 (vertex uniforms in space1; fragment textures and samplers in space2, uniforms in space3). Commit the
                 .shader files: games load them on every platform and never compile at run time.
 
-                --check   write nothing; fail (exit code 1) when a .shader file is missing or differs from its source
+                --assembly  the game's built assembly, whose shader graphs are compiled too
+                --check     write nothing; fail (exit code 1) when a .shader file is missing or differs from its source
 
                 Needs Windows x64: DXC comes from Microsoft's Microsoft.Direct3D.DXC package (its own licence terms), which
                 has Windows binaries only. The tool restores that package into the NuGet packages folder on first use;
@@ -238,7 +243,7 @@ namespace MicroEngine.Cli
 
         private static int CompileShaders(Options o)
         {
-            string? sourceOption = o.Get("source"), outOption = o.Get("out"), projectOption = o.Get("project");
+            string? sourceOption = o.Get("source"), outOption = o.Get("out"), projectOption = o.Get("project"), assemblyOption = o.Get("assembly");
             bool check = o.Has("check");
             o.RejectUnknown("shaders");
             string source, output;
@@ -249,7 +254,7 @@ namespace MicroEngine.Cli
                 source = Path.GetFullPath(sourceOption ?? Path.Combine(directory, "Shaders"));
                 output = Path.GetFullPath(outOption ?? Path.Combine(directory, "Content", "shaders"));
             }
-            var result = Shaders.Compile(source, output, check);
+            var result = Shaders.Compile(source, output, check, assemblyOption is null ? null : Path.GetFullPath(assemblyOption));
             foreach (var file in result.Written) Console.WriteLine(check ? $"out of date: {file}" : $"wrote {file}");
             Console.WriteLine($"shaders: {result.Written.Count} {(check ? "out of date" : "written")}, {result.Unchanged.Count} unchanged ({Shaders.DxcVersion.Split('\n')[0].Trim()})");
             return check && result.Written.Count > 0 ? 1 : 0;

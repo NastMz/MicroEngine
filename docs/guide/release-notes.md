@@ -41,6 +41,11 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **Graphs as files.** `ShaderGraphFormat` writes a graph as `*.shadergraph.json` and reads it back: the same bytes
   for the same graph, inputs and properties in name order, a format version, editor data (node positions, comments,
   metadata) kept, unknown fields refused by name, comments and trailing commas accepted in hand-written files.
+- **Compiled at each build, loaded by the graph.** `microengine shaders` compiles the `*.shadergraph.json` files in
+  `Shaders` and, with `--assembly`, the public static `ShaderGraph` fields and properties of the game's assembly. With
+  `<MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>` a game's build runs it (x64 Windows; elsewhere the build
+  uses the committed files), and `Assets.Material(graph)` loads the compiled file with the graph's defaults set and
+  refuses a file compiled from an older graph.
 
 ### Shaders in browsers
 

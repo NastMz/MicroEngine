@@ -61,7 +61,7 @@ the per-backend toolchain). ADR number 0088 (#279 takes 0087).
 | T2 | S3, S8 | inline | done | commit B (PR 2) |
 | T3 | S5, S7, S10 | inline | done | commit A (PR 1) |
 | T4 | S2, S11 | inline | done | commit B (PR 2) |
-| T5 | S5, S7, S9 | inline | pending | |
+| T5 | S5, S7, S9 | inline | done | commit C (PR 3) |
 | T6 | S6, S10, S11, S12 | inline | pending | |
 
 - T1 the model (`MicroEngine.Shaders`: types, graph, nodes, links, parameters, functions), the node catalog and
@@ -98,3 +98,13 @@ Route: inline for every task (no writer reason: one behaviour chain, each task d
   0 and texture parameters after it. Delivery: four chained pull requests (library core; format and builder; build
   integration; sample and documentation); the library is one behaviour chain, and the catalog is mostly data, so the
   first slice is larger than the 400-line heuristic.
+- L5 (2026-12-06) T5 evidence: `ShaderGraphSources` reads `*.shadergraph.json` files and the public static graphs of a
+  game assembly loaded in a collectible context (each graph copied through the game's own `ShaderGraphFormat`, so the
+  game and the tool may carry different library versions); `microengine shaders --assembly` compiles them, refuses a
+  graph with errors (its diagnostics) and two sources of one file. `MicroEngineShaderGraphs` runs it after each build
+  on Windows, incrementally (stamp in the intermediate folder) and copies the files to the output; checked on a
+  scratch game: first build compiles and copies, second skips, a missing tool fails with ME0021 (exit 9009). The first
+  run found the stamp folder was never created (MSB3371); fixed with `MakeDir`. `AssetCache.Material(graph)` loads
+  `shaders/<name>.frag.shader`, sets defaults once per material and refuses a file without a parameter the graph
+  declares. Tests: MicroEngine.Tests 2 new (Debug run shows 6 allocation tests failing in Debug only; Release passes
+  them), Cli.Tests 186 pass, Shaders.Tests 49 pass.

@@ -262,7 +262,7 @@ public sealed class AssetCache : IDisposable
 
     /// <summary>
     /// The compiled shader file at <paramref name="path"/> (written by <c>microengine shaders</c>), parsed once and
-    /// shared. A material needs only <see cref="Material"/>; this is the file itself, for a game that creates shaders
+    /// shared. A material needs only <see cref="Material(string, MaterialFallback)"/>; this is the file itself, for a game that creates shaders
     /// on the graphics device.
     /// </summary>
     /// <exception cref="AssetLoadException">The file is missing, wrongly cased or not a compiled shader this engine reads.</exception>
@@ -280,6 +280,57 @@ public sealed class AssetCache : IDisposable
     /// <exception cref="AssetLoadException">The file is missing, wrongly cased, not a compiled shader, or not a fragment shader.</exception>
     public Material2D Material(string path, MaterialFallback fallback = default) =>
         _scope.Acquire<Material2D>(MaterialKey(path, fallback));
+
+    /// <summary>
+    /// The material of a shader graph: the compiled file <c>shaders/Name.frag.shader</c> that <c>microengine shaders</c>
+    /// wrote for <paramref name="graph"/> (a game with <c>MicroEngineShaderGraphs</c> gets it at each build), checked
+    /// against the graph's parameters, with each parameter's default set when the material is created. Otherwise it is
+    /// <see cref="Material(string, MaterialFallback)"/>: shared, released with its scope, set by the names the graph gives.
+    /// </summary>
+    /// <param name="graph">The graph, as the game declares it.</param>
+    /// <param name="fallback">What the material's draws become where shaders cannot run; plain draws by default.</param>
+    /// <exception cref="AssetLoadException">The compiled file is missing or is not a fragment shader.</exception>
+    /// <exception cref="InvalidOperationException">The compiled file lacks a parameter the graph declares: it was compiled from an older graph; build again.</exception>
+    public Material2D Material(Shaders.ShaderGraph graph, MaterialFallback fallback = default)
+    {
+        ArgumentNullException.ThrowIfNull(graph);
+        string path = $"shaders/{Path.GetFileNameWithoutExtension(Shaders.ShaderGraphHlsl.FileName(graph))}{Graphics.Devices.CompiledShader.FileExtension}";
+        var material = Material(path, fallback);
+        lock (s_graphDefaults)
+        {
+            if (s_graphDefaults.TryGetValue(material, out _)) return material;
+            ApplyGraph(material, graph, path);
+            s_graphDefaults.Add(material, graph);
+        }
+        return material;
+    }
+
+    // Materials whose graph defaults are set: a shared material keeps what the game set on it afterwards.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Material2D, Shaders.ShaderGraph> s_graphDefaults = [];
+
+    private static void ApplyGraph(Material2D material, Shaders.ShaderGraph graph, string path)
+    {
+        if (material.Reflection is not { } reflection) return;
+        foreach (var parameter in graph.MaterialParameters())
+        {
+            bool texture = parameter.Type == Shaders.ShaderType.Texture2D;
+            bool present = texture || reflection.TryGetUniform(parameter.Name, out _, out _);
+            if (!present)
+                throw new InvalidOperationException($"{path} has no parameter '{parameter.Name}', which the shader graph '{graph.Name}' declares: the file was compiled from an older version of the graph. Build the game again (or run microengine shaders) to compile it.");
+            if (texture || parameter.Default is not { Length: > 0 } value) continue;
+            float At(int i) => value.Length == 1 ? value[0] : value[i];
+            switch (Shaders.ShaderTypes.Components(parameter.Type))
+            {
+                case 1: material.Set(parameter.Name, At(0)); break;
+                case 2: material.Set(parameter.Name, new Vector2(At(0), At(1))); break;
+                case 3: material.Set(parameter.Name, new Vector3(At(0), At(1), At(2))); break;
+                case 4: material.Set(parameter.Name, new Vector4(At(0), At(1), At(2), At(3))); break;
+                case 16:
+                    material.Set(parameter.Name, new Matrix4x4(At(0), At(1), At(2), At(3), At(4), At(5), At(6), At(7), At(8), At(9), At(10), At(11), At(12), At(13), At(14), At(15)));
+                    break;
+            }
+        }
+    }
 
     /// <summary>
     /// A render target of <paramref name="width"/> x <paramref name="height"/> pixels that this scope owns: a picture to
@@ -624,7 +675,7 @@ public sealed class AssetPreloadList
     public AssetPreloadList Music(string path) => Add(AssetCache.PlainKey(Audio.AudioAssetLoaders.Music, path));
     /// <summary>A compiled shader file (<see cref="AssetCache.Shader"/>).</summary>
     public AssetPreloadList Shader(string path) => Add(AssetCache.PlainKey(GraphicsAssetLoaders.Shader, path));
-    /// <summary>A material from a compiled fragment shader (<see cref="AssetCache.Material"/>).</summary>
+    /// <summary>A material from a compiled fragment shader (<see cref="AssetCache.Material(string, MaterialFallback)"/>).</summary>
     public AssetPreloadList Material(string path, MaterialFallback fallback = default) => Add(AssetCache.MaterialKey(path, fallback));
     /// <summary>A render target (<see cref="AssetCache.RenderTarget"/>).</summary>
     public AssetPreloadList RenderTarget(string name, int width, int height, TextureFilter? filter = null) => Add(_assets.RenderTargetKey(name, width, height, filter));

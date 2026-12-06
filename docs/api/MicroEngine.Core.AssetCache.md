@@ -470,6 +470,41 @@ What the material's draws become where shaders cannot run; plain draws by defaul
 
 The file is missing, wrongly cased, not a compiled shader, or not a fragment shader.
 
+### <a id="MicroEngine_Core_AssetCache_Material_MicroEngine_Shaders_ShaderGraph_MicroEngine_Graphics_MaterialFallback_"></a> Material\(ShaderGraph, MaterialFallback\)
+
+The material of a shader graph: the compiled file <code>shaders/Name.frag.shader</code> that <code>microengine shaders</code>
+wrote for <code class="paramref">graph</code> (a game with <code>MicroEngineShaderGraphs</code> gets it at each build), checked
+against the graph's parameters, with each parameter's default set when the material is created. Otherwise it is
+[Material](MicroEngine.Core.AssetCache.md#MicroEngine_Core_AssetCache_Material_System_String_MicroEngine_Graphics_MaterialFallback_): shared, released with its scope, set by the names the graph gives.
+
+```csharp
+public Material2D Material(ShaderGraph graph, MaterialFallback fallback = default)
+```
+
+#### Parameters
+
+`graph` [ShaderGraph](MicroEngine.Shaders.ShaderGraph.md)
+
+The graph, as the game declares it.
+
+`fallback` [MaterialFallback](MicroEngine.Graphics.MaterialFallback.md)
+
+What the material's draws become where shaders cannot run; plain draws by default.
+
+#### Returns
+
+ [Material2D](MicroEngine.Graphics.Material2D.md)
+
+#### Exceptions
+
+ [AssetLoadException](MicroEngine.Core.AssetLoadException.md)
+
+The compiled file is missing or is not a fragment shader.
+
+ [InvalidOperationException](https://learn.microsoft.com/dotnet/api/system.invalidoperationexception)
+
+The compiled file lacks a parameter the graph declares: it was compiled from an older graph; build again.
+
 ### <a id="MicroEngine_Core_AssetCache_Music_System_String_"></a> Music\(string\)
 
 The music file at <code class="paramref">path</code> (OGG, MP3, WAV or a format registered in <code>AudioDecoders</code>), read whole and decoded while it plays; play
