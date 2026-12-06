@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The definitions' tests, through their public API, in a project that references the definitions assembly only (and
+       through it the kernel, the platform contracts, content and the scene world): no 2D layer and no core assembly, so
+       the 3D spike proves what a module without the 2D implementation can do (ThreeDimensionalModuleTests checks the
+       references). The game's component records use source-generated metadata, as a trimmed or NativeAOT game would. -->
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.4.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.4.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MicroEngine.Definitions/MicroEngine.Definitions.csproj" />
+  </ItemGroup>
+</Project>
