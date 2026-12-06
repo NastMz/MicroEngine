@@ -18,6 +18,8 @@ internal sealed record Manifest
     public BindingsSpec? Bindings { get; init; }
     /// <summary>C sources built next to the library and bound by the same generator (NATIVES-1 §6.4).</summary>
     public CompanionSpec? Companion { get; init; }
+    /// <summary>What the validation gates run besides the generic checks: smoke calls and the library's own tests (NATIVES-1 §6.5).</summary>
+    public TestsSpec? Tests { get; init; }
 
     /// <summary>The folder that holds native.json; set by <see cref="Load"/>.</summary>
     [JsonIgnore] public string Directory { get; init; } = "";
@@ -108,6 +110,11 @@ internal sealed record Manifest
         {
             if (Bindings is null) errors.Add("companion: a companion needs bindings.");
             companion.Validate(errors, this);
+        }
+        if (Tests is { } tests)
+        {
+            if (Bindings is null && tests.Smoke.Count > 0) errors.Add("tests.smoke: smoke calls need bindings.");
+            tests.Validate(errors, this);
         }
         return errors;
     }

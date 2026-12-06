@@ -23,6 +23,10 @@ internal static class Packer
             var output = Repository.Output(manifest.Name, rid);
             var problems = Checksums.Verify(output);
             if (problems.Count > 0) throw new NativesException($"{output}: missing or changed ({string.Join(", ", problems)}); run `natives build {manifest.Name} {rid}`.");
+            // The export gate runs wherever a package is made, so no path to a package skips it.
+            if (manifest.Bindings is null) continue;
+            var (mismatches, _) = Exports.Check(manifest, rid, output);
+            if (mismatches.Count > 0) throw new NativesException($"{manifest.Name} {rid}: the binary and the bindings disagree:\n  {string.Join("\n  ", mismatches)}");
         }
         var id = $"{manifest.Package.Id}.{family}";
         var project = Path.Combine(work, "pack", id);

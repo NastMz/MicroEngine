@@ -10,7 +10,12 @@ const string Usage = """
       natives build <library> [rid...]      make artifacts/natives/<library>/<rid> (all runtimes when none is named);
                                             official artifacts are extracted, the rest built; --force rebuilds
       natives key <library> <rid>           the cache key of a runtime (every input of its bytes)
-      natives verify <library> [rid...]     check made runtimes against their SHA256SUMS and current key
+      natives verify <library> [rid...] [--gates G,...]
+                                            the validation gates on made runtimes (natives/README.md): files (their
+                                            SHA256SUMS and current key) and exports (the binary against the imports)
+                                            by default; layout and smoke (a program run on the runtime: browser under
+                                            Node, browser-page in a browser) and tests (the library's own) when named;
+                                            a named gate that cannot run here fails
       natives pack <library> [--family F] [--version V] [--out DIR]
                                             one NuGet package per platform family from the made runtimes
       natives outdated [library...]         upstream tags newer than the pin that the update policy accepts
@@ -32,6 +37,7 @@ try
     var family = Option(rest, "--family");
     var version = Option(rest, "--version");
     var outDir = Option(rest, "--out");
+    var gates = Option(rest, "--gates");
     if (rest.FirstOrDefault(a => a.StartsWith("--", StringComparison.Ordinal)) is { } unknown) throw new NativesException($"unknown option {unknown}.");
     var work = Repository.Work();
     switch (command)
@@ -81,15 +87,10 @@ try
         {
             var manifest = Manifest.Find(Required(rest, "library"));
             var builder = new Builder(manifest, Toolchains.Load(), new Fetcher(work), work);
+            var verifier = new Verifier(manifest, Toolchains.Load(), builder, work);
             var failed = 0;
             foreach (var rid in rest.Count > 1 ? rest.Skip(1) : manifest.Runtimes.Keys)
-            {
-                var output = Repository.Output(manifest.Name, rid);
-                var problems = Checksums.Verify(output);
-                var current = problems.Count == 0 && Builder.IsCurrent(output, builder.Key(rid));
-                Console.WriteLine($"{manifest.Name} {rid}: {(problems.Count > 0 ? "changed or missing: " + string.Join(", ", problems) : current ? "ok" : "stale (the key changed)")}");
-                if (!current) failed++;
-            }
+                failed += verifier.Run(rid, Verifier.Parse(gates));
             return failed == 0 ? 0 : 1;
         }
         case "pack":

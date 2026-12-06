@@ -30,6 +30,11 @@ internal sealed record BindingsSpec
     /// <summary>Declarations the generator cannot bind (C macros and inline functions) and that are not ported, each with why.</summary>
     public List<Reasoned> NotBound { get; init; } = [];
     /// <summary>
+    /// Symbols a shared library exports that its API headers do not declare (entry points the platform calls, the
+    /// library's own internals), each with why; * matches any text. The export gate fails on any other unbound export.
+    /// </summary>
+    public List<Reasoned> PrivateExports { get; init; } = [];
+    /// <summary>
     /// Expressions that use the ported macros and inline functions, evaluated by a C program built from the same headers
     /// and by C# with the bindings; every ported name appears in one.
     /// </summary>
@@ -43,7 +48,7 @@ internal sealed record BindingsSpec
         if (Headers.Count == 0) errors.Add("bindings.headers is empty.");
         foreach (var path in new[] { Include, Api })
             if (path.Contains("..") || Path.IsPathRooted(path)) errors.Add($"bindings: '{path}' must be a relative path inside the sources.");
-        foreach (var (list, at) in new[] { (SkipHeaders, "skipHeaders"), (Defines, "defines"), (Exclude, "exclude"), (NotBound, "notBound") })
+        foreach (var (list, at) in new[] { (SkipHeaders, "skipHeaders"), (Defines, "defines"), (Exclude, "exclude"), (NotBound, "notBound"), (PrivateExports, "privateExports") })
         {
             foreach (var item in list)
                 if (string.IsNullOrWhiteSpace(item.Reason)) errors.Add($"bindings.{at}: {item.Name} has no reason.");

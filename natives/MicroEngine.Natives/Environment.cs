@@ -110,11 +110,12 @@ internal static class Shell
     }
 
     /// <summary>Runs a program and returns its exit code with its output and errors, interleaved as they came.</summary>
-    public static (int Code, string Output) Capture(string file, IEnumerable<string> args, string? cwd = null)
+    public static (int Code, string Output) Capture(string file, IEnumerable<string> args, string? cwd = null, IDictionary<string, string?>? env = null)
     {
         var info = new ProcessStartInfo(file) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true };
         foreach (var arg in args) info.ArgumentList.Add(arg);
         if (cwd is not null) info.WorkingDirectory = cwd;
+        if (env is not null) foreach (var (k, v) in env) info.Environment[k] = v;
         using var process = new Process { StartInfo = info };
         var text = new StringBuilder();
         void Append(object _, DataReceivedEventArgs e) { if (e.Data is not null) lock (text) text.Append(e.Data).Append('\n'); }

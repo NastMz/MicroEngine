@@ -39,8 +39,8 @@ Quoted fragments are the owner's words, verbatim (L1).
 | --- | --- | --- | --- | --- |
 | T0 | S9, S3, S6, S7 | inline | done | NATIVES-1 §4–§9, ADR 0084, ADR 0083 accepted; commit 4945e072 and the issue-number follow-up on `docs/sdl-1` |
 | T1 N1 #258 | S1, S5, S7 | inline | done | merged with #266 (main 8cac941f); see L3 |
-| T2 N2 #259 | S2, S3, S5 | inline | done locally; CI runs on its pull request | branch `feat/natives-n2`; see L4 |
-| T3 N3 #260 | S4, S5, S8 | inline | pending | |
+| T2 N2 #259 | S2, S3, S5 | inline | done | merged with #268; see L4, L4b |
+| T3 N3 #260 | S4, S5, S8 | inline | done locally; CI and platforms.yml run on its pull request | branch `feat/natives-n3`; see L5 |
 | T4 S1 #261 | S2, S4, S8 | inline | pending | |
 | T5 P1 #262 | S5, S6 | inline | pending | |
 | T6 U1 #263 | S5 | inline | pending | |
@@ -126,4 +126,45 @@ Quoted fragments are the owner's words, verbatim (L1).
   it with `--tool-path` into its work tree (on Windows the launcher is a `.cmd`). Seen working: install and a
   generation in the Linux container; `generate sdl --check` from a clean tool folder on Windows; driver and planner
   tests.
-- Next: T3 (#260): the owner handed its start to the triage session.
+- L5 (2026-12-05, from the triage session): NATIVES-N3 (#260), "native validation gates on every path": verify
+  exports against imports, struct sizes and offsets against the C# layouts, a smoke load on each runtime (desktop,
+  browser under Node and in a browser, Android and iOS through platforms.yml), the library's own tests, the release
+  path running the same validation as pull requests; "Done when each gate fails on a seeded defect and passes on SDL".
+  T3 on `feat/natives-n3`, from `feat/natives-n2`, then `main` once #268 merged.
+  Done: `natives verify <library> [rid...] --gates files,exports,layout,smoke,browser-page,tests` (default `files`
+  and `exports`); a gate named that cannot run on the machine fails with its reason. The driver reads PE, ELF, Mach-O
+  (universal files too) and static archives itself; imports are read from the generated bindings with Roslyn
+  (`[DllImport]`, `EntryPoint`, `[SupportedOSPlatform]`). A shared library's exports must each be bound, listed in
+  `coverage.md` or in the new `bindings.privateExports` (SDL: `JNI_OnLoad`, `SDL_DYNAPI_entry`, the GDK functions of
+  Xbox builds). One probe program per runtime prints the C# layouts and runs `tests.smoke`; the C side is
+  `_Static_assert`s of `sizeof`/`offsetof` compiled with the bindings' clang for the runtime's target, so no C program
+  has to run on the device. Hosts: desktop natively, browser under Node and in headless Chrome
+  (`natives/probe-page.mjs`), an Android APK on a device or emulator (adb, logcat), an iOS simulator app (`simctl
+  launch --console-pty`). `tests.suite`: the Linux recipe rebuilt with the suite's options in the container and its
+  command run; every runtime is either run or given a reason. `pack` runs the files and exports gates itself.
+  CI: the `runtime` job of `natives.yml` runs files and exports on every runtime, and layout, smoke and tests on
+  `linux-x64` and `browser-wasm` (browser-page too); `platforms.yml` gains `natives-android` (android-x64 on the
+  emulator) and `natives-apple` (osx-arm64 natively, iossimulator-arm64 in the simulator), through
+  `natives/verify-runtime.sh`. There is no native release workflow yet; a future one packs through `natives pack`,
+  which refuses a runtime whose files or exports fail. 11 new driver tests (37 in all) pass; the solution builds with
+  0 warnings.
+  Results on SDL 3.4.22, each gate with its seeded defect (run on Windows; Android on a local API 36 x86_64 emulator; the suite in Docker):
+
+  | Gate | Seeded defect: result | SDL: result |
+  | --- | --- | --- |
+  | exports | an import SDL does not export: FAILED on win-x64 and linux-x64 (1 missing); `JNI_OnLoad` removed from `privateExports`: FAILED (1 export unaccounted for) | ok on all 8 runtimes (win-x64: 1271 symbols, 1202 imports; browser archive and companion archive read) |
+  | layout | `SDL_Rect.w` as `long`: FAILED (C asserts `sizeof == 24` and `offsetof(h) == 16` fail) | ok: 120 structs, 828 field offsets on win-x64 (natively), browser-wasm (Node) and android-x64 (emulator, API 36) |
+  | smoke | `SDL_GetVersion()` expected 3004023: FAILED on win-x64 and browser-wasm | ok: 4 calls on win-x64 and android-x64, 5 (with the companion) on browser-wasm |
+  | browser-page | the same: FAILED in headless Chrome | ok: 5 calls in a page |
+  | tests | a suite command that runs no test (`-R ^no_such_test$ --no-tests=error`): FAILED (ctest exit code 8). Two weaker seeds passed and were set aside: `--timeout 0.01` and invalid `SDL_VIDEO_DRIVER`/`SDL_AUDIO_DRIVER` (SDL's tests set their own drivers) | ok: 25 of 25 of SDL's tests in the linux-x64 container |
+  | files | a changed `LICENSE.txt`: FAILED (SHA256SUMS) | ok after `natives build` (the key includes the driver's sources) |
+  | pack | an import SDL does not export: refused (exit 2) | packs |
+
+  Found by the gates: before `privateExports`, 5 to 7 exports per runtime were in no list; the Android probe first
+  aborted in SDL's `JNI_OnLoad`, which needs SDL's Java classes, so the probe now adds the runtime's `.aar` as the
+  package does (`AndroidLibrary`).
+  Not run: `natives.yml` and `platforms.yml` on GitHub (on the pull request, and platforms.yml by hand); the
+  iossimulator-arm64 and osx-arm64 hosts (no Mac here; they fail with their reason on Windows); android-arm64 and
+  ios-arm64 on a device (no device; their exports gate runs); the suite on any runtime but linux-x64 (each has its
+  reason in the manifest); an engine package calling these natives (#261).
+- Next: T4 (#261), the SDL migration.

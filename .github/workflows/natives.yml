@@ -5,10 +5,15 @@
 #   runtime   official artifacts downloaded and extracted, the rest built (Linux in the pinned container, the browser
 #             with the .NET workload's Emscripten); every download hash-checked; cached by `natives key` (every input of
 #             the runtime's bytes), a cache hit verified against SHA256SUMS and its key; uploaded as natives-<lib>-<rid>
+#             Validation gates (`natives verify --gates`, natives/README.md "Validation"): every runtime's files and its
+#             exports against the bindings' imports; where the Linux runner can run the runtime, the C# struct layouts
+#             against C, the manifest's smoke calls (linux-x64 natively, browser-wasm under Node and in Chrome) and the
+#             library's own test suite. Android, iOS and macOS run the same gates in platforms.yml.
 #   bindings  for each library with bindings: its C# bindings and coverage report regenerated from the pinned headers
 #             and compared with the committed ones (`natives generate --check`, which also fails the coverage gate),
 #             and its ported macros checked against a C program linked with the browser runtime (`natives values`)
-#   pack      one NuGet package per platform family and library, from runtimes whose SHA256SUMS still hold; kept as the
+#   pack      one NuGet package per platform family and library, from runtimes whose SHA256SUMS and exports still hold
+#             (`natives pack` runs both gates itself, so no path to a package skips them); kept as the
 #             workflow artifact natives-packages (7 days), never pushed anywhere; records the evidence of the check
 # All runtimes are made on Linux runners: official Apple artifacts are read with 7-Zip, nothing is compiled for Apple.
 # Nothing here publishes anything: the artifacts expire and no package is pushed.
@@ -78,14 +83,18 @@ jobs:
           echo "MICROENGINE_NATIVES_WORK=$RUNNER_TEMP/natives-work" >> "$GITHUB_ENV"
           echo "MICROENGINE_WEB_TOOLS=$RUNNER_TEMP/web-tools" >> "$GITHUB_ENV"
       # The browser toolchain is the .NET workload's Emscripten, installed by web/setup.sh (cached like the web jobs).
+      # The browser toolchain is also the layout gate's clang, which compiles the C side of each runtime's layouts.
       - uses: actions/cache@v4
-        if: matrix.toolchain == 'emscripten'
+        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64'
         with:
           path: ${{ runner.temp }}/web-tools
           key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
       - name: Web toolchain
-        if: matrix.toolchain == 'emscripten'
+        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64'
         run: bash web/setup.sh --no-sdl
+      - name: Browser for the page smoke test
+        if: matrix.rid == 'browser-wasm'
+        run: npm ci --prefix web/tests
       - name: Cache key
         id: key
         run: |
@@ -99,9 +108,18 @@ jobs:
           key: natives-${{ steps.key.outputs.key }}
       - name: Make
         run: dotnet "$RUNNER_TEMP/natives/natives.dll" build "${{ matrix.library }}" "${{ matrix.rid }}"
+      # Every runtime: its files and its exports. What this runner can run also runs its layouts, smoke calls and the
+      # library's tests (a runtime whose manifest gives no suite reports why); the others run in platforms.yml.
       - name: Verify
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
         run: |
-          dotnet "$RUNNER_TEMP/natives/natives.dll" verify "${{ matrix.library }}" "${{ matrix.rid }}"
+          case "${{ matrix.rid }}" in
+            linux-x64) gates=files,exports,layout,smoke,tests ;;
+            browser-wasm) gates=files,exports,layout,smoke,browser-page,tests ;;
+            *) gates=files,exports ;;
+          esac
+          dotnet "$RUNNER_TEMP/natives/natives.dll" verify "${{ matrix.library }}" "${{ matrix.rid }}" --gates "$gates" | tee -a "$GITHUB_STEP_SUMMARY"
           cd "artifacts/natives/${{ matrix.library }}/${{ matrix.rid }}"
           sha256sum -c SHA256SUMS > /dev/null
           {

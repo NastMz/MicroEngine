@@ -129,7 +129,7 @@ internal sealed class Generator(Manifest manifest, Toolchains toolchains, Builde
     /// <summary>What decides the generated code besides the headers: the generator and the compiler headers.</summary>
     public string Describe() => $"{toolchains.Bindings.Tool} {ToolVersion()}, clang builtin headers {Path.GetFileName(ResourceDirectory())}";
 
-    List<string> ClangArguments(BindingsTarget target, IEnumerable<string> includes) =>
+    internal List<string> ClangArguments(BindingsTarget target, IEnumerable<string> includes) =>
     [
         $"--target={target.Triple}", "-ffreestanding", "-std=c17", "-Wno-error=implicit-function-declaration",
         .. includes.Select(i => $"-I{Slash(i)}"),
@@ -172,7 +172,7 @@ internal sealed class Generator(Manifest manifest, Toolchains toolchains, Builde
             ?? throw new NativesException($"no clang builtin headers under {clang}.");
     }
 
-    string Clang => Path.Combine(toolchains.Emscripten.Packs().Sdk, "bin", OperatingSystem.IsWindows() ? "clang.exe" : "clang");
+    internal string Clang => Path.Combine(toolchains.Emscripten.Packs().Sdk, "bin", OperatingSystem.IsWindows() ? "clang.exe" : "clang");
 
     string ToolVersion() => toolchains.Bindings.Version;
 
