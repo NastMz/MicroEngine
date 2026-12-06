@@ -32,6 +32,12 @@ if(EMSCRIPTEN OR IOS)
 	target_link_libraries(me_box2d PRIVATE box2d)
 	# Both archives are outputs: build Box2D's with the layer.
 	add_dependencies(me_box2d box2d)
+	if(IOS)
+		# An iOS app reaches these functions through its own executable (dlsym), which exports only symbols that are
+		# not hidden: B2_API and ME_API are empty in a static build, so the hidden preset (Box2D's and ours) would make
+		# every function private.
+		set_target_properties(box2d me_box2d PROPERTIES C_VISIBILITY_PRESET default)
+	endif()
 else()
 	set(ME_STATIC OFF)
 	add_library(me_box2d SHARED me_box2d.c)
