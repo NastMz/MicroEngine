@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 The node catalog: every node type a graph may use, by category. It is the industry baseline of Unity's Shader
 Graph, Unreal's Material Editor and Godot's VisualShader for 2D materials: built-in inputs, constants and parameters, arithmetic and functions on

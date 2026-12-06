@@ -4,7 +4,7 @@
 
 Shader graphs: materials as typed graphs of nodes (a catalog of math, vector, matrix, logic, texture coordinate, texture, derivative, colour, noise and shape nodes), parameters a game sets by name, reusable functions, validation with a code, node and port for each problem, and the HLSL `microengine shaders` compiles into the formats every device runs.
 
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 ### Classes
 

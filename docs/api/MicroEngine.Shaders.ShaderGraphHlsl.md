@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 Turns a graph into the HLSL source of a 2D material's fragment shader, which <code>microengine shaders</code> compiles
 like any hand-written <code>*.frag.hlsl</code> (into DXIL, SPIR-V, MSL and GLSL ES, with the parameters' names reflected).

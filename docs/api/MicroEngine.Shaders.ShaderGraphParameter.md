@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A value or texture a game sets on the material by name (<code>Material2D.Set</code>, <code>Material2D.SetTexture</code>): the
 graph's <code>parameter</code> nodes read it. Its name is the one reflection finds in the compiled shader.

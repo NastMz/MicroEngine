@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 The type of a node's port: one [ShaderType](MicroEngine.Shaders.ShaderType.md), or [Dynamic](MicroEngine.Shaders.ShaderPortType.md#MicroEngine_Shaders_ShaderPortType_Dynamic) (a float or float vector that
 takes the widest float vector connected to the node's dynamic inputs, as Unity's "dynamic vector"; a float

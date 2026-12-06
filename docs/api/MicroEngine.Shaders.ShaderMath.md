@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 The node catalog as C# methods over the builder's values ([ShaderGraphBuilder](MicroEngine.Shaders.ShaderGraphBuilder.md)): each call adds one node
 of [ShaderNodes](MicroEngine.Shaders.ShaderNodes.md) and returns its output. Methods over vectors take a float, float2, float3 or float4;

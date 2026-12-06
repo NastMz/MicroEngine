@@ -46,6 +46,8 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   `<MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>` a game's build runs it (x64 Windows; elsewhere the build
   uses the committed files), and `Assets.Material(graph)` loads the compiled file with the graph's defaults set and
   refuses a file compiled from an older graph.
+- **A guide and an example.** [Shader graphs](shader-graphs.md) shows graphs from a tint and pulse to distortion and
+  compositing, the build setup and the node catalog; the examples' "Shader graphs" screen draws them.
 
 ### Shaders in browsers
 

@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 One node of a graph: a stable id, a node type from [ShaderNodes](MicroEngine.Shaders.ShaderNodes.md), what feeds its inputs (links to
 other nodes' outputs, or values), its properties (a swizzle's mask, a parameter's name, a blend mode) and where an

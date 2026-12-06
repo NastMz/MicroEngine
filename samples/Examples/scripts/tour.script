@@ -281,6 +281,11 @@
 6020 hold left 40
 6080 capture 47-level-as-data.png
 6086 press pause
-6100 quit
+6100 press down
+6110 press confirm
+6140 hold right 30
+6200 capture 48-shader-graphs.png
+6206 press pause
+6220 quit
 
 

@@ -70,6 +70,7 @@ public sealed class ExamplesGame : Game
         ("Effects and HUD numbers (one-shot clips)", g => new EffectsExample()),
         ("A duel (phases, pauses and kept time)", g => new PhasesExample()),
         ("A level as data (definitions)", g => new DefinitionsExample()),
+        ("Shader graphs (shaders in C#)", g => new ShaderGraphExample()),
 
 
     ];

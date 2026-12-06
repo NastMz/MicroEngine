@@ -43,7 +43,9 @@ public sealed class ShaderGraphSourcesTests
             Environment.SetEnvironmentVariable(GraphsOfAGame.BrokenVariable, null);
             var graphs = ShaderGraphSources.ReadAssembly(TestAssembly);
             CollectionAssert.AreEquivalent(new[] { "Tint", "Fade", "Extra" }.Select(m => "MicroEngine.Cli.Tests.GraphsOfAGame." + m).ToArray(),
-                graphs.Select(g => g.Origin).ToArray(), "public static fields and properties; the internal one is not read");
+                graphs.Select(g => g.Origin).Where(o => o.StartsWith("MicroEngine.Cli.Tests.GraphsOfAGame.", StringComparison.Ordinal)).ToArray(),
+                "public static fields and properties; the internal one is not read");
+            Assert.IsTrue(graphs.Any(g => g.Origin == "Examples.GraphLooks.Pulse"), "every public type is read (the examples' graphs are compiled into this assembly too)");
             var tint = graphs.Single(g => g.Graph.Name == "fixture-tint").Graph;
             Assert.AreEqual(ShaderGraphFormat.Write(GraphsOfAGame.Tint), ShaderGraphFormat.Write(tint), "the copy is the graph, node for node");
             Assert.AreSame(typeof(ShaderGraph), tint.GetType(), "the copy is the tool's own model, not the game context's");

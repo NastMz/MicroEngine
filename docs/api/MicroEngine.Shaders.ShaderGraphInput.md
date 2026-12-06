@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 What feeds an input: a link to an output ([Link](MicroEngine.Shaders.ShaderGraphInput.md#MicroEngine_Shaders_ShaderGraphInput_Link)) or a value ([Values](MicroEngine.Shaders.ShaderGraphInput.md#MicroEngine_Shaders_ShaderGraphInput_Values)).
 

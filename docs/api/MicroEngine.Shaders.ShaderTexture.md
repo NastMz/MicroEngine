@@ -4,7 +4,7 @@
 
 Namespace: [MicroEngine.Shaders](MicroEngine.Shaders.md)  
 Assembly: MicroEngine.Shaders.dll  
-Guide: [Render targets and shaders](../guide/render-targets-and-shaders.md#a-shader-of-your-own-water)  
+Guide: [Shader graphs](../guide/shader-graphs.md)  
 
 A texture (with its sampler) in a graph being built: the draw's ([MainTexture](MicroEngine.Shaders.ShaderGraphBuilder.md#MicroEngine_Shaders_ShaderGraphBuilder_MainTexture)) or a parameter.
 
