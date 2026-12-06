@@ -3,6 +3,9 @@
 #             backend's tests on Windows, Linux, macOS and in Chrome (the determinism promise included) and the package
 #             check (artifacts sdk-box2d-natives-box2d-<rid>); the SDK packs only when all of it passed
 #   natives   SDL's packages (natives.yml without its gates), which MicroEngine.Native.SDL3 depends on
+#   spirv-cross  SPIRV-Cross's package, which the microengine tool restores and carries (the tool's own runtimes; the
+#             package itself is not part of the feed). TEMPORARY (issue #279): win-x64 only until shader compiling is
+#             cross-platform
 #   pack      every SDK package (dotnet pack MicroEngine.slnx), MicroEngine.Raylib with the web raylib, and
 #             MicroEngine.Physics.Box2D with those natives; with SDL's packages, the feed is an artifact
 #   external  sdk/tests/external.mjs on Windows, Linux and macOS: install microengine and the template from that feed into
@@ -71,9 +74,22 @@ jobs:
       apple: false
       prefix: sdk-sdl
 
+  # SPIRV-Cross's package (natives/spirv-cross), which the microengine tool restores for `microengine shaders`.
+  # TEMPORARY (issue #279, SHADERS-XPLAT-1): SPIRV-Cross is built for win-x64 only until shader compiling is
+  # cross-platform; then it returns to every desktop runtime and this call stays as it is.
+  spirv-cross:
+    name: SPIRV-Cross package
+    uses: ./.github/workflows/natives.yml
+    with:
+      ref: ${{ inputs.ref || github.sha }}
+      gates: false
+      library: spirv-cross
+      apple: false
+      prefix: sdk-spirv-cross
+
   pack:
     name: Pack the SDK
-    needs: [box2d, natives]
+    needs: [box2d, natives, spirv-cross]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -103,6 +119,11 @@ jobs:
         with:
           name: sdk-sdl-packages
           path: artifacts/natives/packages
+      # SPIRV-Cross's package: restored by the tool, which carries its native library; not copied into the feed.
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-spirv-cross-packages
+          path: artifacts/natives/packages
       - name: Box2D natives in place
         run: |
           mkdir -p artifacts/natives/box2d
@@ -113,7 +134,7 @@ jobs:
           ALL: ${{ inputs.release || vars.MACOS_RUNNERS != 'off' }}
         run: |
           dotnet pack MicroEngine.slnx -c Release -o sdk-feed -p:MicroEngineRelease=true
-          cp artifacts/natives/packages/MicroEngine.Native.*.nupkg sdk-feed/
+          cp artifacts/natives/packages/MicroEngine.Native.SDL3*.nupkg sdk-feed/
           # The optional Box2D package packs only when asked; every runtime built must be in it, all of them for a release.
           dotnet pack src/MicroEngine.Physics.Box2D -c Release -o sdk-feed -p:MicroEngineRelease=true             -p:MicroEngineBox2DPackage=true -p:MicroEngineBox2DRequireNatives="$ALL"
           version=$(sed -n 's:.*<MicroEngineVersion>\(.*\)</MicroEngineVersion>.*:\1:p' Directory.Build.props)

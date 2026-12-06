@@ -85,8 +85,11 @@ public sealed class ArchitectureTests
         // The 3D path: the graphics contract, content (the mesh asset kind) and the scene world it draws.
         ["MicroEngine.Graphics3D"] = [Graphics, Content, Scene, Kernel, Platform],
         [Desktop] = [Core, Sdl, Raylib, Hosting, Kernel, Platform],
-        // The tool reads content as a game does (`microengine content`), Aseprite files included.
-        [Cli] = [Core, Kernel, Aseprite],
+        // SPIRV-Cross's generated bindings (natives/spirv-cross/bindings): no engine reference at all.
+        ["MicroEngine.Native.SpirvCross"] = [],
+        // The tool reads content as a game does (`microengine content`), Aseprite files included, and translates
+        // shaders with SPIRV-Cross (`microengine shaders`).
+        [Cli] = [Core, Kernel, Aseprite, "MicroEngine.Native.SpirvCross"],
     };
 
     private static string Repository()

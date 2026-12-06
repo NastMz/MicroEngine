@@ -42,7 +42,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | T2 N2 #259 | S2, S3, S5 | inline | done | merged with #268; see L4, L4b |
 | T3 N3 #260 | S4, S5, S8 | inline | done locally; CI and platforms.yml run on its pull request | branch `feat/natives-n3`; see L5 |
 | T4 S1 #261 | S2, S4, S8 | inline | done, record `odd/tasks/natives-s1.md` | `feat/natives-s1` |
-| T5 P1 #262 | S5, S6 | inline | pending | |
+| T5 P1 #262 | S5, S6 | inline | done locally; CI runs on its pull request | branch `feat/natives-p1`; see L8 |
 | T6 U1 #263 | S5 | inline | done locally; the watcher runs on GitHub only once merged (schedule and dispatch need the default branch) | branch `feat/natives-u1`; see L7 |
 | T7 B1 #264 | S6, S9 | inline | done locally; CI (Apple rows, Linux and macOS tests) runs on its pull request | branch `feat/natives-b1`; see L6 |
 
@@ -270,4 +270,37 @@ Quoted fragments are the owner's words, verbatim (L1).
   The planner gives a root `renovate.json` no checks (test added).
 - 2026-12-05: T4 (#261) implemented on `feat/natives-s1`: the engine calls SDL through `MicroEngine.Native.SDL3` and its
   four native packages; the record and its evidence are `odd/tasks/natives-s1.md`.
-- Next: T5 (#262).
+- L8 (2026-12-06, from the triage session): NATIVES-P1 (#262), SPIRV-Cross as the pipeline's second library case,
+  replacing `Silk.NET.SPIRV.Cross` in `microengine shaders`; done when the command's output is byte-identical before
+  and after. Owner's decision, via the triage session: "Owner's decision for NATIVES-P1: option (A). Build
+  spirv-cross for win-x64 only, and add one natives.yml call with `library: spirv-cross` to checks.yml and sdk.yml.
+  The owner calls this a TEMPORARY patch to unblock P1, not the target. Shader compiling has to become
+  cross-platform. That is tracked in NastMz/MicroEngine#279 (SHADERS-XPLAT-1)." The blocker it settles: the
+  workflows pack with `apple: false`, which skips a family with Apple-built rows, and the driver and workflows were
+  to change only in data. Done on `feat/natives-p1`:
+  - `natives/spirv-cross/native.json`: upstream tag `vulkan-sdk-1.3.296.0`, commit `65d73934` (the commit Silk.NET
+    2.22's submodule pins, so the output matches), `win-x64` only (MSVC, static CRT, no msvcp/vcruntime imports);
+    the linux-x64 and osx recipes stay commented in the manifest under a TEMPORARY #279 note, not yet run through the
+    gates. Bindings: 367 declarations, 294 bound, 73 not bound with a reason (`SPVC_MAKE_MSL_VERSION` among them:
+    `values` needs an Emscripten runtime this library has none of; the caller writes `2 * 10000 + 1 * 100`).
+  - `Shaders.cs` on the generated API; the tool references the bindings project and
+    `MicroEngine.Native.SpirvCross.Desktop`. Windows on Arm had Silk's win-arm64 native and now stops with exit code
+    3 (the command already needed Windows for DXC); `cli.md`, `render-targets-and-shaders.md` and the release notes
+    say so. Part of #279.
+  - CI: `checks.yml`, `sdk.yml` and `platforms.yml` each gain a **SPIRV-Cross package** job (`library: spirv-cross`,
+    `gates: false`, `apple: false`), each with a TEMPORARY #279 comment; .NET jobs download `<prefix>-*-packages`;
+    `sdk.yml` copies only SDL's packages into `sdk-feed`. `changes.mjs` plans dotnet, windows, sdk and natives for the
+    manifest and its bindings.
+  Evidence: the Silk build and the new build compiled the 14 HLSL files of five folders (SdlGpu, Graphics2D,
+  Graphics3D, tests/Shared, samples/Examples): identical SHA-256 for every `.shader`, and `--check` against the
+  committed files exits 0 in all five. Gates on win-x64: files, exports (169 imports, 0 missing), layout (17 structs,
+  85 offsets), smoke (`spvc_get_version` equals the header's 0.64.0). `natives check` ok; driver tests 52 pass; CLI
+  tests pass; `node --test .github/scripts/` 62 pass; actionlint clean; the packed tool holds the SpirvCross
+  assembly and `runtimes/win-x64/native/spirv-cross-c-shared.dll` and no Silk. Not run: `generate --check` on
+  Windows (line-ending false positive); the CI jobs (they run on the pull request).
+- L8b (2026-12-06): the first CI run of #280 failed in `spirv-cross win-x64`: `natives.yml` runs the `tests` gate on
+  win-x64, and the driver accepted no `tests.suite` without a Linux-container runtime. The user chose a small driver
+  change: a suite may list no `runtimes` and no `command` when every runtime is in `notRun` with its reason
+  (`TestsSpec`, test `A_suite_may_run_nowhere_when_every_runtime_says_why`, RED then GREEN; driver tests 53 pass).
+  The manifest declares win-x64 as not run, with #279; locally the `tests` gate reports that reason.
+- Next: once #279 (SHADERS-XPLAT-1) lands, SPIRV-Cross goes back to every desktop runtime (see L8).

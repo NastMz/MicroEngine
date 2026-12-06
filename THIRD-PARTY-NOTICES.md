@@ -50,8 +50,7 @@ shaders, never the compilers.
 
 | Component | Use | Licence | Copyright |
 | --- | --- | --- | --- |
-| Silk.NET.SPIRV.Cross 2.22.0, Silk.NET.SPIRV 2.22.0, Silk.NET.Core 2.22.0 | C# bindings for SPIRV-Cross | MIT | Copyright (c) 2021- .NET Foundation and Contributors |
-| SPIRV-Cross (native, Silk.NET.SPIRV.Cross.Native 2.22.0) | SPIR-V to MSL translation and resource reflection | Apache License 2.0 | Copyright 2015-2021 Arm Limited and contributors |
+| SPIRV-Cross vulkan-sdk-1.3.296.0 | SPIR-V to MSL and GLSL ES translation and resource reflection; its C API (`spirv-cross-c-shared`) built from SPIRV-Cross's sources for x64 Windows (for now: issue #279), shipped in the `MicroEngine.Native.SpirvCross.Desktop` package | Apache License 2.0 | Copyright 2015-2021 Arm Limited and contributors |
 
 ## Optional text shaping
 

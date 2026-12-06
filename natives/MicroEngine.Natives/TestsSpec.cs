@@ -20,8 +20,11 @@ internal sealed record TestsSpec
                 if (!manifest.Runtimes.ContainsKey(rid)) errors.Add($"tests.smoke: {manifest.Name} has no runtime {rid}.");
         }
         if (Suite is not { } suite) return;
-        if (suite.Command.Count == 0) errors.Add("tests.suite.command is empty.");
-        if (suite.Runtimes.Count == 0) errors.Add("tests.suite.runtimes is empty.");
+        // A library none of whose runtimes is built in the Linux container runs its suite nowhere: every runtime is
+        // in notRun with its reason, and there is no command.
+        if (suite.Runtimes.Count > 0 && suite.Command.Count == 0) errors.Add("tests.suite.command is empty.");
+        if (suite.Runtimes.Count == 0 && suite.Command.Count > 0)
+            errors.Add("tests.suite.command is given but tests.suite.runtimes is empty: list the runtimes it runs on.");
         foreach (var rid in suite.Runtimes)
         {
             if (!manifest.Runtimes.TryGetValue(rid, out var entry)) errors.Add($"tests.suite.runtimes: {manifest.Name} has no runtime {rid}.");
@@ -56,10 +59,11 @@ internal sealed record SmokeCall
 /// </summary>
 internal sealed record SuiteSpec
 {
-    public required List<string> Runtimes { get; init; }
+    /// <summary>The runtimes the suite runs on; empty when every runtime is in <see cref="NotRun"/>.</summary>
+    public List<string> Runtimes { get; init; } = [];
     /// <summary>The runtimes whose tests do not run here, each with why (every runtime is in one list or the other).</summary>
     public Dictionary<string, string> NotRun { get; init; } = [];
     public Dictionary<string, string> Options { get; init; } = [];
-    public required List<string> Command { get; init; }
+    public List<string> Command { get; init; } = [];
     public Dictionary<string, string> Environment { get; init; } = [];
 }

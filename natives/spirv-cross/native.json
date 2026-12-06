@@ -1,0 +1,92 @@
+{
+  // SPIRV-Cross (KhronosGroup), the SPIR-V to MSL and GLSL ES compiler and reflector of `microengine shaders`
+  // (src/MicroEngine.Cli/Shaders.cs). Build time only: the CLI ships it, games never do. SPIRV-Cross publishes no
+  // binaries, so every runtime is built from the pinned sources: its C API as one shared library
+  // (spirv-cross-c-shared), with every backend the C API offers. Windows only for now (see runtimes and issue #279).
+  "name": "spirv-cross",
+  "upstream": {
+    "repository": "https://github.com/KhronosGroup/SPIRV-Cross",
+    "version": "1.3.296.0",
+    "tag": "vulkan-sdk-1.3.296.0",
+    "commit": "65d7393430f6c7bb0c20b6d53250fe04847cc2ae",
+    "source": {
+      // GitHub's archive of the commit: the commit is in the URL and in the root folder's name.
+      "url": "https://github.com/KhronosGroup/SPIRV-Cross/archive/65d7393430f6c7bb0c20b6d53250fe04847cc2ae.tar.gz",
+      "sha256": "03b517a3d089aee034d5e1ab2d6064e5c2cdb72d250287998892526e2a390055",
+      "root": "SPIRV-Cross-65d7393430f6c7bb0c20b6d53250fe04847cc2ae"
+    },
+    "license": "LICENSE",
+    "updates": {
+      // SPIRV-Cross tags the commits the Vulkan SDK releases ship.
+      "tagPattern": "^vulkan-sdk-(\\d+)\\.(\\d+)\\.(\\d+)\\.(\\d+)$",
+      "note": "A new pin can change the MSL and GLSL ES `microengine shaders` writes: compile the repository's shaders again (tests/MicroEngine.Cli.Tests, ShadersTests) and commit what changed with the update."
+    }
+  },
+  "package": {
+    "id": "MicroEngine.Native.SpirvCross",
+    "description": "SPIRV-Cross's C API (spirv-cross-c-shared), built from SPIRV-Cross's sources. The microengine tool ships these files.",
+    "license": "Apache-2.0"
+  },
+  "runtimes": {
+    "win-x64": {
+      "build": {
+        "toolchain": "msvc",
+        // The C runtime linked in (/MT): the library is C++, and a machine without Visual C++'s redistributable runs it.
+        "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON",
+          "CMAKE_POLICY_DEFAULT_CMP0091": "NEW", "CMAKE_MSVC_RUNTIME_LIBRARY": "MultiThreaded" },
+        "outputs": { "spirv-cross-c-shared.dll": "Release/spirv-cross-c-shared.dll" }
+      }
+    }
+    // TEMPORARY (issue #279, SHADERS-XPLAT-1): win-x64 only for now. `microengine shaders` compiles on Windows only
+    // (DXC comes from a package with Windows binaries only), so SPIRV-Cross is never called elsewhere, and a desktop
+    // family without macOS runtimes is packed by every CI caller of natives.yml (they build with apple: false). Once
+    // #279 makes shader compiling cross-platform, SPIRV-Cross goes back to every desktop runtime with these recipes
+    // (written with win-x64's options; not yet run through the gates).
+    // "linux-x64": {
+    //   "build": {
+    //     "toolchain": "linux-container",
+    //     "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
+    //     "outputs": { "libspirv-cross-c-shared.so": "libspirv-cross-c-shared.so" }
+    //   }
+    // },
+    // "osx-arm64": {
+    //   "build": {
+    //     "toolchain": "apple",
+    //     "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
+    //     "outputs": { "libspirv-cross-c-shared.dylib": "libspirv-cross-c-shared.dylib" }
+    //   }
+    // },
+    // "osx-x64": {
+    //   "build": {
+    //     "toolchain": "apple",
+    //     "options": { "SPIRV_CROSS_SHARED": "ON", "SPIRV_CROSS_STATIC": "OFF", "SPIRV_CROSS_CLI": "OFF", "SPIRV_CROSS_ENABLE_TESTS": "OFF", "SPIRV_CROSS_SKIP_INSTALL": "ON" },
+    //     "outputs": { "libspirv-cross-c-shared.dylib": "libspirv-cross-c-shared.dylib" }
+    //   }
+    // }
+  },
+  "bindings": {
+    // Every declaration of the C API (spirv_cross_c.h) and of the SPIR-V enumerations it takes (spirv.h).
+    "namespace": "MicroEngine.Native.SpirvCross",
+    "class": "SpirvCross",
+    "library": "spirv-cross-c-shared",
+    "include": ".",
+    "headers": [ "spirv_cross_c.h" ],
+    "api": ".",
+    "skipHeaders": [
+      { "name": "GLSL.std.450.h", "reason": "The GLSL.std.450 extended instruction set, for SPIR-V producers and SPIRV-Cross's C++ sources; the C API neither includes nor takes it." }
+    ],
+    "notBound": [
+      { "name": "SPVC_MAKE_MSL_VERSION", "reason": "A function-like macro computing an MSL version number (major * 10000 + minor * 100 + patch). Not ported: `natives values` runs its C side with Emscripten, and this library has no browser runtime; a caller writes the arithmetic, as Shaders.cs does." }
+    ]
+  },
+  "tests": {
+    "smoke": [
+      { "cSharp": "((Func<long>)(() => { uint a, b, c; spvc_get_version(&a, &b, &c); return a == SPVC_C_API_VERSION_MAJOR && b == SPVC_C_API_VERSION_MINOR && c == SPVC_C_API_VERSION_PATCH ? 1 : 0; }))()", "value": 1, "note": "The loaded binary is the release whose headers the bindings were generated from, so the check holds across updates." }
+    ],
+    "suite": {
+      "notRun": {
+        "win-x64": "The driver runs test programs in the Linux container only, and no runtime is built there yet (issue #279); SPIRV-Cross's own suite also needs glslang and SPIRV-Tools. This runtime is checked by the export, layout and smoke gates and by `microengine shaders --check` over the committed shaders."
+      }
+    }
+  }
+}

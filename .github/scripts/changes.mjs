@@ -91,6 +91,9 @@ export const rules = [
   // checks and packs it; every .NET job restores it).
   { pattern: /^natives\/sdl\/bindings\/README\.md$/, checks: ['sdk'], why: 'SDL bindings package readme (shipped in the package)' },
   { pattern: /^natives\/sdl\//, checks: ['dotnet', 'windows', 'native', 'full', 'sdk', 'macos', 'mobile', 'web', 'natives'], why: 'SDL natives and bindings (every SDL platform)' },
+  // SPIRV-Cross's manifest and bindings: the shader compiler of the microengine tool (natives.yml makes and packs it,
+  // the .NET jobs restore it; the shaders tests, which compare the repository's compiled shaders, run on Windows).
+  { pattern: /^natives\/spirv-cross\/(native\.json|bindings\/)/, checks: ['dotnet', 'windows', 'sdk', 'natives'], why: 'SPIRV-Cross natives and bindings (the microengine tool\'s shader compiler)' },
   // A library's bindings folder is generated (its coverage report included): natives.yml regenerates and compares it.
   { pattern: /^natives\/[^/]+\/bindings\//, checks: ['dotnet', 'natives'], why: 'generated bindings and their coverage report (natives.yml compares them)' },
   { pattern: /^natives\/.*\.md$/i, checks: [], why: 'native pipeline documentation (not published)' },
