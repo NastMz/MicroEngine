@@ -347,8 +347,7 @@ public sealed class AchievementList : Widget
             if (_tracker.IsUnlocked(catalog[i].Id)) unlocked++;
         font.DrawShadowed(renderer, _title, new Vector2(panel.X + 8 * u, panel.Y + 6 * u), theme.Accent, theme.TextShadow, new Vector2(u));
         Span<char> count = stackalloc char[24];
-        count.TryWrite($"{unlocked}/{total}", out int written);
-        ReadOnlySpan<char> counted = count[..written];
+        ReadOnlySpan<char> counted = Ratio(count, unlocked, total);
         font.DrawShadowed(renderer, counted, new Vector2(panel.Right - 8 * u - font.MeasureWidth(counted), panel.Y + 6 * u), theme.Text, theme.TextShadow, new Vector2(u));
 
         // The window as the last update left it, kept inside the list as it is now; drawing changes nothing.
@@ -384,9 +383,7 @@ public sealed class AchievementList : Widget
         }
         bool progress = s.IsProgressive && !s.Unlocked && !state.Secret;
         Span<char> counted = stackalloc char[24];
-        int written = 0;
-        bool wrote = progress && counted.TryWrite($"{s.Progress}/{s.Goal}", out written);
-        ReadOnlySpan<char> label = wrote ? counted[..written] : s.Unlocked ? _unlocked : _locked;
+        ReadOnlySpan<char> label = progress ? Ratio(counted, s.Progress, s.Goal) : s.Unlocked ? _unlocked : _locked;
         float labelX = row.Right - 5 * u - font.MeasureWidth(label);
         font.DrawShadowed(r, label, new Vector2(labelX, row.Y + 3 * u), s.Unlocked ? theme.Accent : theme.Muted, theme.TextShadow, shadow);
         font.DrawShadowed(r, Fit(font, state.Secret ? _secret : s.Definition.Name, labelX - 6 * u - x), new Vector2(x, row.Y + 3 * u), s.Unlocked ? theme.Accent : theme.Text, theme.TextShadow, shadow);
@@ -397,6 +394,18 @@ public sealed class AchievementList : Widget
             r.FillRect(bar, theme.TextShadow);
             r.FillRect(bar with { Width = MathF.Round(bar.Width * s.Fraction) }, theme.Accent);
         }
+    }
+
+    /// <summary>
+    /// "<paramref name="count"/>/<paramref name="of"/>" written into <paramref name="buffer"/>. Each number is formatted
+    /// on its own: an interpolated string boxes its integers in code the JIT has not optimized (issue #274).
+    /// </summary>
+    private static ReadOnlySpan<char> Ratio(Span<char> buffer, int count, int of)
+    {
+        count.TryFormat(buffer, out int a);
+        buffer[a] = '/';
+        of.TryFormat(buffer[(a + 1)..], out int b);
+        return buffer[..(a + 1 + b)];
     }
 
     /// <summary><paramref name="text"/>, or its beginning and "..." when it is wider than <paramref name="width"/>; written into a buffer the list keeps.</summary>

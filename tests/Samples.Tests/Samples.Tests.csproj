@@ -4,6 +4,9 @@
   <PropertyGroup>
     <IsTestProject>true</IsTestProject>
     <IsPackable>false</IsPackable>
+    <!-- Every method is optimized from its first call, so AllocationAssert measures the code a warm game runs, not
+         unoptimized code that keeps boxes the optimizer removes (issue #274). -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />

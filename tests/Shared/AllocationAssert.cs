@@ -20,6 +20,10 @@ namespace MicroEngine.Testing;
 /// on every call, or on any regular fraction of calls, shows in every round, so the check fails on it; the collector's
 /// one-off count shows in one round at most and does not. A round needs enough calls for regular garbage to show in
 /// it.</para>
+/// <para>The projects that link this file turn tiered compilation off (<c>TieredCompilation</c> in each project file).
+/// With it on, a method first runs unoptimized and is recompiled optimized only after enough calls, later still while
+/// a parallel run keeps compiling new methods; unoptimized code keeps boxes the optimizer removes, so a check could
+/// measure garbage a warm game never makes (issue #274).</para>
 /// </remarks>
 internal static class AllocationAssert
 {
