@@ -196,12 +196,14 @@ test('scope: the project graph narrows the .NET tests and native captures to wha
   const box2dTests = 'tests/MicroEngine.Physics.Box2D.Tests/MicroEngine.Physics.Box2D.Tests.csproj';
   const graphicsTests = 'tests/MicroEngine.Graphics.Tests/MicroEngine.Graphics.Tests.csproj';
   const graphics3dTests = 'tests/MicroEngine.Graphics3D.Tests/MicroEngine.Graphics3D.Tests.csproj';
-  assert.deepEqual(scope(['src/MicroEngine.Graphics/Devices/Device.cs']), { tests: everyTest.filter(p => p !== box2dTests), games: 'all' },
+  // Levels as data reference the scene world, content, the platform contracts and the kernel only.
+  const definitionsTests = 'tests/MicroEngine.Definitions.Tests/MicroEngine.Definitions.Tests.csproj';
+  assert.deepEqual(scope(['src/MicroEngine.Graphics/Devices/Device.cs']), { tests: everyTest.filter(p => ![box2dTests, definitionsTests].includes(p)), games: 'all' },
     'the graphics contract reaches every test but the Box2D backend\'s');
   assert.deepEqual(scope(['src/MicroEngine/Core/GameRunner.cs']),
-    { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests, box2dTests].includes(p)), games: 'all' },
+    { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests, box2dTests, definitionsTests].includes(p)), games: 'all' },
     'the core reaches every test but those of the graphics contract, the 3D path and the Box2D backend, which do not reference it');
-  assert.deepEqual(scope(['src/MicroEngine.Physics/IPhysicsWorld2D.cs']), { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests].includes(p)), games: 'all' },
+  assert.deepEqual(scope(['src/MicroEngine.Physics/IPhysicsWorld2D.cs']), { tests: everyTest.filter(p => ![graphicsTests, graphics3dTests, definitionsTests].includes(p)), games: 'all' },
     'the physics contract reaches every test but the graphics contract\'s and the 3D path\'s');
   assert.deepEqual(scope(['web/tests/scenarios.json']), { tests: 'all', games: 'all' }, 'a file outside every project');
   assert.deepEqual(scope(['Directory.Build.props']), { tests: 'all', games: 'all' });
