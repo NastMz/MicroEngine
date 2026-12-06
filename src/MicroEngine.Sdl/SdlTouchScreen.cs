@@ -1,7 +1,7 @@
 using System.Numerics;
 using MicroEngine.Input;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Sdl;
 
@@ -137,10 +137,13 @@ internal sealed unsafe class SdlTouchScreen : ITouchScreen, IDisposable
     {
         if (_hapticTried) return _haptic;
         _hapticTried = true;
-        if (!OperatingSystem.IsAndroid() || !SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_HAPTIC)) return null;
-        using var haptics = SDL_GetHaptics();
-        if (haptics is null || haptics.Count == 0) return null;
-        var h = SDL_OpenHaptic(haptics[0]);
+        if (!OperatingSystem.IsAndroid() || !SDL_InitSubSystem(SDL_INIT_HAPTIC)) return null;
+        int count;
+        uint* haptics = SDL_GetHaptics(&count);
+        if (haptics is null) return null;
+        SDL_Haptic* h;
+        try { h = count == 0 ? null : SDL_OpenHaptic(haptics[0]); }
+        finally { SDL_free(haptics); }
         if (h == null) return null;
         if (!SDL_InitHapticRumble(h)) { SDL_CloseHaptic(h); return null; }
         return _haptic = h;
@@ -169,9 +172,9 @@ internal sealed unsafe class SdlOverlayCanvas(SDL_Renderer* sdl) : IOverlayCanva
             var created = SDL_CreateTexture(sdl, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC, image.Width, image.Height);
             if (created == null) return;
             var rgba = image.ToRgba();
-            fixed (byte* p = rgba) SDL_UpdateTexture(created, null, (nint)p, image.Width * 4);
+            fixed (byte* p = rgba) SDL_UpdateTexture(created, null, p, image.Width * 4);
             SDL_SetTextureScaleMode(created, SDL_ScaleMode.SDL_SCALEMODE_NEAREST);
-            SDL_SetTextureBlendMode(created, SDL_BlendMode.SDL_BLENDMODE_BLEND);
+            SDL_SetTextureBlendMode(created, SDL_BLENDMODE_BLEND);
             _images[image] = handle = (nint)created;
         }
         var texture = (SDL_Texture*)handle;
@@ -192,7 +195,7 @@ internal sealed unsafe class SdlOverlayCanvas(SDL_Renderer* sdl) : IOverlayCanva
 
     private void Draw(int count)
     {
-        SDL_SetRenderDrawBlendMode(sdl, SDL_BlendMode.SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
         fixed (SDL_Vertex* p = _vertices) SDL_RenderGeometry(sdl, null, p, count, null, 0);
     }
 
@@ -238,7 +241,7 @@ internal sealed unsafe class SdlOverlayCanvas(SDL_Renderer* sdl) : IOverlayCanva
     public void FillRect(RectF rect, Color color)
     {
         if (color.A == 0) return;
-        SDL_SetRenderDrawBlendMode(sdl, SDL_BlendMode.SDL_BLENDMODE_BLEND);
+        SDL_SetRenderDrawBlendMode(sdl, SDL_BLENDMODE_BLEND);
         SDL_SetRenderDrawColor(sdl, color.R, color.G, color.B, color.A);
         var r = new SDL_FRect { x = rect.X, y = rect.Y, w = rect.Width, h = rect.Height };
         SDL_RenderFillRect(sdl, &r);
@@ -252,7 +255,7 @@ internal sealed unsafe class SdlOverlayCanvas(SDL_Renderer* sdl) : IOverlayCanva
         SDL_SetRenderScale(sdl, scale, scale);
         SDL_SetRenderDrawColor(sdl, color.R, color.G, color.B, color.A);
         float x = center.X / scale - text.Length * 4, y = center.Y / scale - 4;
-        SDL_RenderDebugText(sdl, x, y, text);
+        fixed (byte* utf8 = SdlText.Utf8(text)) SDL_RenderDebugText(sdl, x, y, utf8);
         SDL_SetRenderScale(sdl, 1, 1);
     }
 }

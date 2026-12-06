@@ -1,7 +1,8 @@
 using System.Diagnostics;
-using SDL;
+using System.Runtime.InteropServices;
+using MicroEngine.Native.SDL3;
 using static P3Gpu.Gpu;
-using static SDL.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P3Gpu;
 
@@ -14,22 +15,37 @@ public static unsafe class PureGpu
     public static int Run(Options options)
     {
         var c = new Checks($"gpu/{options.Driver}");
-        var window = NotNull(SDL_CreateWindow($"P3 SDL_GPU {options.Driver}", Scene.Width, Scene.Height, options.Hidden ? SDL_WindowFlags.SDL_WINDOW_HIDDEN : 0), "SDL_CreateWindow");
-        // SDL_HINT_GPU_DRIVER, when set, wins over SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING; set both.
-        SDL_SetHint(SDL_HINT_GPU_DRIVER, options.Driver);
-        var props = SDL_CreateProperties();
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, options.Debug);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, options.LowPower);
-        SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, options.Driver);
-        var started = Stopwatch.StartNew();
-        var device = NotNull(SDL_CreateGPUDeviceWithProperties(props), $"SDL_CreateGPUDevice {options.Driver}");
-        SDL_DestroyProperties(props);
+        SDL_Window* window;
+        fixed (byte* title = System.Text.Encoding.UTF8.GetBytes($"P3 SDL_GPU {options.Driver}" + "\0"))
+            window = NotNull(SDL_CreateWindow(title, Scene.Width, Scene.Height, options.Hidden ? SDL_WINDOW_HIDDEN : 0), "SDL_CreateWindow");
+        SDL_GPUDevice* device;
+        Stopwatch started;
+        fixed (byte* driver = System.Text.Encoding.UTF8.GetBytes(options.Driver + "\0"))
+        fixed (byte* driverHint = SDL_HINT_GPU_DRIVER)
+        fixed (byte* dxil = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN)
+        fixed (byte* spirv = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN)
+        fixed (byte* msl = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN)
+        fixed (byte* debugMode = SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN)
+        fixed (byte* lowPower = SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN)
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING)
+        {
+            // SDL_HINT_GPU_DRIVER, when set, wins over SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING; set both.
+            SDL_SetHint(driverHint, driver);
+            var props = SDL_CreateProperties();
+            SDL_SetBooleanProperty(props, dxil, true);
+            SDL_SetBooleanProperty(props, spirv, true);
+            SDL_SetBooleanProperty(props, msl, true);
+            SDL_SetBooleanProperty(props, debugMode, options.Debug);
+            SDL_SetBooleanProperty(props, lowPower, options.LowPower);
+            SDL_SetStringProperty(props, name, driver);
+            started = Stopwatch.StartNew();
+            device = NotNull(SDL_CreateGPUDeviceWithProperties(props), $"SDL_CreateGPUDevice {options.Driver}");
+            SDL_DestroyProperties(props);
+        }
         var createMs = started.Elapsed.TotalMilliseconds;
         Report(device, createMs);
-        c.True("device", "SDL_GPU runs on the requested backend", SDL_GetGPUDeviceDriver(device) == options.Driver, SDL_GetGPUDeviceDriver(device) ?? "null");
+        var actualDriver = Marshal.PtrToStringUTF8((nint)SDL_GetGPUDeviceDriver(device));
+        c.True("device", "SDL_GPU runs on the requested backend", actualDriver == options.Driver, actualDriver ?? "null");
         if (!options.Hidden) Ok(SDL_ClaimWindowForGPUDevice(device, window), "SDL_ClaimWindowForGPUDevice");
 
         var mesh = new Mesh3D(device);
@@ -84,26 +100,39 @@ public static unsafe class PureGpu
     /// <summary>Observes which wins when SDL_HINT_GPU_DRIVER and SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING disagree.</summary>
     public static void HintPrecedence()
     {
-        SDL_SetHint(SDL_HINT_GPU_DRIVER, "direct3d12");
-        var props = SDL_CreateProperties();
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
-        SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, "vulkan");
-        var device = SDL_CreateGPUDeviceWithProperties(props);
-        SDL_DestroyProperties(props);
-        Console.WriteLine($"  OBSERVE hint=direct3d12, name property=vulkan -> {(device == null ? $"no device ({SDL_GetError()})" : SDL_GetGPUDeviceDriver(device))}");
-        if (device != null) SDL_DestroyGPUDevice(device);
-        SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+        fixed (byte* driverHint = SDL_HINT_GPU_DRIVER)
+        fixed (byte* dxil = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN)
+        fixed (byte* spirv = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN)
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING)
+        fixed (byte* direct3d12 = "direct3d12\0"u8)
+        fixed (byte* vulkan = "vulkan\0"u8)
+        {
+            SDL_SetHint(driverHint, direct3d12);
+            var props = SDL_CreateProperties();
+            SDL_SetBooleanProperty(props, dxil, true);
+            SDL_SetBooleanProperty(props, spirv, true);
+            SDL_SetStringProperty(props, name, vulkan);
+            var device = SDL_CreateGPUDeviceWithProperties(props);
+            SDL_DestroyProperties(props);
+            Console.WriteLine($"  OBSERVE hint=direct3d12, name property=vulkan -> {(device == null ? $"no device ({Marshal.PtrToStringUTF8((nint)SDL_GetError())})" : Marshal.PtrToStringUTF8((nint)SDL_GetGPUDeviceDriver(device)))}");
+            if (device != null) SDL_DestroyGPUDevice(device);
+            SDL_ResetHint(driverHint);
+        }
     }
 
     public static void Report(SDL_GPUDevice* device, double createMs)
     {
         var p = SDL_GetGPUDeviceProperties(device);
-        Console.WriteLine($"  device: driver={SDL_GetGPUDeviceDriver(device)} name=\"{SDL_GetStringProperty(p, SDL_PROP_GPU_DEVICE_NAME_STRING, "?")}\" " +
-                          $"driverName=\"{SDL_GetStringProperty(p, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, "?")}\" " +
-                          $"driverVersion=\"{SDL_GetStringProperty(p, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "?")}\" " +
-                          $"info=\"{SDL_GetStringProperty(p, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, "?")}\" " +
-                          $"shaderFormats={SDL_GetGPUShaderFormats(device)} created in {createMs:F0} ms");
+        fixed (byte* unknown = "?\0"u8)
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_NAME_STRING)
+        fixed (byte* driverName = SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING)
+        fixed (byte* driverVersion = SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING)
+        fixed (byte* driverInfo = SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING)
+            Console.WriteLine($"  device: driver={Marshal.PtrToStringUTF8((nint)SDL_GetGPUDeviceDriver(device))} name=\"{Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(p, name, unknown))}\" " +
+                              $"driverName=\"{Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(p, driverName, unknown))}\" " +
+                              $"driverVersion=\"{Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(p, driverVersion, unknown))}\" " +
+                              $"info=\"{Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(p, driverInfo, unknown))}\" " +
+                              $"shaderFormats=0x{SDL_GetGPUShaderFormats(device):X} created in {createMs:F0} ms");
     }
 
     private static void Present(SDL_GPUCommandBuffer* cmd, SDL_Window* window, SDL_GPUTexture* source)
@@ -126,7 +155,7 @@ public static unsafe class PureGpu
     {
         SDL_Event e;
         while (SDL_PollEvent(&e))
-            if (e.Type == SDL_EventType.SDL_EVENT_QUIT) return true;
+            if (e.type == (uint)SDL_EventType.SDL_EVENT_QUIT) return true;
         return false;
     }
 }
@@ -182,7 +211,7 @@ public sealed unsafe class Sprites2D : IDisposable
         _pipeline = NotNull(SDL_CreateGPUGraphicsPipeline(device, &info), "SDL_CreateGPUGraphicsPipeline sprite");
         SDL_ReleaseGPUShader(device, vertex);
         SDL_ReleaseGPUShader(device, fragment);
-        _vertices = CreateBuffer<SpriteVertex>(device, SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX, Scene.SpriteVertices(_sprites));
+        _vertices = CreateBuffer<SpriteVertex>(device, SDL_GPU_BUFFERUSAGE_VERTEX, Scene.SpriteVertices(_sprites));
         _opaque = CreateTexture(device, 4, 4, Scene.TexturePixels(SpriteTexture.Opaque));
         _half = CreateTexture(device, 4, 4, Scene.TexturePixels(SpriteTexture.Half));
         _sampler = PointClamp(device);
@@ -194,7 +223,7 @@ public sealed unsafe class Sprites2D : IDisposable
         var pass = SDL_BeginGPURenderPass(cmd, &colorInfo, 1, null);
         SDL_BindGPUGraphicsPipeline(pass, _pipeline);
         var ortho = Scene.Ortho;
-        SDL_PushGPUVertexUniformData(cmd, 0, (IntPtr)(&ortho), 64);
+        SDL_PushGPUVertexUniformData(cmd, 0, &ortho, 64);
         var binding = new SDL_GPUBufferBinding { buffer = _vertices };
         SDL_BindGPUVertexBuffers(pass, 0, &binding, 1);
         for (var i = 0; i < _sprites.Length; i++)

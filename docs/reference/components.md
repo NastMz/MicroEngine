@@ -9,7 +9,7 @@ the backend, a game, or the browser host.
 | Project | Kind | Responsibility | References |
 | --- | --- | --- | --- |
 | `src/MicroEngine` | Library | Backend-independent core: loop, scenes, input, graphics model, world, audio synthesis, UI, saves, achievements, headless platform | Nothing outside the .NET base library |
-| `src/MicroEngine.Sdl` | Library | SDL 3 backend (`SdlPlatform`, `SdlAudioDevice`): the default on Windows, Linux, macOS, Android and iOS, and the browser platform (`BrowserLauncher`, `BrowserPage`) | `MicroEngine`, NuGet `ppy.SDL3-CS`, `NVorbis` |
+| `src/MicroEngine.Sdl` | Library | SDL 3 backend (`SdlPlatform`, `SdlAudioDevice`): the default on Windows, Linux, macOS, Android and iOS, and the browser platform (`BrowserLauncher`, `BrowserPage`) | `MicroEngine`, `MicroEngine.Native.SDL3`, `NVorbis` |
 | `src/MicroEngine.Raylib` | Library | raylib backend (`RaylibPlatform`, `RaylibAudioDevice`), the alternative desktop platform, and a raylib-only `DesktopLauncher` | `MicroEngine`, NuGet `Raylib-cs` 8.1.0 |
 | `src/MicroEngine.Desktop` | Library | `DesktopLauncher` with the official desktop catalog (`sdl`, `raylib`, `sdl-software`, `headless`) | `MicroEngine.Sdl`, `MicroEngine.Raylib` |
 | `src/MicroEngine.Hosting` | Library (inside the `MicroEngine` package) | The launcher model every host shares: `LaunchRequest` and its rules, `ProfileSelection`, `HostEnvironment`, `HostBuilder` (the composition a game configures with its `Configure` entry point) | `MicroEngine.Kernel`, `MicroEngine.Platform` |

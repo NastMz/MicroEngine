@@ -66,6 +66,9 @@ Windows was measured; Linux, macOS, Android and iOS remain **undecided** for P1'
 | Engine | `main` at d2b5147, unchanged |
 | Linux | **Not run.** WSL (lavapipe/llvmpipe) could not be invoked from this session's sandbox. |
 
+The engine has since moved to MicroEngine's generated SDL3 bindings (`natives/sdl/bindings`, ADR 0083); the results
+below were measured with `ppy.SDL3-CS` 2026.1002.1 (SDL 3.5.0).
+
 ## Results
 
 Full tables: `results/hidden-summary.md` (timing, memory, logs), `results/hidden-compare.txt` (every mismatch),

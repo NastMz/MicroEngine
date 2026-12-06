@@ -6,8 +6,8 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The same binding and version as src/MicroEngine.Sdl (bundles SDL 3.5.0). -->
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <!-- MicroEngine's generated SDL3 bindings, as src/MicroEngine.Sdl uses (ADR 0083); no native library. -->
+    <ProjectReference Include="../../../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Contract/Arch1.Graphics.Contract.csproj" />

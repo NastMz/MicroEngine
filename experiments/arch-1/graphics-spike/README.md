@@ -44,7 +44,7 @@ stage 6 work.
 experiments/arch-1/graphics-spike/
   Contract/      the proposed contract: descriptors, resources, IGraphicsDevice, CommandList (core validation),
                  GraphicsDeviceBase (core half every backend inherits). References only the BCL. THE ARTIFACT TO FREEZE.
-  Tier0Sdl/      "sdl-renderer": SDL_Renderer adapter (ppy.SDL3-CS 2026.1002.1)
+  Tier0Sdl/      "sdl-renderer": SDL_Renderer adapter (MicroEngine's generated SDL3 bindings; measured on ppy.SDL3-CS 2026.1002.1)
   Tier1SdlGpu/   "sdl-gpu": pure SDL_GPU adapter; embeds P3's sprite shaders as its built-in pipeline
   Batcher/       Renderer2D: Begin/Draw/DrawGeometry/End over IGraphicsDevice only (no backend reference)
   Host/          SdlWindowSurface: the ISurface an SDL host would produce (tests and scenario only)
@@ -76,6 +76,10 @@ Shaders are not recompiled here: `../p3-sdl-gpu-3d/ShaderBuild` produced the blo
 | GPU 1 | AMD Radeon(TM) Graphics, integrated (selected with `PreferLowPower`) |
 | Display | 1920×1080 at 100 Hz |
 | Software rasterizers | none available (lavapipe/WARP untested, as in P3) |
+
+The code now builds against MicroEngine's generated SDL3 bindings (`natives/sdl/bindings`, ADR 0083), which carry no
+native library: running it again needs the SDL3 library of `natives/` (`artifacts/natives/sdl/<rid>`) next to the
+executable. The results below were measured with `ppy.SDL3-CS` 2026.1002.1 (SDL 3.5.0).
 
 ## The contract (summary)
 

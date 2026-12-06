@@ -7,6 +7,14 @@
     <RootNamespace>MicroEngine.Native.SDL3</RootNamespace>
     <IsTrimmable>true</IsTrimmable>
     <IsAotCompatible>true</IsAotCompatible>
-    <IsPackable>false</IsPackable>
+    <PackageId>MicroEngine.Native.SDL3</PackageId>
+    <Description>C# bindings of SDL 3.4.22 (commit 4efb4a0d95e8187a77f2574d197e6843e483c5bf): every declaration of its API that .NET can call, generated from its headers.</Description>
   </PropertyGroup>
+  <!-- The natives these declarations call: desktop and browser games get them with this package. An Android or
+       iOS app references MicroEngine.Native.SDL3.Android or .iOS itself (natives/README.md, Packages). The
+       driver's probes pass the natives they test themselves, before any package of them exists. -->
+  <ItemGroup Condition="'$(MicroEngineNativesProbe)' != 'true'">
+    <PackageReference Include="MicroEngine.Native.SDL3.Browser" Version="$(Version)" />
+    <PackageReference Include="MicroEngine.Native.SDL3.Desktop" Version="$(Version)" />
+  </ItemGroup>
 </Project>

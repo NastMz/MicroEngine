@@ -32,6 +32,9 @@
     <ProjectReference Include="$(GameProject)" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained" />
     <!-- raylib has no iOS build and is not used here. -->
     <PackageReference Include="Raylib-cs" Version="[8.1.0]" ExcludeAssets="native" Condition="'$(GameUsesRaylib)' == 'true'" />
+    <!-- SDL3.xcframework from the official release, at the version of the engine the game uses. Desktop and browser
+         natives come with MicroEngine.Sdl; mobile ones only with the host. -->
+    <PackageReference Include="MicroEngine.Native.SDL3.iOS" Version="$(GameEngineVersion)" />
     <ImageAsset Include="Assets.xcassets/**" />
     <BundleResource Include="$(GameContentDir)**" Exclude="$(GameContentDir)**/*.cs" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" Condition="'$(GameContentDir)' != ''" />
     <BundleResource Include="$(GameScriptsDir)*.script" Link="scripts/%(Filename)%(Extension)" Condition="'$(GameScriptsDir)' != ''" />

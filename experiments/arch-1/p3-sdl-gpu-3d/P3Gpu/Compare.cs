@@ -1,5 +1,6 @@
-using SDL;
-using static SDL.SDL3;
+using System.Runtime.InteropServices;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P3Gpu;
 
@@ -53,8 +54,10 @@ public static unsafe class Compare
 
     private static Image Load(string path)
     {
-        var surface = SDL_LoadPNG(path);
-        if (surface == null) throw new InvalidOperationException($"SDL_LoadPNG {path}: {SDL_GetError()}");
+        SDL_Surface* surface;
+        fixed (byte* file = System.Text.Encoding.UTF8.GetBytes(path + "\0"))
+            surface = SDL_LoadPNG(file);
+        if (surface == null) throw new InvalidOperationException($"SDL_LoadPNG {path}: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         var rgba = SDL_ConvertSurface(surface, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888);
         SDL_DestroySurface(surface);
         var bytes = new byte[rgba->w * rgba->h * 4];

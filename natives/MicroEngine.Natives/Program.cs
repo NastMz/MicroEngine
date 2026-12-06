@@ -16,8 +16,9 @@ const string Usage = """
                                             by default; layout and smoke (a program run on the runtime: browser under
                                             Node, browser-page in a browser) and tests (the library's own) when named;
                                             a named gate that cannot run here fails
-      natives pack <library> [--family F] [--version V] [--out DIR]
+      natives pack <library> [--family F] [--version V] [--out DIR] [--partial]
                                             one NuGet package per platform family from the made runtimes
+                                            (--partial: only the runtimes made here, for local work)
       natives outdated [library...] [--json]
                                             upstream tags newer than the pin that the update policy accepts
       natives update <library> [tag] [--pending]
@@ -40,6 +41,7 @@ try
     var json = Flag(rest, "--json");
     var check = Flag(rest, "--check");
     var force = Flag(rest, "--force");
+    var partial = Flag(rest, "--partial");
     var pending = Flag(rest, "--pending");
     var family = Option(rest, "--family");
     var version = Option(rest, "--version");
@@ -109,7 +111,7 @@ try
             version ??= SdkVersion();
             outDir = Path.GetFullPath(outDir ?? Repository.Packages());
             foreach (var f in family is null ? Packer.Families(manifest) : [family])
-                Console.WriteLine(Packer.Pack(manifest, f, version, outDir, work));
+                Console.WriteLine(Packer.Pack(manifest, f, version, outDir, work, partial) ?? $"{manifest.Package.Id}.{f}: no runtime made here (--partial)");
             return 0;
         }
         case "generate":

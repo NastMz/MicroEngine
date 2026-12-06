@@ -10,23 +10,25 @@
 //          default 120), --debug (SDL_GPU debug mode, SDL log at verbose), --low-power (prefer the integrated
 //          adapter; pure SDL_GPU variant only), --out DIR (PNG captures, default ./out).
 // Exit code: number of failed checks (0 = all passed).
+using System.Runtime.InteropServices;
 using P3Gpu;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 System.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 var command = args.Length > 0 ? args[0] : "all";
 var options = Options.Parse(args.Skip(1).ToArray());
-Console.WriteLine($"P3 {command}: SDL {Version(SDL_GetVersion())} (ppy.SDL3-CS 2026.1002.1), .NET {Environment.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
+Console.WriteLine($"P3 {command}: SDL {Version(SDL_GetVersion())} (MicroEngine.Native.SDL3), .NET {Environment.Version}, {System.Runtime.InteropServices.RuntimeInformation.OSDescription}");
 
 if (command == "math") return Conventions.Run();
 if (command == "compare") return Compare.Run(options.Rest);
 
 SdlLog.Install(options.Debug);
-if (!SDL_Init(SDL_InitFlags.SDL_INIT_VIDEO)) { Console.Error.WriteLine($"SDL_Init: {SDL_GetError()}"); return 100; }
-var drivers = Enumerable.Range(0, SDL_GetNumGPUDrivers()).Select(i => SDL_GetGPUDriver(i)!).ToArray();
+if (!SDL_Init(SDL_INIT_VIDEO)) { unsafe { Console.Error.WriteLine($"SDL_Init: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}"); } return 100; }
+string[] drivers;
+unsafe { drivers = Enumerable.Range(0, SDL_GetNumGPUDrivers()).Select(i => Marshal.PtrToStringUTF8((nint)SDL_GetGPUDriver(i))!).ToArray(); }
 Console.WriteLine($"SDL_GPU drivers compiled in: {string.Join(", ", drivers)}");
 
 var failures = 0;

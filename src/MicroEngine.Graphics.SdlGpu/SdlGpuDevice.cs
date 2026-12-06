@@ -3,8 +3,8 @@ using System.Runtime.InteropServices;
 using System.Text;
 using MicroEngine.Graphics.Devices;
 using MicroEngine.Platform;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Graphics.SdlGpu;
 
@@ -19,12 +19,12 @@ public sealed unsafe class SdlGpuBackendFactory : IGraphicsBackendFactory
     {
         // The same properties as creation: SDL's default would require hardware acceleration and refuse lavapipe.
         // SDL_GPU's drivers load through the video subsystem (the Vulkan loader, the Metal layer): hold it for the check.
-        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO)) return $"SDL cannot start its video subsystem here: {SDL_GetError()}";
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) return $"SDL cannot start its video subsystem here: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}";
         var props = SdlGpuDevice.CreationProperties(new GraphicsDeviceOptions());
         bool supported = SDL_GPUSupportsProperties(props);
-        string error = supported ? "" : SDL_GetError() ?? "";
+        string error = supported ? "" : Marshal.PtrToStringUTF8((nint)SDL_GetError()) ?? "";
         SDL_DestroyProperties(props);
-        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
         if (!supported) return $"no SDL_GPU driver for DXIL, SPIR-V or MSL on this system ({error})";
         return surface is not null && surface.NativeWindow == 0 ? "SDL_GPU presents only to an SDL window surface (or renders offscreen without one)" : null;
     }
@@ -63,8 +63,8 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         | GraphicsFeatures.CustomBlend | GraphicsFeatures.Shaders | GraphicsFeatures.DepthBuffer | GraphicsFeatures.Instancing | GraphicsFeatures.SeparateFilters
         | GraphicsFeatures.Mipmaps;
 
-    internal const SDL_GPUShaderFormat AcceptedFormats =
-        SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL | SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL;
+    internal const uint AcceptedFormats =
+        SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL | SDL_GPU_SHADERFORMAT_MSL;
 
     private static readonly (PresentMode Mode, SDL_GPUPresentMode Sdl)[] PresentModeMap =
     [
@@ -83,17 +83,20 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
     private readonly SDL_GPUTextureFormat _swapchainFormat;
 
     /// <summary>The device creation properties (the factory's support check uses the same ones); the caller destroys them.</summary>
-    internal static SDL_PropertiesID CreationProperties(GraphicsDeviceOptions options)
+    internal static uint CreationProperties(GraphicsDeviceOptions options)
     {
+        // The property names are generated u8 constants, which carry the C string's terminator.
         var props = SDL_CreateProperties();
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, options.Debug);
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN, options.PreferLowPower);
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXIL_BOOLEAN) SDL_SetBooleanProperty(props, name, true);
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_SPIRV_BOOLEAN) SDL_SetBooleanProperty(props, name, true);
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN) SDL_SetBooleanProperty(props, name, true);
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN) SDL_SetBooleanProperty(props, name, options.Debug);
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_PREFERLOWPOWER_BOOLEAN) SDL_SetBooleanProperty(props, name, options.PreferLowPower);
         // Software Vulkan (Mesa lavapipe) is a valid adapter: CI renders on it.
-        SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN, false);
-        if (options.Api is not null) SDL_SetStringProperty(props, SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, options.Api);
+        fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_VULKAN_REQUIRE_HARDWARE_ACCELERATION_BOOLEAN) SDL_SetBooleanProperty(props, name, false);
+        if (options.Api is not null)
+            fixed (byte* name = SDL_PROP_GPU_DEVICE_CREATE_NAME_STRING, api = Encoding.UTF8.GetBytes(options.Api + "\0"))
+                SDL_SetStringProperty(props, name, api);
         return props;
     }
 
@@ -109,34 +112,44 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         _surface = surface;
         // SDL_GPU's drivers load through the video subsystem (also offscreen); the device holds it for its lifetime
         // (SDL counts InitSubSystem/QuitSubSystem pairs, so a host that started it keeps it).
-        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO)) throw new InvalidOperationException($"SDL cannot start its video subsystem: {SDL_GetError()}");
+        if (!SDL_InitSubSystem(SDL_INIT_VIDEO)) throw new InvalidOperationException($"SDL cannot start its video subsystem: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         // SDL's driver hint wins over the name property: set both for the duration of the call, then check what SDL chose.
-        if (options.Api is not null) SDL_SetHint(SDL_HINT_GPU_DRIVER, options.Api);
+        if (options.Api is not null)
+            fixed (byte* hint = SDL_HINT_GPU_DRIVER, api = Encoding.UTF8.GetBytes(options.Api + "\0"))
+                SDL_SetHint(hint, api);
         var props = CreationProperties(options);
         _device = SDL_CreateGPUDeviceWithProperties(props);
         SDL_DestroyProperties(props);
-        if (options.Api is not null) SDL_ResetHint(SDL_HINT_GPU_DRIVER);
+        if (options.Api is not null)
+            fixed (byte* hint = SDL_HINT_GPU_DRIVER)
+                SDL_ResetHint(hint);
         if (_device == null)
         {
-            var error = SDL_GetError();
-            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+            var error = Marshal.PtrToStringUTF8((nint)SDL_GetError());
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
             throw new InvalidOperationException($"SDL_CreateGPUDevice({options.Api ?? "default"}): {error}");
         }
 
         try
         {
-            var api = SDL_GetGPUDeviceDriver(_device) ?? "unknown";
+            var api = Marshal.PtrToStringUTF8((nint)SDL_GetGPUDeviceDriver(_device)) ?? "unknown";
             var deviceProps = SDL_GetGPUDeviceProperties(_device);
-            var adapter = SDL_GetStringProperty(deviceProps, SDL_PROP_GPU_DEVICE_NAME_STRING, "");
-            DriverName = SDL_GetStringProperty(deviceProps, SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, "") ?? "";
-            DriverVersion = SDL_GetStringProperty(deviceProps, SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, "") ?? "";
-            DriverInfo = SDL_GetStringProperty(deviceProps, SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, "") ?? "";
+            // The returned strings belong to the properties (SDL frees them): copied, never freed here.
+            string? adapter;
+            fixed (byte* name = SDL_PROP_GPU_DEVICE_NAME_STRING, none = "\0"u8)
+                adapter = Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(deviceProps, name, none));
+            fixed (byte* name = SDL_PROP_GPU_DEVICE_DRIVER_NAME_STRING, none = "\0"u8)
+                DriverName = Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(deviceProps, name, none)) ?? "";
+            fixed (byte* name = SDL_PROP_GPU_DEVICE_DRIVER_VERSION_STRING, none = "\0"u8)
+                DriverVersion = Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(deviceProps, name, none)) ?? "";
+            fixed (byte* name = SDL_PROP_GPU_DEVICE_DRIVER_INFO_STRING, none = "\0"u8)
+                DriverInfo = Marshal.PtrToStringUTF8((nint)SDL_GetStringProperty(deviceProps, name, none)) ?? "";
 
             var sdlFormats = SDL_GetGPUShaderFormats(_device);
             var shaderFormats = ShaderFormat.None;
-            if ((sdlFormats & SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV) != 0) shaderFormats |= ShaderFormat.SpirV;
-            if ((sdlFormats & SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL) != 0) shaderFormats |= ShaderFormat.Dxil;
-            if ((sdlFormats & SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL) != 0) shaderFormats |= ShaderFormat.Msl;
+            if ((sdlFormats & SDL_GPU_SHADERFORMAT_SPIRV) != 0) shaderFormats |= ShaderFormat.SpirV;
+            if ((sdlFormats & SDL_GPU_SHADERFORMAT_DXIL) != 0) shaderFormats |= ShaderFormat.Dxil;
+            if ((sdlFormats & SDL_GPU_SHADERFORMAT_MSL) != 0) shaderFormats |= ShaderFormat.Msl;
 
             var formats = new Dictionary<TextureFormat, TextureUsage>();
             foreach (var format in Enum.GetValues<TextureFormat>())
@@ -145,9 +158,9 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
                 var usage = TextureUsage.None;
                 bool depth = TextureFormats.IsDepth(format);
                 // Depth sampling is not part of this contract version: depth formats are attachments only.
-                if (!depth && Supports(native, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER)) usage |= TextureUsage.Sampled;
-                if (!depth && !TextureFormats.IsCompressed(format) && Supports(native, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET)) usage |= TextureUsage.RenderTarget;
-                if (depth && Supports(native, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) usage |= TextureUsage.DepthStencil;
+                if (!depth && Supports(native, SDL_GPU_TEXTUREUSAGE_SAMPLER)) usage |= TextureUsage.Sampled;
+                if (!depth && !TextureFormats.IsCompressed(format) && Supports(native, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET)) usage |= TextureUsage.RenderTarget;
+                if (depth && Supports(native, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET)) usage |= TextureUsage.DepthStencil;
                 if (usage != TextureUsage.None) formats[format] = usage;
             }
 
@@ -180,7 +193,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         {
             if (_window != null) SDL_ReleaseWindowFromGPUDevice(_device, _window);
             SDL_DestroyGPUDevice(_device);
-            SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+            SDL_QuitSubSystem(SDL_INIT_VIDEO);
             throw;
         }
     }
@@ -209,8 +222,8 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
     protected override Texture CreateTextureCore(in TextureDescription description, ReadOnlySpan<byte> initialData)
     {
         // SDL makes mip levels by drawing each from the one above, so a texture with levels is also a colour target.
-        var usage = SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER
-            | (description.MipLevels > 1 ? SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET : 0);
+        var usage = SDL_GPU_TEXTUREUSAGE_SAMPLER
+            | (description.MipLevels > 1 ? SDL_GPU_TEXTUREUSAGE_COLOR_TARGET : 0);
         var texture = NewTexture(Native(description.Format)!.Value, usage, description.Width, description.Height, description.MipLevels);
         if (!initialData.IsEmpty)
         {
@@ -226,10 +239,10 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
     /// <inheritdoc />
     protected override RenderTarget CreateRenderTargetCore(in RenderTargetDescription description)
     {
-        var color = NewTexture(Native(description.Format)!.Value, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, description.Width, description.Height, 1);
+        var color = NewTexture(Native(description.Format)!.Value, SDL_GPU_TEXTUREUSAGE_SAMPLER | SDL_GPU_TEXTUREUSAGE_COLOR_TARGET, description.Width, description.Height, 1);
         SDL_GPUTexture* depth = null;
         if (description.Depth is { } d)
-            depth = NewTexture(Native(d)!.Value, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, description.Width, description.Height, 1);
+            depth = NewTexture(Native(d)!.Value, SDL_GPU_TEXTUREUSAGE_DEPTH_STENCIL_TARGET, description.Width, description.Height, 1);
         return new GpuRenderTarget(this, description, color, depth, isSurface: false);
     }
 
@@ -244,19 +257,19 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
             max_lod = 1000,
         };
         var sampler = SDL_CreateGPUSampler(_device, &info);
-        if (sampler == null) throw new InvalidOperationException($"SDL_CreateGPUSampler: {SDL_GetError()}");
+        if (sampler == null) throw new InvalidOperationException($"SDL_CreateGPUSampler: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         return new GpuSampler(this, description, sampler);
     }
 
     /// <inheritdoc />
     protected override GpuBuffer CreateBufferCore(in BufferDescription description)
     {
-        var usage = (SDL_GPUBufferUsageFlags)0;
-        if ((description.Usage & BufferUsage.Vertex) != 0) usage |= SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_VERTEX;
-        if ((description.Usage & BufferUsage.Index) != 0) usage |= SDL_GPUBufferUsageFlags.SDL_GPU_BUFFERUSAGE_INDEX;
+        uint usage = 0;
+        if ((description.Usage & BufferUsage.Vertex) != 0) usage |= SDL_GPU_BUFFERUSAGE_VERTEX;
+        if ((description.Usage & BufferUsage.Index) != 0) usage |= SDL_GPU_BUFFERUSAGE_INDEX;
         var info = new SDL_GPUBufferCreateInfo { usage = usage, size = (uint)description.SizeInBytes };
         var buffer = SDL_CreateGPUBuffer(_device, &info);
-        if (buffer == null) throw new InvalidOperationException($"SDL_CreateGPUBuffer: {SDL_GetError()}");
+        if (buffer == null) throw new InvalidOperationException($"SDL_CreateGPUBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         return new GpuBufferObject(this, description, buffer);
     }
 
@@ -337,7 +350,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
                         pass = SDL_BeginGPURenderPass(cmd, &colorInfo, 1, &depthInfo);
                     }
                     else pass = SDL_BeginGPURenderPass(cmd, &colorInfo, 1, null);
-                    if (pass == null) throw new InvalidOperationException($"SDL_BeginGPURenderPass: {SDL_GetError()}");
+                    if (pass == null) throw new InvalidOperationException($"SDL_BeginGPURenderPass: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
                     viewport = scissor = target.Bounds;
                     pipeline = null;
                     projectionPushed = false;
@@ -373,7 +386,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
                         // The built-in projection overwrote vertex uniform slot 0 (SDL_GPU uniforms belong to the command
                         // buffer): restore the caller's data, which the contract says persists for the rest of the list.
                         fixed (byte* data = commands.Payload(new Command(CommandKind.SetUniforms, PayloadOffset: user.Offset, PayloadLength: user.Length)))
-                            SDL_PushGPUVertexUniformData(cmd, 0, (nint)data, (uint)user.Length);
+                            SDL_PushGPUVertexUniformData(cmd, 0, data, (uint)user.Length);
                         builtInClobbered = false;
                     }
                     if (pipeline.BuiltIn is not null) projectionPushed = false;
@@ -401,8 +414,8 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
                     var data = commands.Payload(c);
                     fixed (byte* p = data)
                     {
-                        if (c.Stage == ShaderStage.Vertex) SDL_PushGPUVertexUniformData(cmd, (uint)c.Slot, (nint)p, (uint)data.Length);
-                        else SDL_PushGPUFragmentUniformData(cmd, (uint)c.Slot, (nint)p, (uint)data.Length);
+                        if (c.Stage == ShaderStage.Vertex) SDL_PushGPUVertexUniformData(cmd, (uint)c.Slot, p, (uint)data.Length);
+                        else SDL_PushGPUFragmentUniformData(cmd, (uint)c.Slot, p, (uint)data.Length);
                     }
                     if (c.Stage == ShaderStage.Vertex && c.Slot == 0) { userVertexSlot0 = (c.PayloadOffset, c.PayloadLength); builtInClobbered = false; }
                     break;
@@ -414,7 +427,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
                     {
                         // Built-in rule: positions are pixels relative to the viewport origin, y down.
                         var projection = Matrix4x4.CreateOrthographicOffCenter(0, viewport.Width, viewport.Height, 0, 0, 1);
-                        SDL_PushGPUVertexUniformData(cmd, 0, (nint)(&projection), 64);
+                        SDL_PushGPUVertexUniformData(cmd, 0, &projection, 64);
                         projectionPushed = true;
                         builtInClobbered = true;
                     }
@@ -446,7 +459,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         var size = (uint)TextureFormats.ByteCount(format, region.Width, region.Height);
         var info = new SDL_GPUTransferBufferCreateInfo { usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_DOWNLOAD, size = size };
         var transfer = SDL_CreateGPUTransferBuffer(_device, &info);
-        if (transfer == null) throw new InvalidOperationException($"SDL_CreateGPUTransferBuffer: {SDL_GetError()}");
+        if (transfer == null) throw new InvalidOperationException($"SDL_CreateGPUTransferBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         var cmd = Acquire();
         var copy = SDL_BeginGPUCopyPass(cmd);
         var source = new SDL_GPUTextureRegion
@@ -458,7 +471,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         SDL_DownloadFromGPUTexture(copy, &source, &destination);
         SDL_EndGPUCopyPass(copy);
         var fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
-        if (fence == null) throw new InvalidOperationException($"SDL_SubmitGPUCommandBufferAndAcquireFence: {SDL_GetError()}");
+        if (fence == null) throw new InvalidOperationException($"SDL_SubmitGPUCommandBufferAndAcquireFence: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         return new GpuReadback(this, region, format, fence, transfer, (int)size);
     }
 
@@ -471,7 +484,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         if (_backBuffer == null || _backBufferSize != (w, h))
         {
             if (_backBuffer != null) SDL_ReleaseGPUTexture(_device, _backBuffer);
-            _backBuffer = NewTexture(_swapchainFormat, SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPUTextureUsageFlags.SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h, 1);
+            _backBuffer = NewTexture(_swapchainFormat, SDL_GPU_TEXTUREUSAGE_COLOR_TARGET | SDL_GPU_TEXTUREUSAGE_SAMPLER, w, h, 1);
             _backBufferSize = (w, h);
         }
         return new GpuRenderTarget(this, new RenderTargetDescription(w, h, _surfaceFormat, Name: "surface"), _backBuffer, null, isSurface: true);
@@ -513,13 +526,13 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         if (_backBuffer != null) SDL_ReleaseGPUTexture(_device, _backBuffer);
         if (_window != null) SDL_ReleaseWindowFromGPUDevice(_device, _window);
         SDL_DestroyGPUDevice(_device);
-        SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_VIDEO);
+        SDL_QuitSubSystem(SDL_INIT_VIDEO);
     }
 
     private SDL_GPUCommandBuffer* Acquire()
     {
         var cmd = SDL_AcquireGPUCommandBuffer(_device);
-        return cmd != null ? cmd : throw new InvalidOperationException($"SDL_AcquireGPUCommandBuffer: {SDL_GetError()}");
+        return cmd != null ? cmd : throw new InvalidOperationException($"SDL_AcquireGPUCommandBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     private void UploadBuffer(SDL_GPUCopyPass* copy, SDL_GPUBuffer* buffer, int offset, ReadOnlySpan<byte> data)
@@ -544,15 +557,15 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
     {
         var info = new SDL_GPUTransferBufferCreateInfo { usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD, size = (uint)data.Length };
         var transfer = SDL_CreateGPUTransferBuffer(_device, &info);
-        if (transfer == null) throw new InvalidOperationException($"SDL_CreateGPUTransferBuffer: {SDL_GetError()}");
+        if (transfer == null) throw new InvalidOperationException($"SDL_CreateGPUTransferBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         var mapped = SDL_MapGPUTransferBuffer(_device, transfer, false);
-        if (mapped == 0) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {SDL_GetError()}");
-        data.CopyTo(new Span<byte>((void*)mapped, data.Length));
+        if (mapped == null) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
+        data.CopyTo(new Span<byte>(mapped, data.Length));
         SDL_UnmapGPUTransferBuffer(_device, transfer);
         return transfer;
     }
 
-    private SDL_GPUTexture* NewTexture(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage, int width, int height, int levels)
+    private SDL_GPUTexture* NewTexture(SDL_GPUTextureFormat format, uint usage, int width, int height, int levels)
     {
         var info = new SDL_GPUTextureCreateInfo
         {
@@ -560,7 +573,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
             width = (uint)width, height = (uint)height, layer_count_or_depth = 1, num_levels = (uint)levels,
         };
         var texture = SDL_CreateGPUTexture(_device, &info);
-        return texture != null ? texture : throw new InvalidOperationException($"SDL_CreateGPUTexture({format}): {SDL_GetError()}");
+        return texture != null ? texture : throw new InvalidOperationException($"SDL_CreateGPUTexture({format}): {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     private SDL_GPUShader* LoadBuiltInShader(string name, ShaderStage stage, ShaderResources resources)
@@ -595,16 +608,16 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
                 code_size = (nuint)code.Length, code = codePointer, entrypoint = entryPointer,
                 format = format switch
                 {
-                    ShaderFormat.Dxil => SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_DXIL,
-                    ShaderFormat.SpirV => SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_SPIRV,
-                    _ => SDL_GPUShaderFormat.SDL_GPU_SHADERFORMAT_MSL,
+                    ShaderFormat.Dxil => SDL_GPU_SHADERFORMAT_DXIL,
+                    ShaderFormat.SpirV => SDL_GPU_SHADERFORMAT_SPIRV,
+                    _ => SDL_GPU_SHADERFORMAT_MSL,
                 },
                 stage = stage == ShaderStage.Vertex ? SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT,
                 num_samplers = (uint)resources.Samplers,
                 num_uniform_buffers = (uint)resources.UniformBuffers,
             };
             var shader = SDL_CreateGPUShader(_device, &info);
-            return shader != null ? shader : throw new InvalidOperationException($"SDL_CreateGPUShader: {SDL_GetError()}");
+            return shader != null ? shader : throw new InvalidOperationException($"SDL_CreateGPUShader: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         }
     }
 
@@ -657,10 +670,10 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
         };
         var pipeline = SDL_CreateGPUGraphicsPipeline(_device, &info);
         // Pipeline creation validates the shaders against each other and the layout: a mismatch fails here, never at draw.
-        return pipeline != null ? pipeline : throw new InvalidOperationException($"SDL_CreateGPUGraphicsPipeline: {SDL_GetError()}");
+        return pipeline != null ? pipeline : throw new InvalidOperationException($"SDL_CreateGPUGraphicsPipeline: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
-    private bool Supports(SDL_GPUTextureFormat format, SDL_GPUTextureUsageFlags usage)
+    private bool Supports(SDL_GPUTextureFormat format, uint usage)
         => SDL_GPUTextureSupportsFormat(_device, format, SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D, usage);
 
     internal static SDL_GPUTextureFormat? Native(TextureFormat format) => format switch
@@ -750,7 +763,7 @@ public sealed unsafe class SdlGpuDevice : GraphicsDeviceBase
 
     private static void Check(bool ok, string what)
     {
-        if (!ok) throw new InvalidOperationException($"{what}: {SDL_GetError()}");
+        if (!ok) throw new InvalidOperationException($"{what}: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     internal void ReleaseTexture(SDL_GPUTexture* texture) { if (!IsDisposed) SDL_ReleaseGPUTexture(_device, texture); }
@@ -832,15 +845,15 @@ internal sealed unsafe class GpuReadback(SdlGpuDevice device, RectI region, Text
     public override void Wait()
     {
         var f = fence;
-        if (!SDL_WaitForGPUFences(device.Handle, true, &f, 1)) throw new InvalidOperationException($"SDL_WaitForGPUFences: {SDL_GetError()}");
+        if (!SDL_WaitForGPUFences(device.Handle, true, &f, 1)) throw new InvalidOperationException($"SDL_WaitForGPUFences: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     protected override byte[] Collect()
     {
         var pixels = new byte[size];
         var mapped = SDL_MapGPUTransferBuffer(device.Handle, transfer, false);
-        if (mapped == 0) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {SDL_GetError()}");
-        Marshal.Copy(mapped, pixels, 0, size);
+        if (mapped == null) throw new InvalidOperationException($"SDL_MapGPUTransferBuffer: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
+        Marshal.Copy((nint)mapped, pixels, 0, size);
         SDL_UnmapGPUTransferBuffer(device.Handle, transfer);
         SDL_ReleaseGPUTransferBuffer(device.Handle, transfer);
         SDL_ReleaseGPUFence(device.Handle, fence);

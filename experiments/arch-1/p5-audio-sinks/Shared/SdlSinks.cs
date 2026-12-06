@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace P5.Audio;
 
@@ -44,7 +44,7 @@ public abstract unsafe class SdlSink : IAudioSink
     public long PlayedFrames => Interlocked.Read(ref _putFrames) - QueuedFrames;
     protected void Put(Span<float> span)
     {
-        fixed (float* p = span) SDL_PutAudioStreamData(Stream, (IntPtr)p, span.Length * sizeof(float));
+        fixed (float* p = span) SDL_PutAudioStreamData(Stream, p, span.Length * sizeof(float));
         Interlocked.Add(ref _putFrames, span.Length / Format.Channels);
     }
     /// <summary>
@@ -63,12 +63,12 @@ public abstract unsafe class SdlSink : IAudioSink
     /// <summary>Opens the device stream; <paramref name="callback"/> is the producer (pull) or the observer (push).</summary>
     protected bool Open(delegate* unmanaged[Cdecl]<nint, SDL_AudioStream*, int, int, void> callback, bool asProducer)
     {
-        if (!SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO)) { Error = "SDL_InitSubSystem: " + SDL_GetError(); return false; }
+        if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) { Error = "SDL_InitSubSystem: " + Marshal.PtrToStringUTF8((nint)SDL_GetError()); return false; }
         _self = GCHandle.Alloc(this);
         var spec = new SDL_AudioSpec { format = SDL_AudioFormat.SDL_AUDIO_F32LE, channels = Format.Channels, freq = Format.SampleRate };
         Stream = OpenStream(0xFFFFFFFFu /* SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK */, &spec,
             asProducer ? (nint)callback : 0, GCHandle.ToIntPtr(_self));
-        if (Stream == null) { Error = "SDL_OpenAudioDeviceStream: " + SDL_GetError(); return false; }
+        if (Stream == null) { Error = "SDL_OpenAudioDeviceStream: " + Marshal.PtrToStringUTF8((nint)SDL_GetError()); return false; }
         if (!asProducer && Observe) SetGetCallback(Stream, (nint)callback, GCHandle.ToIntPtr(_self));
         SDL_AudioSpec device;
         int frames;
@@ -95,7 +95,7 @@ public abstract unsafe class SdlSink : IAudioSink
     public int QueuedFrames => Stream == null ? 0 : SDL_GetAudioStreamQueued(Stream) / FrameBytes;
 
     public virtual string Describe() =>
-        $"sdl-{(Driver == AudioSinkDriver.AudioThread ? "pull" : "push")} driver={SDL_GetCurrentAudioDriver()} devicePeriod={DevicePeriodFrames} deviceRate={DeviceRate}";
+        $"sdl-{(Driver == AudioSinkDriver.AudioThread ? "pull" : "push")} driver={Marshal.PtrToStringUTF8((nint)SDL_GetCurrentAudioDriver())} devicePeriod={DevicePeriodFrames} deviceRate={DeviceRate}";
 
     public void Dispose()
     {

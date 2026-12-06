@@ -127,6 +127,12 @@ async function main() {
     const feed = path.join(source, 'feed');
     const pack = spawnSync('dotnet', ['pack', path.join(repo, 'MicroEngine.slnx'), '-c', 'Release', '-o', feed, '-v', 'q', '-nologo'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
     if (!check(`packs this commit's packages (${prepared})`, pack.status === 0, pack.status === 0 ? feed : tail(`${pack.stdout}${pack.stderr}`))) return;
+    // The native packages the natives driver makes (natives/README.md, Packages): SDL's, which MicroEngine.Native.SDL3
+    // depends on. They are not projects of the solution, so they join the feed from the local feed that holds them.
+    const natives = path.join(repo, 'artifacts', 'natives', 'packages');
+    const copied = fs.existsSync(natives) ? fs.readdirSync(natives).filter(f => /^MicroEngine\.Native\..+\.nupkg$/.test(f)) : [];
+    for (const file of copied) fs.copyFileSync(path.join(natives, file), path.join(feed, file));
+    if (!check('adds the native packages to the feed', copied.length > 0, copied.length > 0 ? copied.join(', ') : `none in ${natives}: make them with the natives driver (natives build, natives pack)`)) return;
     console.log(`samples copied to ${work}`);
     buildAll({
       folder: source,

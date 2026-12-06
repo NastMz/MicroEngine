@@ -68,3 +68,23 @@ scope of what it may use.
 - The browser build's options are reviewed under the capability rule (SDL-1 §2.8 found the camera disabled without a
   technical reason).
 - Until the migration lands, #247 can be unblocked by a ppy release of current `main` (SDL-1, stage 1).
+
+## Amendment (2026-12-05, the SDL migration)
+
+- **The pin is `natives/sdl/native.json`.** ADR 0084 made a library's manifest the one file that names its revision,
+  which superseded `src/MicroEngine.Sdl/native/sdl.env` as "the one pin" above. The engine now consumes SDL 3.4.22
+  from that manifest alone: `sdl.env`, `src/MicroEngine.Sdl/native/build.sh` (the browser build, now made by the
+  natives driver) and `build/MicroEngine.Sdl.props` are removed, and `ppy.SDL3-CS` leaves the dependencies.
+- **Packages.** The generated bindings are the package `MicroEngine.Native.SDL3`, versioned with the SDK (the SDL
+  revision is in its description and manifest). It depends on `MicroEngine.Native.SDL3.Desktop` (`win-x64`,
+  `win-arm64`, `linux-x64`, `osx-arm64`, `osx-x64`) and `MicroEngine.Native.SDL3.Browser` (`SDL3.a`, built with the
+  .NET `wasm-tools` workload's Emscripten and linked through a `buildTransitive` `NativeFileReference`), so a desktop
+  or browser game gets SDL through `MicroEngine.Sdl` alone. `MicroEngine.Native.SDL3.Android` (the official AAR:
+  `libSDL3.so` for `android-arm64` and `android-x64` and the `SDLActivity` Java classes, bound in the app with
+  `natives/sdl/android/Metadata.xml`) and `MicroEngine.Native.SDL3.iOS` (the official `SDL3.xcframework` through
+  `NativeReference`) are referenced only by the Android and iOS hosts of `microengine package`, at the game's engine
+  version: the hosts are the only Android and iOS projects, and a desktop game restores no mobile payload.
+- **Runtimes not shipped.** `win-x86`: SDL publishes a 32-bit Windows binary, but MSVC lays out SDL's event structs
+  differently there, so bindings generated once for every runtime would lose 67 declarations; no supported target
+  needs it. `linux-arm64`: SDL publishes no Linux binary and the driver does not build that runtime at this stage. Each
+  is added by a manifest and driver change when a target needs it.

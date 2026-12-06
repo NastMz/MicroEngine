@@ -1,9 +1,11 @@
 # MicroEngine.Sdl
 
 The SDL 3 platform of [MicroEngine](https://github.com/NastMz/MicroEngine): window, 2D renderer, keyboard, gamepads,
-touch and audio on Windows, Linux, macOS, Android, iOS and in browsers. Native SDL 3 comes from the `ppy.SDL3-CS`
-package; for browsers this package carries SDL 3 compiled to WebAssembly with the emscripten of .NET's `wasm-tools`
-workload, which `microengine package web` links (`BrowserLauncher`, `BrowserPage`, `SdlPlatform.BrowserProfile`).
+touch and audio on Windows, Linux, macOS, Android, iOS and in browsers. SDL 3 comes with the
+`MicroEngine.Native.SDL3` package: C# bindings generated from SDL's headers, with SDL for Windows, Linux and macOS and,
+for browsers, SDL compiled to WebAssembly with the emscripten of .NET's `wasm-tools` workload, which `microengine
+package web` links (`BrowserLauncher`, `BrowserPage`, `SdlPlatform.BrowserProfile`). Android and iOS packages made by
+`microengine package` add SDL for those systems.
 
 Reference it alone to ship SDL only (no raylib), with your own platform catalog:
 

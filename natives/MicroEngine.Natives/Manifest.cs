@@ -94,6 +94,8 @@ internal sealed record Manifest
             catch (ArgumentException e) { errors.Add($"upstream.updates.tagPattern: {e.Message}"); }
         }
         if (!Regex.IsMatch(Package.Id, @"^[A-Za-z0-9][A-Za-z0-9.]*$")) errors.Add($"package.id '{Package.Id}' is not a valid package id.");
+        if (Package.AndroidBind is { } transforms && !File.Exists(Path.Combine(Directory, transforms)))
+            errors.Add($"package.androidBind: {transforms} does not exist.");
         if (Runtimes.Count == 0) errors.Add("runtimes is empty.");
         foreach (var (rid, entry) in Runtimes)
         {
@@ -246,6 +248,16 @@ internal sealed record PackageInfo
     public required string Id { get; init; }
     public required string Description { get; init; }
     public required string License { get; init; }
+    /// <summary>
+    /// The binding transforms (Metadata.xml, relative to native.json) with which the Android package binds the library's
+    /// Java archive to C#, so an app's classes can derive from the library's; without it the archive is only included.
+    /// </summary>
+    public string? AndroidBind { get; init; }
+    /// <summary>
+    /// Whether the generated bindings are a package of their own (<see cref="Id"/>, depending on the Desktop and Browser
+    /// packages) that engine packages consume; otherwise the bindings project is not packable.
+    /// </summary>
+    public bool BindingsPackage { get; init; }
 }
 
 internal sealed class NativesException(string message) : Exception(message);

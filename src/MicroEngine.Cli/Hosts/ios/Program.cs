@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using Foundation;
 using MicroEngine.Core;
 using MicroEngine.Sdl;
-using static SDL.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.iOS;
 
@@ -22,9 +22,9 @@ public static unsafe class Program
         // On iOS SDL is a framework inside the app (Frameworks/SDL3.framework), not a library .NET finds by the name
         // "SDL3", so the bindings' imports are pointed at it before the first SDL call.
         string sdl = Path.Combine(NSBundle.MainBundle.PrivateFrameworksPath!, "SDL3.framework", "SDL3");
-        NativeLibrary.SetDllImportResolver(typeof(SDL.SDL3).Assembly,
+        NativeLibrary.SetDllImportResolver(typeof(MicroEngine.Native.SDL3.SDL).Assembly,
             (name, assembly, path) => name == "SDL3" ? NativeLibrary.Load(sdl) : IntPtr.Zero);
-        SDL_RunApp(0, null, &RunGame, IntPtr.Zero);
+        SDL_RunApp(0, null, &RunGame, null);
     }
 
     [UnmanagedCallersOnly(CallConvs = [typeof(System.Runtime.CompilerServices.CallConvCdecl)])]

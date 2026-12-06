@@ -310,6 +310,49 @@ public abstract class RendererConformance
         AssertColour(frame, 25, 3, BlendReference.Alpha(grey, new Color(0, 200, 100, 128)), "tinted sprite");
     }
 
+    /// <summary>
+    /// Shapes drawn as triangles (circles, triangles, rotated sprites) blend as rectangles do: issue #247, where SDL's
+    /// software renderer wrote such triangles without blending under premultiplied alpha and additive.
+    /// </summary>
+    [TestMethod]
+    public void TriangleShapesBlendUnderAlphaAndAdditive()
+    {
+        Color grey = new(128, 128, 128);
+        Color alpha = new(255, 0, 0, 128), add = new(100, 0, 0, 128), half = new(0, 200, 100, 128);
+        Texture? sprite = null, clear = null;
+        var frame = Render(64, 16, (r, g) =>
+        {
+            sprite ??= g.CreateTexture(new PixelImage(4, 4).Clear(half));
+            clear ??= g.CreateTexture(new PixelImage(4, 4).Clear(new Color(0, 0, 0, 0)));
+            r.FillRect(new RectF(0, 0, 64, 16), grey);
+            r.FillCircle(new Vector2(8, 8), 7, alpha);
+            r.SetBlendMode(BlendMode.Additive);
+            r.FillTriangle(new Vector2(17, 1), new Vector2(31, 1), new Vector2(17, 15), add);
+            r.SetBlendMode(BlendMode.Alpha);
+            r.Draw(sprite, sprite.Bounds, new Vector2(38, 4), Color.White, new DrawOptions(Rotation: MathF.PI / 4, Scale: new Vector2(2)));
+            r.Draw(clear, clear.Bounds, new Vector2(54, 4), Color.White, new DrawOptions(Rotation: MathF.PI / 4, Scale: new Vector2(2)));
+        });
+        AssertColour(frame, 8, 8, BlendReference.Alpha(grey, alpha), "premultiplied alpha circle");
+        AssertColour(frame, 20, 4, BlendReference.Additive(grey, add), "additive triangle");
+        // Rotated sprites: every pixel they cover is the blend (no opaque texels), and transparent texels leave the canvas.
+        int tolerance = Allowed.HasFlag(Variation.Quantization) ? 1 : 0;
+        Color blended = BlendReference.Alpha(grey, half);
+        bool Near(Color c, Color e) => Math.Abs(c.R - e.R) <= tolerance && Math.Abs(c.G - e.G) <= tolerance && Math.Abs(c.B - e.B) <= tolerance;
+        int covered = 0;
+        for (int y = 0; y < 16; y++)
+            for (int x = 34; x < 50; x++)
+            {
+                var c = frame[x, y];
+                if (Near(c, grey)) continue;
+                Assert.IsTrue(Near(c, blended), $"rotated half-transparent sprite: pixel ({x},{y}) is {Rgb(c)}, expected {Rgb(blended)} or the canvas");
+                covered++;
+            }
+        Assert.IsGreaterThan(0, covered, "the rotated sprite covers no pixel");
+        for (int y = 0; y < 16; y++)
+            for (int x = 50; x < 64; x++)
+                Assert.IsTrue(Near(frame[x, y], grey), $"rotated transparent sprite: pixel ({x},{y}) is {Rgb(frame[x, y])}, expected the canvas {Rgb(grey)}");
+    }
+
     // ---- Clip and camera ---------------------------------------------------------------------------------------------
 
     [TestMethod]

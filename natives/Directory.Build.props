@@ -1,0 +1,24 @@
+<Project>
+  <!-- natives/ (natives/README.md): the driver, which is not a package, and the generated bindings of each library,
+       which are SDK packages (MicroEngine.Native.<Library>, at MicroEngineVersion) with the same metadata as the
+       engine's (src/Directory.Build.props). The bindings' code is MicroEngine's (MIT); the native packages they depend on
+       carry the upstream library's own licence. -->
+  <Import Project="../Directory.Build.props" />
+  <PropertyGroup>
+    <Authors>MicroEngine contributors</Authors>
+    <Copyright>Copyright (c) MicroEngine contributors</Copyright>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/NastMz/MicroEngine</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/NastMz/MicroEngine</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>game-engine;native;bindings</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <ContinuousIntegrationBuild Condition="'$(GITHUB_ACTIONS)' == 'true' or '$(MicroEngineRelease)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(MSBuildProjectDirectory)/README.md" Pack="true" PackagePath="/" Condition="Exists('$(MSBuildProjectDirectory)/README.md')" />
+  </ItemGroup>
+</Project>

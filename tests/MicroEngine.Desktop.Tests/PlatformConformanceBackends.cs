@@ -1,8 +1,8 @@
 using MicroEngine.Core;
 using MicroEngine.Raylib;
 using MicroEngine.Sdl;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Desktop.Tests;
 

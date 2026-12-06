@@ -74,6 +74,9 @@ export const releaseTag = 'demo-artifacts';
 // What a web package is built from besides its projects (webInputs): the build scripts and the pinned toolchain
 // (web/build.sh, web/setup.sh, web/toolchain.env), the SDK and package sources, and the notices every package ships.
 const webTools = ['web/build.sh', 'web/setup.sh', 'web/toolchain.env', 'global.json', 'NuGet.config', 'LICENSE', 'games/LICENSE', 'THIRD-PARTY-NOTICES.md'];
+// SDL for the web: web/build.sh links SDL3.a from the MicroEngine.Native.SDL3.Browser package, which the natives
+// driver makes from SDL's manifest, its browser companion and the pinned toolchains (natives/README.md).
+const webNatives = /^natives\/(sdl\/(native\.json|companion\/)|toolchains\.json|MicroEngine\.Natives\/)/;
 // The tool that builds every web package (`microengine package web`), with the browser host it copies (Hosts/web).
 const webTool = 'src/MicroEngine.Cli/MicroEngine.Cli.csproj';
 // Files inside those inputs that never reach a release package: documentation, screenshots, the input scripts only
@@ -157,7 +160,7 @@ export function webInputs(project, { root = repoRoot, index = indexEntries(root)
   const targets = [...texts].filter(([file]) => /(^|\/)Directory\.Build\.targets$/.test(file));
   const { projects } = buildGraph(Object.fromEntries([...texts].filter(([file]) => file.endsWith('.csproj'))
     .map(([file, text]) => [file, text + inheritedReferences(file, targets)])));
-  const dirs = new Set(), files = new Set(webTools.filter(file => tracked.has(file)));
+  const dirs = new Set(), files = new Set([...webTools.filter(file => tracked.has(file)), ...[...tracked].filter(file => webNatives.test(file))]);
   const seen = new Set();
   const visit = p => {
     if (seen.has(p) || !projects[p]) return;
@@ -215,7 +218,7 @@ export function demoKey(id, { root = repoRoot } = {}) {
 // Native packages (packaging/README.md): one per game and target of packaging/targets.json, keyed like web packages
 // but over what a native build reads: the engine and `microengine` (src, which holds the Android host), the packaging
 // scripts and the build settings. Android packages also ship the game's input scripts.
-const nativeShared = ['src', 'packaging', 'Directory.Build.props', 'global.json', 'NuGet.config', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'games/LICENSE', 'games/Directory.Build.targets'];
+const nativeShared = ['src', 'natives', 'packaging', 'Directory.Build.props', 'global.json', 'NuGet.config', 'THIRD-PARTY-NOTICES.md', 'LICENSE', 'games/LICENSE', 'games/Directory.Build.targets'];
 const nativeExtra = {};
 const notANativeInput = (file, t) => (/\.md$/i.test(file) && file !== 'THIRD-PARTY-NOTICES.md') || /(^|\/)screenshots\//.test(file)
   || file.startsWith('packaging/tests/') || /^platforms\/android\/[^/]+\.(mjs|sh)$/.test(file)

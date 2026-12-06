@@ -42,6 +42,10 @@ buffers so one 2D batcher can drive both tiers.
 | Shader tools | DXC 1.8.2505.32 (`Microsoft.Direct3D.DXC` NuGet), SPIRV-Cross (`Silk.NET.SPIRV.Cross` 2.22.0 NuGet) |
 | Software rasterizers | none available (see [software rasterizers](#software-rasterizers-lavapipe-warp)) |
 
+The code now builds against MicroEngine's generated SDL3 bindings (`natives/sdl/bindings`, ADR 0083), which carry no
+native library: running it again needs the SDL3 library of `natives/` (`artifacts/natives/sdl/<rid>`) next to the
+executable. The results below were measured with `ppy.SDL3-CS` 2026.1002.1 (SDL 3.5.0).
+
 ## Layout and how to run
 
 ```

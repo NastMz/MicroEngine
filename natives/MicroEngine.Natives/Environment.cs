@@ -37,6 +37,7 @@ internal static class Rids
     public static readonly IReadOnlyDictionary<string, string> Families = new Dictionary<string, string>
     {
         ["win-x64"] = "Desktop",
+        ["win-arm64"] = "Desktop",
         ["linux-x64"] = "Desktop",
         ["osx-arm64"] = "Desktop",
         ["osx-x64"] = "Desktop",
@@ -54,6 +55,7 @@ internal static class Platforms
     public static readonly IReadOnlyDictionary<string, string> Names = new Dictionary<string, string>
     {
         ["win-x64"] = "windows",
+        ["win-arm64"] = "windows",
         ["linux-x64"] = "linux",
         ["osx-arm64"] = "macos",
         ["osx-x64"] = "macos",

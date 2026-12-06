@@ -50,6 +50,7 @@
     "headers": "bindings-headers",
     "targets": {
       "win-x64": { "triple": "x86_64-pc-windows-msvc", "types": "windows" },
+      "win-arm64": { "triple": "aarch64-pc-windows-msvc", "types": "windows" },
       "linux-x64": { "triple": "x86_64-unknown-linux-gnu", "types": "unix" },
       "osx-arm64": { "triple": "arm64-apple-macos11", "types": "unix" },
       "osx-x64": { "triple": "x86_64-apple-macos11", "types": "unix" },

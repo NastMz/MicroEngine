@@ -167,7 +167,7 @@ test('keys: the real demos depend on the engine, the browser host and what the d
   for (const id of ['MeadowRun', 'NeonRift']) {
     const { inputs } = demoKey(id);
     for (const file of ['src/MicroEngine.Desktop/MicroEngine.Desktop.csproj', 'src/MicroEngine.Kernel/MicroEngine.Kernel.csproj',
-      'src/MicroEngine.Sdl/native/sdl.env', 'src/MicroEngine.Cli/Hosts/web/Host.csproj', 'src/MicroEngine/build/MicroEngine.targets',
+      'natives/sdl/native.json', 'natives/sdl/bindings/MicroEngine.Native.SDL3.csproj', 'src/MicroEngine.Cli/Hosts/web/Host.csproj', 'src/MicroEngine/build/MicroEngine.targets',
       'Directory.Build.props', 'src/Directory.Build.props', 'games/Directory.Build.targets', 'web/toolchain.env', 'global.json', `games/${id}/${id}.csproj`])
       assert.ok(inputs.includes(file), `${id}: ${file}`);
     assert.ok(!inputs.some(file => /^src\/MicroEngine\.(Graphics3D|Physics\.Box2D)\//.test(file) || /^src\/MicroEngine\.Cli\/Hosts\/(android|ios|mobile)\//.test(file)

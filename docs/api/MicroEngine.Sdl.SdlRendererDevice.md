@@ -14,11 +14,7 @@ samplers are SDL scale and address modes applied per draw; command lists execute
 [Submit](MicroEngine.Graphics.Devices.IGraphicsDevice.md#MicroEngine_Graphics_Devices_IGraphicsDevice_Submit_MicroEngine_Graphics_Devices_CommandList_) into SDL's own queue, which SDL flushes at readback and present. Declared
 features: render targets, repeat addressing and, where the driver composes every blend factor, custom blend states.
 SDL's <code>software</code> driver is a diagnostic device: its triangle coverage differs from the contract's pixel-centre
-rule along rotated edges, and it does not claim conformance. With the SDL build the package ships, that driver
-blends only geometry it can draw as axis-aligned rectangles of one colour (filled rectangles, sprites that are not
-rotated): any other triangle (a circle, an ellipse, a triangle, a slanted line, a rotated sprite) is written
-without blending under [AlphaPremultiplied](MicroEngine.Graphics.Devices.BlendState.md#MicroEngine_Graphics_Devices_BlendState_AlphaPremultiplied) and [Additive](MicroEngine.Graphics.Devices.BlendState.md#MicroEngine_Graphics_Devices_BlendState_Additive), so
-half-transparent colours come out opaque and transparent texels black; [Multiply](MicroEngine.Graphics.Devices.BlendState.md#MicroEngine_Graphics_Devices_BlendState_Multiply) is right.
+rule along rotated edges, and it does not claim conformance.
 
 ```csharp
 public sealed class SdlRendererDevice : GraphicsDeviceBase, IGraphicsDevice, IDisposable

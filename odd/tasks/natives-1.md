@@ -41,7 +41,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | T1 N1 #258 | S1, S5, S7 | inline | done | merged with #266 (main 8cac941f); see L3 |
 | T2 N2 #259 | S2, S3, S5 | inline | done | merged with #268; see L4, L4b |
 | T3 N3 #260 | S4, S5, S8 | inline | done locally; CI and platforms.yml run on its pull request | branch `feat/natives-n3`; see L5 |
-| T4 S1 #261 | S2, S4, S8 | inline | pending | |
+| T4 S1 #261 | S2, S4, S8 | inline | done, record `odd/tasks/natives-s1.md` | `feat/natives-s1` |
 | T5 P1 #262 | S5, S6 | inline | pending | |
 | T6 U1 #263 | S5 | inline | done locally; the watcher runs on GitHub only once merged (schedule and dispatch need the default branch) | branch `feat/natives-u1`; see L7 |
 | T7 B1 #264 | S6, S9 | inline | done locally; CI (Apple rows, Linux and macOS tests) runs on its pull request | branch `feat/natives-b1`; see L6 |
@@ -268,4 +268,6 @@ Quoted fragments are the owner's words, verbatim (L1).
   and 2 per hour; labels `dependencies`, `natives`, `ci`. The weekly `natives-watch.yml` run now only rebuilds unless
   `NATIVES_WATCHER=schedule`; the driver's watcher stays for rehearsals by hand and as the fallback without Renovate.
   The planner gives a root `renovate.json` no checks (test added).
-- Next: T4 (#261), T5 (#262).
+- 2026-12-05: T4 (#261) implemented on `feat/natives-s1`: the engine calls SDL through `MicroEngine.Native.SDL3` and its
+  four native packages; the record and its evidence are `odd/tasks/natives-s1.md`.
+- Next: T5 (#262).

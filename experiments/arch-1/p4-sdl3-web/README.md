@@ -39,6 +39,10 @@ It is a feasibility result, not a production switch: see [What was not verified]
 | CMake / Ninja | 4.1.0 / Ninja from `pip install ninja` |
 | Browsers | Chrome 156.0.8078.76 headless (puppeteer-core 25.13.0), Firefox 150.0.3 headless (WebDriver BiDi) |
 
+`SdlProbe` now builds against MicroEngine's generated SDL3 bindings (`natives/sdl/bindings`, ADR 0083), which declare
+`SDL_CreateWindow`'s flags as a plain `ulong`, so the probe's own `SDL_CreateWindow` import is gone. The results below
+were measured with `ppy.SDL3-CS` 2026.1002.1 (SDL 3.5.0).
+
 ## How the repository builds the raylib web host today
 
 - `web/toolchain.env` pins the SDK, the workload set and therefore Emscripten 3.1.56; `web/setup.sh` installs them
@@ -57,7 +61,7 @@ The prototype keeps all of that and changes only what links and which platform t
 | File | What it does |
 | --- | --- |
 | `build-sdl3-wasm.sh` | Downloads SDL at `ea7a2da` and builds `SDL3.a` (static, `MinSizeRel`) with the workload's Emscripten through CMake + Ninja: no threads (`SDL_THREADS=OFF`, as the single-threaded .NET runtime), no GPU, camera or Vulkan |
-| `SdlProbe/` | Minimal .NET 10 browser-wasm app on `ppy.SDL3-CS` + `SDL3.a`: window on the page canvas, `SDL_Renderer` drawing (fill, textured geometry, debug text, render target scaled up), keyboard/mouse/touch events, an audio stream fed every frame; `main.js` calls `Init` inside the first gesture and `Frame` per `requestAnimationFrame` |
+| `SdlProbe/` | Minimal .NET 10 browser-wasm app on MicroEngine's generated SDL3 bindings (`ppy.SDL3-CS` when measured) + `SDL3.a`: window on the page canvas, `SDL_Renderer` drawing (fill, textured geometry, debug text, render target scaled up), keyboard/mouse/touch events, an audio stream fed every frame; `main.js` calls `Init` inside the first gesture and `Frame` per `requestAnimationFrame` |
 | `build-probe.sh` | Publishes `SdlProbe` with the pinned toolchain (`-p:ProbeSymbols=true` keeps wasm function names for stack traces) |
 | `sdl-web.patch` | The adaptations, applied to a scratch copy: host links `SDL3.a` and runs the game on `SdlPlatform`; `SdlPlatform` gets the browser rules below |
 | `build-demo.sh` | Copies the repository sources to a scratch folder, applies the patch, runs that copy's `microengine package web`; `P4_BACKEND=raylib` builds the unpatched baseline with the same tool; `P4TrimSdl=true` lets the trimmer remove unused SDL3-CS P/Invokes |

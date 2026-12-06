@@ -29,7 +29,7 @@ A build is not compatibility. Each level is claimed only when it was run and its
 | --- | --- | --- |
 | Toolchain configured | .NET 10 android workload, Java 21; no NDK | .NET 10 ios workload (set 10.0.401) and the Xcode it requires |
 | Project compiled | yes | yes |
-| Package generated | APK (x86_64, arm64-v8a) with SDL 3.5 | `.app` for `iossimulator-arm64` with `SDL3.framework` |
+| Package generated | APK (x86_64, arm64-v8a) with SDL 3.4.22 | `.app` for `iossimulator-arm64` with `SDL3.framework` |
 | App installed, started | yes (emulator API 36.1 locally, API 34 in CI) | yes (iPhone 17 Pro simulator, CI) |
 | Rendering checked | Meadow Run 13/13 and Neon Rift 12/12 captures pixel-identical to the Windows SDL reference (locally), within it in CI | Meadow Run 13/13 and Neon Rift 12/12 captures within the SDL reference |
 | Input checked | system keys and taps on the on-screen controls move each game from its title into play; a held system drag on the movement control moves the player | keys not checked |
@@ -42,7 +42,8 @@ A build is not compatibility. Each level is claimed only when it was run and its
 ## Android
 
 Needs the .NET 10 `android` workload, an Android SDK (`ANDROID_HOME`) and Java 17 or later. SDL for every ABI comes
-from the `ppy.SDL3-CS` package.
+from the `MicroEngine.Native.SDL3.Android` package (SDL's official AAR: `libSDL3.so` and the `SDLActivity` Java
+classes, bound to C#), which the host of `microengine package android` references.
 
 ```bash
 dotnet run --project src/MicroEngine.Cli -c Release -- package android --project games/NeonRift/NeonRift.csproj --debug-key --out dist/android

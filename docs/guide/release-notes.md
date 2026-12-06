@@ -58,6 +58,24 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   starts after the queue. `IAudioOverlaySink` is the platform contract a sink implements for this (see
   [Audio](../manual/audio.md)).
 
+### SDL
+
+- **SDL 3.4.22, a stable release.** The SDL platform runs on SDL 3.4.22, the latest release of SDL's stable line, in
+  place of a development snapshot of SDL 3.5, on every platform: desktops, Android, iOS and browsers.
+- **SDL's whole API, from MicroEngine's own packages.** `MicroEngine.Sdl` depends on `MicroEngine.Native.SDL3`: C#
+  bindings of every declaration of SDL's public API that .NET can call (namespace `MicroEngine.Native.SDL3`, class
+  `SDL`), generated from SDL's headers, with SDL's own binaries. A game can call an SDL function the engine does not
+  wrap with `using static MicroEngine.Native.SDL3.SDL;`. Windows, macOS, Android and iOS get SDL's official release
+  binaries; Linux and browsers get the same release built from its sources. `ppy.SDL3-CS` is no longer a dependency
+  ([migration notes](../migrations.md)).
+- **New desktop runtimes.** Windows on Arm (`win-arm64`) and Intel Macs (`osx-x64`) now get SDL with the packages.
+- **Shapes blend on `sdl-software`.** On the `sdl-software` platform (SDL's software renderer), shapes drawn as
+  triangles (circles, ellipses, triangles, slanted lines, rotated sprites) were written without blending under
+  premultiplied alpha and additive blending: half-transparent colours came out opaque and transparent texels black.
+  They now blend as on the other platforms.
+- **`microengine package web` has no `--sdl-wasm` option.** SDL for browsers comes with the
+  `MicroEngine.Native.SDL3.Browser` package, which `MicroEngine.Sdl` brings.
+
 ### Interface
 
 - **The achievement list allocates nothing from its first frame.** `AchievementList` writes its counts ("3/8") without

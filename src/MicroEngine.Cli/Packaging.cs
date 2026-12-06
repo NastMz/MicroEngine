@@ -36,8 +36,6 @@ public sealed record PackageRequest(GameProject Game, PackageTarget Target, stri
     public string Key { get; init; } = "local";
     public bool DebugKey { get; init; }
     public bool Dev { get; init; }
-    /// <summary>The SDL3.a a web package links (--sdl-wasm); null for the MicroEngine.Sdl package's or web/setup.sh's.</summary>
-    public string? SdlWasm { get; init; }
     /// <summary>File name of the package: &lt;Game&gt;-&lt;version&gt;-&lt;target&gt;.&lt;ext&gt;.</summary>
     public string FileName => $"{Game.Id}-{Game.Version}-{Target.Id}.{Target.Archive}";
 }

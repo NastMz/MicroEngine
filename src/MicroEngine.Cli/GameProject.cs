@@ -15,7 +15,7 @@ public sealed partial class GameProject
         "AssemblyName", "ApplicationTitle", "ApplicationId", "Version", "Description", "MicroEngineIcon", "MicroEngineOrientation",
         "MicroEngineContentDir", "MicroEngineScriptsDir", "MicroEngineLicenseFile", "MicroEngineThirdPartyNotices",
         "MicroEngineVersion", "MicroEngineAppTargets", "MicroEngineAndroidMinApi", "OutputType", "TargetFramework", "TargetDir",
-        "MicroEngineWebSdlFromPackage", "NetCoreRoot", "NETCoreSdkVersion",
+        "RestoreAdditionalProjectSources", "NetCoreRoot", "NETCoreSdkVersion",
         "MicroEngineTextShaping", "MicroEngineSplash", "MicroEngineSplashColor", "MicroEngineSplashImage", "MicroEngineSplashBranding", "MicroEngineIconBackground",
     ];
 
@@ -46,8 +46,8 @@ public sealed partial class GameProject
         int.TryParse(TargetFramework.Replace("net", "").Split('.')[0], out int framework) ? framework : Doctor.FrameworkMajor);
     public string NetCoreRoot => this["NetCoreRoot"];
     public string AndroidMinApi => this["MicroEngineAndroidMinApi"].Length > 0 ? this["MicroEngineAndroidMinApi"] : "24";
-    /// <summary>The SDL3.a the MicroEngine.Sdl package carries for browser builds, when the game references the package.</summary>
-    public string? WebSdlFromPackage => Optional("MicroEngineWebSdlFromPackage");
+    /// <summary>The package sources the game adds to NuGet's (in MicroEngine's repository, the natives folder), which its hosts restore from too.</summary>
+    public string RestoreSources => this["RestoreAdditionalProjectSources"];
     /// <summary>Whether the game opens on its start screen (MicroEngineSplash, true unless "false").</summary>
     public bool Splash => !this["MicroEngineSplash"].Equals("false", StringComparison.OrdinalIgnoreCase);
     /// <summary>Whether the start screen says "Made with MicroEngine" (MicroEngineSplashBranding).</summary>

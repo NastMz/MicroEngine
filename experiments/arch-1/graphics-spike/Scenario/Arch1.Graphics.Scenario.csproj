@@ -8,7 +8,7 @@
     <RootNamespace>Arch1.Graphics.Scenario</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <ProjectReference Include="../../../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Contract/Arch1.Graphics.Contract.csproj" />

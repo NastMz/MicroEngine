@@ -10,8 +10,8 @@
     <DebugType>none</DebugType>
   </PropertyGroup>
   <ItemGroup>
-    <!-- The binding the engine uses; its native SDL3 is replaced by the static wasm build (no browser-wasm asset in the package). -->
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <!-- The bindings the engine uses (ADR 0083); the native SDL3 is the static wasm build below. -->
+    <ProjectReference Include="../../../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
   </ItemGroup>
   <ItemGroup Condition="'$(Sdl3WasmLib)' != ''">
     <!-- File name SDL3.a so the P/Invoke module "SDL3" binds to it. -->

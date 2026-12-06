@@ -1,8 +1,8 @@
 using System.Numerics;
 using System.Text;
 using MicroEngine.Input;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Sdl;
 
@@ -23,7 +23,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
     private const int PadBase = 100; // pad ids: 100 + SDL's joystick id, which SDL never reuses while it runs
 
     private readonly SdlPlatform _platform;
-    private readonly Dictionary<SDL_JoystickID, nint> _pads = [];
+    private readonly Dictionary<uint, nint> _pads = [];
     private bool _mouseInside, _cursorVisible = true;
     // Where the cursor was when it was locked: a locked cursor reports motion only, so its position stays there.
     private Vector2 _lockedAt, _lockedPixels;
@@ -44,7 +44,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
     }
 
     /// <summary>The engine's id of SDL's gamepad <paramref name="id"/>.</summary>
-    public static DeviceId PadId(SDL_JoystickID id) => new(PadBase + (int)(uint)id);
+    public static DeviceId PadId(uint id) => new(PadBase + (int)(uint)id);
 
     /// <summary>Turns one SDL event into the engine's input events; false when it is not an input event.</summary>
     public bool Handle(in SDL_Event e)
@@ -61,10 +61,10 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
                 return true;
             }
             case SDL_EventType.SDL_EVENT_TEXT_INPUT:
-                if (e.text.GetText() is { Length: > 0 } text) Emit(InputEvent.TextInput(Keyboard, text, _platform.Seconds(e.text.timestamp)));
+                if (SdlText.Of(e.text.text) is { Length: > 0 } text) Emit(InputEvent.TextInput(Keyboard, text, _platform.Seconds(e.text.timestamp)));
                 return true;
             case SDL_EventType.SDL_EVENT_TEXT_EDITING:
-                Emit(InputEvent.Composition(Keyboard, e.edit.GetText() ?? "", _platform.Seconds(e.edit.timestamp)));
+                Emit(InputEvent.Composition(Keyboard, SdlText.Of(e.edit.text) ?? "", _platform.Seconds(e.edit.timestamp)));
                 return true;
             case SDL_EventType.SDL_EVENT_MOUSE_MOTION:
                 if (e.motion.which == SDL_TOUCH_MOUSEID) return true;
@@ -121,7 +121,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
             case SDL_EventType.SDL_EVENT_GAMEPAD_BUTTON_UP:
             {
                 if (!_pads.ContainsKey(e.gbutton.which)) return true;
-                var button = Button(e.gbutton.Button);
+                var button = Button((SDL_GamepadButton)e.gbutton.button);
                 if (button == PadButton.None) return true;
                 double t = _platform.Seconds(e.gbutton.timestamp);
                 var id = PadId(e.gbutton.which);
@@ -131,7 +131,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
             case SDL_EventType.SDL_EVENT_GAMEPAD_AXIS_MOTION:
             {
                 if (!_pads.ContainsKey(e.gaxis.which)) return true;
-                var (axis, known) = Axis(e.gaxis.Axis);
+                var (axis, known) = Axis((SDL_GamepadAxis)e.gaxis.axis);
                 if (!known) return true;
                 float value = Math.Clamp(e.gaxis.value / 32767f, -1f, 1f);
                 if (axis is PadAxis.LeftTrigger or PadAxis.RightTrigger) value = Math.Max(0, value);
@@ -143,7 +143,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
         }
     }
 
-    private void PadAdded(SDL_JoystickID id, double time)
+    private void PadAdded(uint id, double time)
     {
         if (_pads.ContainsKey(id)) return;
         var pad = SDL_OpenGamepad(id);
@@ -151,7 +151,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
         _pads[id] = (nint)pad;
         bool rumble;
         fixed (byte* name = SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN) rumble = SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad), name, false);
-        Emit(InputEvent.Added(new InputDeviceInfo(PadId(id), DeviceKind.Gamepad, SDL_GetGamepadName(pad) ?? "gamepad")
+        Emit(InputEvent.Added(new InputDeviceInfo(PadId(id), DeviceKind.Gamepad, SdlText.Of(SDL_GetGamepadName(pad)) ?? "gamepad")
         {
             Style = Style(SDL_GetGamepadType(pad)),
             PlayerIndex = SDL_GetGamepadPlayerIndex(pad),
@@ -159,7 +159,7 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
         }, time));
     }
 
-    private void PadRemoved(SDL_JoystickID id, double time)
+    private void PadRemoved(uint id, double time)
     {
         if (!_pads.Remove(id, out var pad)) return;
         var device = PadId(id);
@@ -227,8 +227,8 @@ internal sealed unsafe class SdlInput : BufferedInputBackend, IKeyLabels, IGamep
         if (_platform.Unattended) return null;
         int usage = KeyUsages.Usage(key);
         if (usage == 0) return null;
-        var unshifted = SDL_GetKeyFromScancode((SDL_Scancode)usage, SDL_Keymod.SDL_KMOD_NONE, false);
-        var shifted = SDL_GetKeyFromScancode((SDL_Scancode)usage, SDL_Keymod.SDL_KMOD_SHIFT, false);
+        var unshifted = SDL_GetKeyFromScancode((SDL_Scancode)usage, (ushort)SDL_KMOD_NONE, false);
+        var shifted = SDL_GetKeyFromScancode((SDL_Scancode)usage, (ushort)SDL_KMOD_SHIFT, false);
         return LabelOf((uint)unshifted, (uint)shifted);
     }
 

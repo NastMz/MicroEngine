@@ -25,6 +25,9 @@
 # the cached runtime of the same key when one exists (any byte that differs fails: the build is not reproducible or a
 # toolchain drifted), and its files are attested with actions/attest-build-provenance (SHA256SUMS as the subjects).
 # Official Apple artifacts are read on Linux with 7-Zip; what is compiled for Apple is compiled on macOS runners.
+# With `gates` off (the .NET jobs of checks.yml, sdk.yml and platforms.yml, which restore SDL from these packages), the
+# runtimes are only made (cache hits, normally) and packed: no Verify step and no bindings job; `natives pack` still
+# checks every runtime's SHA256SUMS and exports.
 # Nothing here publishes anything: the artifacts expire and no package is pushed.
 # Actions are pinned by commit (ADR 0084); the comment names the release.
 name: natives
@@ -56,6 +59,10 @@ on:
         description: Artifact name prefix (<prefix>-<library>-<rid>, <prefix>-packages); unique per caller in one run
         type: string
         default: natives
+      gates:
+        description: Run the validation gates and the bindings check; off only makes and packs the runtimes
+        type: boolean
+        default: true
       cold:
         description: Make every runtime from nothing, compare it with the cached one and attest it (needs id-token and attestations write)
         type: boolean
@@ -133,13 +140,13 @@ jobs:
       # The browser toolchain is the .NET workload's Emscripten, installed by web/setup.sh (cached like the web jobs).
       # The browser toolchain is also the layout gate's clang, which compiles the C side of each runtime's layouts.
       - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
-        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64' || (matrix.rid == 'win-x64' && runner.os == 'Windows')
+        if: matrix.toolchain == 'emscripten' || ((matrix.rid == 'linux-x64' || (matrix.rid == 'win-x64' && runner.os == 'Windows')) && inputs.gates != false)
         with:
           path: ${{ runner.temp }}/web-tools
           key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
       - name: Web toolchain
-        if: matrix.toolchain == 'emscripten' || matrix.rid == 'linux-x64' || (matrix.rid == 'win-x64' && runner.os == 'Windows')
-        run: bash web/setup.sh --no-sdl
+        if: matrix.toolchain == 'emscripten' || ((matrix.rid == 'linux-x64' || (matrix.rid == 'win-x64' && runner.os == 'Windows')) && inputs.gates != false)
+        run: bash web/setup.sh
       # The NDK version natives/toolchains.json pins, nothing newer: the runner's SDK installs it.
       - name: Android NDK
         if: matrix.toolchain == 'android-ndk'
@@ -148,7 +155,7 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$version" > /dev/null
           echo "ANDROID_NDK=$ANDROID_HOME/ndk/$version" >> "$GITHUB_ENV"
       - name: Browser for the page smoke test
-        if: matrix.rid == 'browser-wasm'
+        if: matrix.rid == 'browser-wasm' && inputs.gates != false
         run: npm ci --prefix web/tests
       - name: Cache key
         id: key
@@ -177,6 +184,7 @@ jobs:
       # Every runtime: its files and its exports. What this runner can run also runs its layouts, smoke calls and the
       # library's tests (a runtime whose manifest gives no suite reports why); the others run in platforms.yml.
       - name: Verify
+        if: inputs.gates != false
         env:
           CHROME_PATH: /usr/bin/google-chrome
         run: |
@@ -218,6 +226,7 @@ jobs:
   bindings:
     name: Native bindings
     needs: [plan, runtime]
+    if: inputs.gates != false
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -240,7 +249,7 @@ jobs:
           path: ${{ runner.temp }}/web-tools
           key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
       - name: Web toolchain
-        run: bash web/setup.sh --no-sdl
+        run: bash web/setup.sh
       # The browser runtimes made by the runtime jobs: the value check links them instead of building them again.
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
@@ -289,9 +298,10 @@ jobs:
           SKIPPED: ${{ needs.plan.outputs.skipped }}
           RESULT: ${{ needs.runtime.result }}
           BINDINGS: ${{ needs.bindings.result }}
+          GATES: ${{ inputs.gates != false }}
         run: |
           [ "$RESULT" = success ] || { echo "::error::A runtime was not made ($RESULT)."; exit 1; }
-          [ "$BINDINGS" = success ] || { echo "::error::The bindings check did not pass ($BINDINGS)."; exit 1; }
+          [ "$BINDINGS" = success ] || [ "$GATES" = false ] || { echo "::error::The bindings check did not pass ($BINDINGS)."; exit 1; }
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
           natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
           for row in $(echo "$RUNTIMES" | jq -r '.[] | "\(.library)/\(.rid)"'); do

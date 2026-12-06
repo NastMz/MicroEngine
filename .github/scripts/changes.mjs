@@ -49,7 +49,7 @@ const nothing = () => ({ dotnet: false, windows: false, native: false, browser: 
 // First matching rule wins. `checks` lists what the path needs; 'all' means everything.
 const build = /^(Directory\.Build\.(props|targets)|global\.json|NuGet\.config|MicroEngine\.slnx|\.editorconfig|\.gitattributes)$/;
 export const rules = [
-  { pattern: /^\.github\/(workflows\/(ci|checks|deploy-site|sdk|box2d|sdl-web|natives)\.yml|scripts\/)/, checks: 'all', why: 'daily CI itself' },
+  { pattern: /^\.github\/(workflows\/(ci|checks|deploy-site|sdk|box2d|natives)\.yml|scripts\/)/, checks: 'all', why: 'daily CI itself' },
   { pattern: build, checks: 'all', why: 'build settings' },
   { pattern: /^\.github\/workflows\/platforms\.yml$/, checks: ['workflows', 'mobile'], why: 'platform workflow' },
   { pattern: /^\.github\/workflows\//, checks: ['workflows'], why: 'manual workflow' },
@@ -67,8 +67,6 @@ export const rules = [
   { pattern: /^sdk\/(version\.|tests\/(docs|version)\.)/, checks: ['dotnet'], why: 'documented SDK version and samples check' },
   { pattern: /^sdk\//, checks: ['sdk'], why: 'SDK checks' },
   { pattern: /^src\/MicroEngine\.Raylib\//, checks: ['dotnet', 'windows', 'native', 'sdk', 'macos', 'mobile', 'web'], why: 'raylib backend (desktop and browser)' },
-  // SDL3.a, the browser build of SDL (sdl-web.yml); MicroEngine.Sdl's package carries it.
-  { pattern: /^src\/MicroEngine\.Sdl\/native\//, checks: ['full', 'sdk', 'web'], why: 'SDL for the web (SDL3.a)' },
   { pattern: /^src\/MicroEngine\.Sdl\//, checks: ['dotnet', 'windows', 'native', 'sdk', 'macos', 'mobile', 'web'], why: 'SDL backend (desktop, phones and browser)' },
   { pattern: /^src\/MicroEngine\.Desktop\//, checks: ['dotnet', 'windows', 'native', 'sdk', 'macos', 'mobile'], why: 'desktop platforms' },
   // The Box2D backend is an optional SDK package (sdk.yml packs it with its natives): its natives, its tests and the
@@ -89,16 +87,20 @@ export const rules = [
   { pattern: /^samples\/PhysicsPlayground\//, checks: ['dotnet', 'box2d'], why: 'physics playground sample (joints and dynamics on Box2D)' },
   // sdk/tests/external.mjs copies the asset gallery and plays its tour from the packages (evidence.mjs: sdkSamples).
   { pattern: /^samples\/AssetGallery\//, checks: ['dotnet', 'sdk'], why: 'asset gallery (played by the SDK external project test)' },
+  // SDL's manifest, bindings and Android transforms: the SDL every platform of the engine runs on (natives.yml makes,
+  // checks and packs it; every .NET job restores it).
+  { pattern: /^natives\/sdl\/bindings\/README\.md$/, checks: ['sdk'], why: 'SDL bindings package readme (shipped in the package)' },
+  { pattern: /^natives\/sdl\//, checks: ['dotnet', 'windows', 'native', 'full', 'sdk', 'macos', 'mobile', 'web', 'natives'], why: 'SDL natives and bindings (every SDL platform)' },
   // A library's bindings folder is generated (its coverage report included): natives.yml regenerates and compares it.
   { pattern: /^natives\/[^/]+\/bindings\//, checks: ['dotnet', 'natives'], why: 'generated bindings and their coverage report (natives.yml compares them)' },
   { pattern: /^natives\/.*\.md$/i, checks: [], why: 'native pipeline documentation (not published)' },
   // Box2D's manifest and its me_box2d layer: the bytes of the Box2D package (box2d.yml makes and tests them, sdk.yml
-  // packs them); the toolchains and the driver make those bytes too.
+  // packs them); the toolchains and the driver make those bytes too, and SDL's packages.
   { pattern: /^natives\/box2d\/(native\.json|companion\/)/, checks: ['sdk', 'box2d', 'natives', 'dotnet'], why: 'Box2D natives (box2d.yml, packed by sdk.yml)' },
-  { pattern: /^natives\/(toolchains\.json|bindings-headers\/|MicroEngine\.Natives\/)/, checks: ['dotnet', 'natives', 'box2d'], why: 'native toolchains and driver (natives.yml; they make the Box2D natives)' },
-  { pattern: /^natives\//, checks: ['dotnet', 'natives'], why: 'native dependencies (natives.yml) and their driver (its tests)' },
+  { pattern: /^natives\/(toolchains\.json|bindings-headers\/|MicroEngine\.Natives\/)/, checks: ['dotnet', 'sdk', 'natives', 'box2d'], why: 'native toolchains and driver (natives.yml; they make the SDL and Box2D packages)' },
+  { pattern: /^natives\//, checks: ['dotnet', 'sdk', 'natives'], why: 'native dependencies (natives.yml), their driver (its tests) and the packages it makes' },
   { pattern: /^(tests|samples)\//, checks: ['dotnet'], why: 'game tests and samples' },
-  { pattern: /^web\/(toolchain\.env|setup\.sh)$/, checks: ['full', 'sdk', 'web', 'box2d', 'natives'], why: 'web toolchain (MicroEngine.Sdl carries SDL for the web; the Box2D browser library; browser natives)' },
+  { pattern: /^web\/(toolchain\.env|setup\.sh)$/, checks: ['full', 'sdk', 'web', 'box2d', 'natives'], why: 'web toolchain (browser natives, SDL for the web among them; the Box2D browser library)' },
   { pattern: /^web\/tests\/package(-lock)?\.json$/, checks: ['native', 'sdk', 'web'], why: 'browser driver (desktop captures, browser suites, the SDK test plays its web package)' },
   { pattern: /^web\/tests\/(run|mobile|measure)\.mjs$/, checks: ['web'], why: 'browser engine suites' },
   // The scenarios and the desktop runner serve both: the browser suites compare their frames with the desktop's.

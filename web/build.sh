@@ -36,12 +36,13 @@ for g in "${games[@]}"; do
 done
 
 dotnet="$tools/dotnet/dotnet$exe"
-sdl="$tools/sdl-web/browser-wasm/SDL3.a"
 [ -x "$dotnet" ] || die "no .NET SDK in $tools/dotnet. Run web/setup.sh first."
 "$dotnet" --list-sdks | grep -q "^$DOTNET_SDK_VERSION " || die "the SDK in $tools/dotnet is not $DOTNET_SDK_VERSION. Run web/setup.sh."
 ls -d "$tools"/dotnet/packs/Microsoft.NET.Runtime.Emscripten."$EMSCRIPTEN_VERSION".Sdk.* >/dev/null 2>&1 \
   || die "the wasm-tools workload (emscripten $EMSCRIPTEN_VERSION) is not installed in $tools/dotnet. Run web/setup.sh."
-[ -f "$sdl" ] || die "SDL for the web is missing ($sdl). Run web/setup.sh."
+# SDL for the web is the MicroEngine.Native.SDL3.Browser package in the natives folder (natives/README.md).
+ls "$root"/artifacts/natives/packages/MicroEngine.Native.SDL3.Browser.*.nupkg >/dev/null 2>&1 \
+  || die "SDL for the web is missing (no MicroEngine.Native.SDL3.Browser package in artifacts/natives/packages). Make it with the natives driver: build sdl browser-wasm, then pack sdl --partial (natives/README.md)."
 export DOTNET_ROOT="$tools/dotnet" DOTNET_MULTILEVEL_LOOKUP=0 DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1
 # Packages are published: keep build-machine paths out of them. Native code the workload compiles embeds source
 # file names in assertion messages, and assemblies with debug information name their .pdb file.
@@ -73,7 +74,7 @@ for g in "${games[@]}"; do
   # The package carries its licences: the game's own notice (games/LICENSE: the demos are not MIT), MicroEngine's
   # MIT licence and third-party list, and the licence files of the .NET runtime, Emscripten and the platform inside it.
   "$dotnet" "$(native "$tool")" package web --project "$(native "$root/games/$g/$g.csproj")" --out "$(native "$staging")" \
-    --sdl-wasm "$(native "$sdl")" "${dev_flag[@]}"
+    "${dev_flag[@]}"
   # Empty the folder rather than deleting it, so a local server serving it keeps working.
   mkdir -p "$out/$g"
   find "${out:?}/$g" -mindepth 1 -delete

@@ -19,6 +19,46 @@ SDK refuses version 3 files with a message to recompile, so a game and its `.sha
 Version 1 and 2 files still load on this SDK; compile them again so their shaders run in browsers too
 (`microengine shaders`, then commit the files).
 
+### SDL comes from `MicroEngine.Native.SDL3`, not `ppy.SDL3-CS`
+
+The SDL platform uses MicroEngine's own SDL bindings, the package `MicroEngine.Native.SDL3` (namespace
+`MicroEngine.Native.SDL3`, class `SDL`), with SDL 3.4.22. `ppy.SDL3-CS` is no longer a dependency of
+`MicroEngine.Sdl`. A game that only uses the engine's API needs no change. The public members that expose SDL types
+now take the new bindings' types:
+
+| Member | Before | Now |
+| --- | --- | --- |
+| `SdlRendererDevice.Renderer` | `SDL.SDL_Renderer*` | `MicroEngine.Native.SDL3.SDL_Renderer*` |
+| `SdlDeviceTexture.Native`, `SdlDeviceTarget.Native` | `SDL.SDL_Texture*` | `MicroEngine.Native.SDL3.SDL_Texture*` |
+| `SdlInput.Handle(in SDL_Event)` | `SDL.SDL_Event` | `MicroEngine.Native.SDL3.SDL_Event` |
+| `SdlInput.Style(SDL_GamepadType)`, `SdlInput.Button(SDL_GamepadButton)` | `SDL.SDL_GamepadType`, `SDL.SDL_GamepadButton` | `MicroEngine.Native.SDL3.SDL_GamepadType`, `MicroEngine.Native.SDL3.SDL_GamepadButton` |
+
+Code that called SDL directly through `ppy.SDL3-CS` (`using SDL;`, `SDL3.SDL_...`) either keeps its own reference to
+that package, or moves to `MicroEngine.Native.SDL3`, which `MicroEngine.Sdl` already brings. The bindings are SDL's
+C declarations with no conveniences, so strings go through .NET's UTF-8 forms:
+
+```csharp
+// Before (ppy.SDL3-CS)
+using SDL;
+SDL3.SDL_SetHint(SDL3.SDL_HINT_APP_NAME, "My Game");
+string? error = SDL3.SDL_GetError();
+
+// Now (MicroEngine.Native.SDL3)
+using System.Runtime.InteropServices;
+using static MicroEngine.Native.SDL3.SDL;
+fixed (byte* hint = SDL_HINT_APP_NAME)
+fixed (byte* name = "My Game\0"u8) SDL_SetHint(hint, name);
+string? error = Marshal.PtrToStringUTF8((nint)SDL_GetError());
+```
+
+A string SDL hands over for the caller to free (for example `SDL_GetClipboardText`) is read the same way and then
+released with `SDL_free`.
+
+### `microengine package web` has no `--sdl-wasm` option
+
+SDL for browsers comes with the `MicroEngine.Native.SDL3.Browser` package, which `MicroEngine.Sdl` brings. Scripts
+that passed `--sdl-wasm FILE` drop it.
+
 ## 0.7.0-alpha.1
 
 ### `Wait.Seconds` and tweens in seconds can end one update earlier

@@ -13,8 +13,8 @@ using Arch1.Graphics.Scenario;
 using Arch1.Graphics.Sdl;
 using Arch1.Graphics.Tier0Sdl;
 using Arch1.Graphics.Tier1SdlGpu;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 var command = args.FirstOrDefault() ?? "scene";
 var outDir = Option("--out") ?? "out";

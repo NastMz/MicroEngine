@@ -19,14 +19,10 @@ public static class Hosts
     {
         var game = request.Game;
         RequireBackend(game, "MicroEngine.Sdl", "Web packages run on SDL 3: reference MicroEngine.Sdl (or MicroEngine.Desktop, which includes it).");
-        string sdl = request.SdlWasm ?? game.WebSdlFromPackage ?? Path.Combine(WebTools, "sdl-web", "browser-wasm", "SDL3.a");
-        if (!File.Exists(sdl))
-            throw new CliException($"SDL for the web is missing ({sdl}). It comes with the MicroEngine.Sdl package; with project references to a MicroEngine checkout run its web/setup.sh, or pass --sdl-wasm <path>.");
         string? icon = game.CheckIcon();
         string host = Stage("web", game, new()
         {
             ["WebDevHooks"] = request.Dev ? "true" : "false",
-            ["SdlWasmLib"] = sdl,
         }, $"    public const bool DevHooks = {(request.Dev ? "true" : "false")};");
         string root = Path.Combine(host, "wwwroot");
         File.WriteAllText(Path.Combine(root, "game.json"), JsonSerializer.Serialize(new { id = game.Id, title = game.Title, dev = request.Dev, touch = true }) + "\n");
@@ -375,6 +371,10 @@ public static class Hosts
             ["GameProject"] = game.Path, ["GameId"] = game.Id, ["GameTitle"] = game.Title, ["GameApplicationId"] = game.ApplicationId ?? "",
             ["GameVersion"] = Packaging.ShortVersion(game.Version), ["GameOrientation"] = game.Orientation,
             ["GameContentDir"] = game.ContentDir ?? "", ["GameScriptsDir"] = game.ScriptsDir ?? "", ["GameUsesRaylib"] = raylib ? "true" : "false",
+            // The engine's version picks the mobile hosts' native packages; the game's package sources (in MicroEngine's
+            // repository, the folder the natives driver packs into) are the host's too, since its own props are empty.
+            ["GameEngineVersion"] = game.EngineVersion,
+            ["RestoreAdditionalProjectSources"] = game.RestoreSources,
         };
         foreach (var (k, v) in extra) props[k] = v;
         var notices = Notices(kind, game.LicenseFile, game.ThirdPartyNotices, game.ShapesText);

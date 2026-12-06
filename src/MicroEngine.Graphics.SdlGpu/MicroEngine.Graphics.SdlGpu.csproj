@@ -12,7 +12,7 @@
     <ProjectReference Include="../MicroEngine.Graphics/MicroEngine.Graphics.csproj" />
     <ProjectReference Include="../MicroEngine.Platform/MicroEngine.Platform.csproj" />
     <!-- SDL3 bindings and native SDL3 3.5.0 (the same pinned package as MicroEngine.Sdl). -->
-    <PackageReference Include="ppy.SDL3-CS" Version="[2026.1002.1]" />
+    <ProjectReference Include="../../natives/sdl/bindings/MicroEngine.Native.SDL3.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The built-in Textured pipeline's shaders: HLSL in Shaders/, compiled offline (DXIL, SPIR-V, MSL + reflection). -->

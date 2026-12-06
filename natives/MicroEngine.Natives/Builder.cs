@@ -82,8 +82,27 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
     void Acquire(OfficialArtifact official, string stage)
     {
         var extracted = fetcher.Extract(fetcher.Download(official));
-        foreach (var (name, source) in official.Files) Fetcher.Copy(fetcher.Resolve(extracted, source), Path.Combine(stage, name));
+        foreach (var (name, source) in official.Files)
+        {
+            Fetcher.Copy(fetcher.Resolve(extracted, source), Path.Combine(stage, name));
+            if (name.EndsWith(".framework", StringComparison.OrdinalIgnoreCase) && !Directory.Exists(Path.Combine(stage, name, "Versions")))
+                TrimFramework(Path.Combine(stage, name));
+        }
         if (official.License is { } license) Fetcher.Copy(fetcher.Resolve(extracted, license), Path.Combine(stage, "LICENSE.txt"));
+    }
+
+    /// <summary>
+    /// What an app embeds of a shallow (iOS) framework: its binary, Info.plist and resources. Headers, CMake files,
+    /// documents and the upstream signature are for building against it, and codesign refuses to sign an app whose
+    /// framework holds them in its root ("unsealed contents present in the bundle root").
+    /// </summary>
+    internal static void TrimFramework(string framework)
+    {
+        foreach (var dir in new[] { "Headers", "PrivateHeaders", "Modules", "CMake", "_CodeSignature" })
+            if (Directory.Exists(Path.Combine(framework, dir))) Directory.Delete(Path.Combine(framework, dir), recursive: true);
+        foreach (var file in Directory.GetFiles(framework))
+            if (Path.GetExtension(file).Equals(".md", StringComparison.OrdinalIgnoreCase) || Path.GetFileName(file).StartsWith("LICENSE", StringComparison.OrdinalIgnoreCase))
+                File.Delete(file);
     }
 
     /// <summary>The pinned sources, extracted, with their commit checked when the archive records it.</summary>

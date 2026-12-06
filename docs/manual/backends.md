@@ -314,8 +314,9 @@ keys and fingers. Audio uses SDL audio streams under the engine's
 mixer, silence when no device exists. `SdlTouchScreen` reports finger events, `SDL_GetWindowSafeArea` and the
 display scale, vibrates the device on Android (SDL's haptic API) and draws the game's on-screen controls over the frame
 in window pixels (never into captures; [Touch controls](input.md#touch-controls)).
-`MICROENGINE_SDL_EVENT_LOGGING=1` makes SDL log the events it delivers. The package is
-[ppy.SDL3-CS](https://github.com/ppy/SDL3-CS) with SDL 3.5. If the system cannot load SDL (on Linux, a glibc older
+`MICROENGINE_SDL_EVENT_LOGGING=1` makes SDL log the events it delivers. SDL is
+3.4.22, from `MicroEngine.Native.SDL3`: C# bindings of SDL's whole public API (namespace `MicroEngine.Native.SDL3`,
+class `SDL`) with SDL's own binaries for each platform. If the system cannot load SDL (on Linux, a glibc older
 than 2.34), the launcher ends with `error: platform 'sdl' could not load its native library` and the loader's reason,
 exit code 1. A desktop game run from a macOS application bundle reads its content from `Contents/Resources/Content`
 (`DesktopLauncher.BundleContentRoot`), so a signed bundle keeps only code in `Contents/MacOS`.

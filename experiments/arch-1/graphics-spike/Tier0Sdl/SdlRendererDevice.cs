@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
-using SDL;
-using static SDL.SDL3;
+using System.Text;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace Arch1.Graphics.Tier0Sdl;
 
@@ -35,16 +36,20 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
 
     private readonly ISurface _surface;
     private readonly SDL_Renderer* _renderer;
-    private readonly Dictionary<BlendState, SDL_BlendMode> _blendModes = [];
+    private readonly Dictionary<BlendState, uint> _blendModes = [];
 
     internal SdlRendererDevice(ISurface surface, GraphicsDeviceOptions options)
     {
         _surface = surface;
-        _renderer = SDL_CreateRenderer((SDL_Window*)surface.NativeWindow, options.Api);
-        if (_renderer == null) throw new InvalidOperationException($"SDL_CreateRenderer({options.Api ?? "default"}): {SDL_GetError()}");
-        var api = SDL_GetRendererName(_renderer) ?? "unknown";
+        fixed (byte* driver = options.Api is null ? null : Encoding.UTF8.GetBytes(options.Api + "\0"))
+            _renderer = SDL_CreateRenderer((SDL_Window*)surface.NativeWindow, driver);
+        if (_renderer == null) throw new InvalidOperationException($"SDL_CreateRenderer({options.Api ?? "default"}): {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
+        var api = Marshal.PtrToStringUTF8((nint)SDL_GetRendererName(_renderer)) ?? "unknown";
         var props = SDL_GetRendererProperties(_renderer);
-        var maxTexture = (int)SDL_GetNumberProperty(props, SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER, 0);
+        long maxTextureNumber;
+        fixed (byte* name = SDL_PROP_RENDERER_MAX_TEXTURE_SIZE_NUMBER)
+            maxTextureNumber = SDL_GetNumberProperty(props, name, 0);
+        var maxTexture = (int)maxTextureNumber;
         if (maxTexture <= 0) maxTexture = 2048; // SDL reports 0 when the renderer has no limit query; 2048 is SDL's own floor
 
         // Present mode: chosen explicitly, never left to the driver.
@@ -52,11 +57,13 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
         if (!presentModes.Contains(options.PresentMode))
             throw new GraphicsCapabilityException("Create", BackendName, GraphicsFeatures.None, $"PresentMode.{options.PresentMode}");
         if (!SDL_SetRenderVSync(_renderer, options.PresentMode == PresentMode.VSync ? 1 : 0))
-            throw new InvalidOperationException($"SDL_SetRenderVSync: {SDL_GetError()}");
+            throw new InvalidOperationException($"SDL_SetRenderVSync: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
 
         // Formats: what SDL lists for the renderer; both 8-bit RGBA orders can be sampled and rendered.
         var formats = new Dictionary<TextureFormat, TextureUsage>();
-        var listed = (SDL_PixelFormat*)SDL_GetPointerProperty(props, SDL_PROP_RENDERER_TEXTURE_FORMATS_POINTER, 0);
+        SDL_PixelFormat* listed;
+        fixed (byte* name = SDL_PROP_RENDERER_TEXTURE_FORMATS_POINTER)
+            listed = (SDL_PixelFormat*)SDL_GetPointerProperty(props, name, null);
         for (var p = listed; p != null && *p != SDL_PixelFormat.SDL_PIXELFORMAT_UNKNOWN; p++)
         {
             if (*p == SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888) formats[TextureFormat.Rgba8Unorm] = TextureUsage.Sampled | TextureUsage.RenderTarget;
@@ -96,7 +103,7 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
         var texture = NewTexture(description.Format, SDL_TextureAccess.SDL_TEXTUREACCESS_STATIC, description.Width, description.Height);
         if (!initialData.IsEmpty)
             fixed (byte* data = initialData)
-                Check(SDL_UpdateTexture(texture, null, (nint)data, description.Width * 4), "SDL_UpdateTexture");
+                Check(SDL_UpdateTexture(texture, null, data, description.Width * 4), "SDL_UpdateTexture");
         return new SdlTexture(this, description, texture, owner: null);
     }
 
@@ -175,7 +182,7 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
                 case CommandKind.UpdateTexture:
                     var region = ToSdl(c.Rect);
                     fixed (byte* data = commands.Payload(c))
-                        Check(SDL_UpdateTexture(((SdlTexture)c.Resource!).Native, &region, (nint)data, c.Rect.Width * 4), "SDL_UpdateTexture");
+                        Check(SDL_UpdateTexture(((SdlTexture)c.Resource!).Native, &region, data, c.Rect.Width * 4), "SDL_UpdateTexture");
                     break;
                 case CommandKind.SetUniforms:
                     throw new InvalidOperationException("tier 0 has no uniforms"); // unreachable: built-ins declare none
@@ -192,11 +199,11 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
         Check(SDL_SetRenderViewport(_renderer, null), "SDL_SetRenderViewport");
         var rect = ToSdl(region);
         var surface = SDL_RenderReadPixels(_renderer, &rect); // flushes SDL's queue: everything submitted before is included
-        if (surface == null) throw new InvalidOperationException($"SDL_RenderReadPixels: {SDL_GetError()}");
+        if (surface == null) throw new InvalidOperationException($"SDL_RenderReadPixels: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         var wanted = target.ColorFormat == TextureFormat.Bgra8Unorm ? SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888 : SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888;
         var converted = SDL_ConvertSurface(surface, wanted);
         SDL_DestroySurface(surface);
-        if (converted == null) throw new InvalidOperationException($"SDL_ConvertSurface: {SDL_GetError()}");
+        if (converted == null) throw new InvalidOperationException($"SDL_ConvertSurface: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         var pixels = new byte[region.Width * region.Height * 4];
         for (var y = 0; y < region.Height; y++)
             new ReadOnlySpan<byte>((byte*)converted->pixels + y * converted->pitch, region.Width * 4).CopyTo(pixels.AsSpan(y * region.Width * 4));
@@ -272,7 +279,7 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
                 (SDL_FColor*)(v + 16), Vertex2D.SizeInBytes,
                 (float*)(v + 8), Vertex2D.SizeInBytes,
                 vertexCount,
-                indexed ? (nint)(indices + firstIndex * state.IndexSize) : 0, indexed ? indexCount : 0, indexed ? state.IndexSize : 0), "SDL_RenderGeometryRaw");
+                indexed ? indices + firstIndex * state.IndexSize : null, indexed ? indexCount : 0, indexed ? state.IndexSize : 0), "SDL_RenderGeometryRaw");
         }
     }
 
@@ -280,14 +287,14 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
     {
         var pixelFormat = format == TextureFormat.Bgra8Unorm ? SDL_PixelFormat.SDL_PIXELFORMAT_ARGB8888 : SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888;
         var texture = SDL_CreateTexture(_renderer, pixelFormat, access, width, height);
-        if (texture == null) throw new InvalidOperationException($"SDL_CreateTexture: {SDL_GetError()}");
+        if (texture == null) throw new InvalidOperationException($"SDL_CreateTexture: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         return texture;
     }
 
     private static SDL_TextureAddressMode Address(AddressMode mode)
         => mode == AddressMode.Repeat ? SDL_TextureAddressMode.SDL_TEXTURE_ADDRESS_WRAP : SDL_TextureAddressMode.SDL_TEXTURE_ADDRESS_CLAMP;
 
-    private static SDL_BlendMode Compose(BlendState b)
+    private static uint Compose(BlendState b)
         => SDL_ComposeCustomBlendMode(Factor(b.SrcColor), Factor(b.DstColor), Op(b.ColorOp), Factor(b.SrcAlpha), Factor(b.DstAlpha), Op(b.AlphaOp));
 
     private static SDL_BlendFactor Factor(BlendFactor f) => f switch
@@ -319,7 +326,7 @@ public sealed unsafe class SdlRendererDevice : GraphicsDeviceBase
 
     private static void Check(bool ok, string what)
     {
-        if (!ok) throw new InvalidOperationException($"{what}: {SDL_GetError()}");
+        if (!ok) throw new InvalidOperationException($"{what}: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
     }
 
     private struct PassState
@@ -388,10 +395,10 @@ internal sealed class SdlBuffer(SdlRendererDevice device, in BufferDescription d
     protected override void Release() { }
 }
 
-internal sealed class SdlPipeline(SdlRendererDevice device, BuiltInPipeline kind, BlendState blend, TextureFormat colorFormat, SDL_BlendMode mode)
+internal sealed class SdlPipeline(SdlRendererDevice device, BuiltInPipeline kind, BlendState blend, TextureFormat colorFormat, uint mode)
     : Pipeline(device, kind, VertexLayout.Vertex2D, blend, colorFormat, null, default, new ShaderResources(Samplers: 1))
 {
-    public SDL_BlendMode Mode { get; } = mode;
+    public uint Mode { get; } = mode;
 
     protected override void Release() { }
 

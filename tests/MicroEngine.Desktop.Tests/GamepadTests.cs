@@ -1,8 +1,8 @@
 using MicroEngine.Core;
 using MicroEngine.Input;
 using MicroEngine.Sdl;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Desktop.Tests;
 
@@ -20,7 +20,7 @@ public sealed unsafe class GamepadTests
         if (OperatingSystem.IsMacOS()) Assert.Inconclusive("windows can only be opened on the main thread on macOS");
     }
 
-    private static SDL_JoystickID Attach(string name, ushort vendor, ushort product)
+    private static uint Attach(string name, ushort vendor, ushort product)
     {
         var desc = new SDL_VirtualJoystickDesc
         {
@@ -39,7 +39,7 @@ public sealed unsafe class GamepadTests
         {
             desc.name = text;
             var id = SDL_AttachVirtualJoystick(&desc);
-            Assert.AreNotEqual(0u, (uint)id, $"SDL could not attach a virtual pad: {SDL_GetError()}");
+            Assert.AreNotEqual(0u, (uint)id, $"SDL could not attach a virtual pad: {SdlText.Error()}");
             return id;
         }
     }
@@ -54,7 +54,7 @@ public sealed unsafe class GamepadTests
     public void Pads_connect_are_recognised_press_and_hand_over_when_unplugged()
     {
         // The hidden window never has focus, and SDL keeps pad input from unfocused windows.
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+        SdlText.SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
         SdlPlatform platform;
         try { platform = new SdlPlatform(new PlatformRequest(new GameSettings("pads", 8, 8)) { Hidden = true, WaitForDisplay = false, Mute = true }); }
         catch (InvalidOperationException e) { Native.Require(false, $"SDL cannot open a window here: {e.Message}"); return; }

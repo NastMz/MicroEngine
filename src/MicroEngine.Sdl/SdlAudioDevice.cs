@@ -1,8 +1,8 @@
 using MicroEngine.Audio;
 using MicroEngine.Kernel;
 using MicroEngine.Platform;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace MicroEngine.Sdl;
 
@@ -71,27 +71,28 @@ public sealed class SdlAudioDevice : MixerAudioDevice
     {
         try
         {
-            if (driver is not null) SDL_SetHint(SDL_HINT_AUDIO_DRIVER, driver);
+            if (driver is not null) SdlText.SetHint(SDL_HINT_AUDIO_DRIVER, driver);
             bool started;
-            try { started = SDL_InitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO); }
-            finally { if (driver is not null) SDL_ResetHint(SDL_HINT_AUDIO_DRIVER); }
-            if (started && driver is not null && SDL_GetCurrentAudioDriver() != driver)
+            try { started = SDL_InitSubSystem(SDL_INIT_AUDIO); }
+            finally { if (driver is not null) SdlText.ResetHint(SDL_HINT_AUDIO_DRIVER); }
+            string? current = SdlText.Of(SDL_GetCurrentAudioDriver());
+            if (started && driver is not null && current != driver)
             {
-                log.Write(LogLevel.Warning, "audio", $"SDL audio already runs with the '{SDL_GetCurrentAudioDriver()}' driver, not '{driver}'; continuing silently");
-                SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO);
+                log.Write(LogLevel.Warning, "audio", $"SDL audio already runs with the '{current}' driver, not '{driver}'; continuing silently");
+                SDL_QuitSubSystem(SDL_INIT_AUDIO);
                 return new SilentAudioDevice();
             }
             if (!started)
             {
-                log.Write(LogLevel.Warning, "audio", $"{SDL_GetError()}, continuing silently");
+                log.Write(LogLevel.Warning, "audio", $"{SdlText.Error()}, continuing silently");
                 return new SilentAudioDevice();
             }
             var spec = new SDL_AudioSpec { format = SDL_AudioFormat.SDL_AUDIO_F32LE, channels = 2, freq = Rate };
             var device = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec);
             if (device == 0)
             {
-                log.Write(LogLevel.Warning, "audio", $"no device available ({SDL_GetError()}), continuing silently");
-                SDL_QuitSubSystem(SDL_InitFlags.SDL_INIT_AUDIO);
+                log.Write(LogLevel.Warning, "audio", $"no device available ({SdlText.Error()}), continuing silently");
+                SDL_QuitSubSystem(SDL_INIT_AUDIO);
                 return new SilentAudioDevice();
             }
             return new SdlAudioDevice(new SdlFeederSink(device, new AudioFormat(Rate, 2), latency));
@@ -102,4 +103,5 @@ public sealed class SdlAudioDevice : MixerAudioDevice
             return new SilentAudioDevice();
         }
     }
+
 }

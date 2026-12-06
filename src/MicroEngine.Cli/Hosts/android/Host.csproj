@@ -36,6 +36,9 @@
     <!-- A game that also references raylib (MicroEngine.Desktop): raylib is not used on Android, and android-x64
          would pick up its glibc build. -->
     <PackageReference Include="Raylib-cs" Version="[8.1.0]" ExcludeAssets="native" Condition="'$(GameUsesRaylib)' == 'true'" />
+    <!-- SDL's Android libraries and its Java classes (SDLActivity, bound from the official AAR), at the version of the
+         engine the game uses. Desktop and browser natives come with MicroEngine.Sdl; mobile ones only with the host. -->
+    <PackageReference Include="MicroEngine.Native.SDL3.Android" Version="$(GameEngineVersion)" />
     <AndroidAsset Include="$(GameContentDir)**" Exclude="$(GameContentDir)**/*.cs" Link="Content/%(RecursiveDir)%(Filename)%(Extension)" Condition="'$(GameContentDir)' != ''" />
     <AndroidAsset Include="$(GameScriptsDir)*.script" Link="scripts/%(Filename)%(Extension)" Condition="'$(GameScriptsDir)' != ''" />
     <AndroidAsset Include="@(GameNotice)" Link="licenses/%(Name)" />

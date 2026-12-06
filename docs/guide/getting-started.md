@@ -14,7 +14,7 @@ pinned toolchain and are covered by [web/README.md](../../web/README.md).
 | OS | Windows, Linux or macOS | Windows 11 is where the engine is developed and played by hand; Linux x64 and macOS (Apple silicon) build and pass the tests on CI ([Platforms](platforms.md#desktop-windows-linux-macos)) |
 | Node.js | 18 or later | Only for serving and testing browser packages |
 
-The native libraries come with NuGet packages: SDL 3 with `ppy.SDL3-CS` (`src/MicroEngine.Sdl`) and raylib with
+The native libraries come with NuGet packages: SDL 3 with `MicroEngine.Native.SDL3` (`src/MicroEngine.Sdl`) and raylib with
 `Raylib-cs` (`src/MicroEngine.Raylib`); no separate install is needed for the desktop. Phone hosts need the
 `android` or `ios` workload ([platforms/README.md](../../platforms/README.md)); native demo packages are built by
 [packaging](../../packaging/README.md).

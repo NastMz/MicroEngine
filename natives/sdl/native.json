@@ -29,7 +29,11 @@
   "package": {
     "id": "MicroEngine.Native.SDL3",
     "description": "SDL 3 native libraries, as SDL releases them.",
-    "license": "Zlib"
+    "license": "Zlib",
+    // SDL's Java classes bound to C#: an Android app's activity derives from SDLActivity (the official AAR's).
+    "androidBind": "android/Metadata.xml",
+    // The bindings are the package MicroEngine.Sdl depends on (MicroEngine.Native.SDL3), which brings the natives.
+    "bindingsPackage": true
   },
   "tests": {
     // Calls into the loaded binary on each runtime (`natives verify --gates smoke`): the binary is the pinned release,
@@ -47,6 +51,8 @@
       "runtimes": [ "linux-x64" ],
       "notRun": {
         "win-x64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "win-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
+        "osx-x64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
         "osx-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
         "ios-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
         "iossimulator-arm64": "SDL's official release binary, which the driver does not build: SDL's test programs are built only with the library (SDL_TESTS). This binary is checked by the export, layout and smoke gates.",
@@ -448,11 +454,28 @@
         "license": "LICENSE.txt"
       }
     },
+    "win-arm64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22-win32-arm64.zip",
+        "sha256": "a3daabbd35969c97dc2c684024bf0e21eb1f8692eac59f7032d48607d8b9cb0b",
+        "files": { "SDL3.dll": "SDL3.dll" },
+        "license": "LICENSE.txt"
+      }
+    },
     "osx-arm64": {
       "official": {
         "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg",
         "sha256": "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
         // The framework's binary (arm64 and x86_64), under the name .NET probes for "SDL3".
+        "files": { "libSDL3.dylib": "SDL3/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/SDL3" },
+        "license": "SDL3/LICENSE.txt"
+      }
+    },
+    "osx-x64": {
+      "official": {
+        "url": "https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg",
+        "sha256": "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
+        // The same universal binary as osx-arm64: SDL's macOS framework holds both architectures.
         "files": { "libSDL3.dylib": "SDL3/SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/SDL3" },
         "license": "SDL3/LICENSE.txt"
       }

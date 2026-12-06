@@ -1,8 +1,9 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Text.Json;
-using SDL;
-using static SDL.SDL3;
+using MicroEngine.Native.SDL3;
+using static MicroEngine.Native.SDL3.SDL;
 
 namespace Arch1.Graphics.Scenario;
 
@@ -26,8 +27,10 @@ public sealed class Frame(int width, int height, byte[] rgba)
 
     public static unsafe Frame LoadPng(string path)
     {
-        var loaded = SDL_LoadPNG(path);
-        if (loaded == null) throw new InvalidOperationException($"SDL_LoadPNG({path}): {SDL_GetError()}");
+        SDL_Surface* loaded;
+        fixed (byte* file = Encoding.UTF8.GetBytes(path + "\0"))
+            loaded = SDL_LoadPNG(file);
+        if (loaded == null) throw new InvalidOperationException($"SDL_LoadPNG({path}): {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
         var surface = SDL_ConvertSurface(loaded, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888);
         SDL_DestroySurface(loaded);
         var rgba = new byte[surface->w * surface->h * 4];
@@ -42,9 +45,10 @@ public sealed class Frame(int width, int height, byte[] rgba)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         fixed (byte* pixels = Rgba)
+        fixed (byte* file = Encoding.UTF8.GetBytes(path + "\0"))
         {
-            var surface = SDL_CreateSurfaceFrom(Width, Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, (nint)pixels, Width * 4);
-            if (surface == null || !SDL_SavePNG(surface, path)) throw new InvalidOperationException($"SDL_SavePNG: {SDL_GetError()}");
+            var surface = SDL_CreateSurfaceFrom(Width, Height, SDL_PixelFormat.SDL_PIXELFORMAT_ABGR8888, pixels, Width * 4);
+            if (surface == null || !SDL_SavePNG(surface, file)) throw new InvalidOperationException($"SDL_SavePNG: {Marshal.PtrToStringUTF8((nint)SDL_GetError())}");
             SDL_DestroySurface(surface);
         }
     }
