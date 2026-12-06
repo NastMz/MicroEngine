@@ -34,6 +34,13 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **HLSL that `microengine shaders` compiles.** `ShaderGraphHlsl.Generate` writes the graph as a `.frag.hlsl` file
   that the tool compiles into every format like hand-written HLSL, its parameters named as the graph names them, the
   draw's texture in slot 0 and texture parameters after it.
+- **Graphs written in C#.** `ShaderGraphBuilder.Fragment("tint", g => g.MainTexture.Sample(g.UV) * g.Color("Tint",
+  Vector4.One))` builds a graph from typed values (`ShaderFloat` to `ShaderFloat4`, `ShaderBool`, `ShaderTexture`,
+  matrices) with C# operators, and `ShaderMath` has a method for each node of the catalog. A graph with errors throws
+  `ShaderGraphException` with every diagnostic; a C# method is the reusable piece.
+- **Graphs as files.** `ShaderGraphFormat` writes a graph as `*.shadergraph.json` and reads it back: the same bytes
+  for the same graph, inputs and properties in name order, a format version, editor data (node positions, comments,
+  metadata) kept, unknown fields refused by name, comments and trailing commas accepted in hand-written files.
 
 ### Shaders in browsers
 
