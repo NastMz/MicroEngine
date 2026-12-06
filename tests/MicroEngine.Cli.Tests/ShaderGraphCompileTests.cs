@@ -1,5 +1,7 @@
+using System.Numerics;
 using MicroEngine.Graphics.Devices;
 using MicroEngine.Shaders;
+using static MicroEngine.Shaders.ShaderMath;
 
 namespace MicroEngine.Cli.Tests;
 
@@ -73,6 +75,58 @@ public sealed class ShaderGraphCompileTests
         var shader = Compile(graph);
         Assert.AreEqual(ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl | ShaderFormat.GlslEs, shader.Formats);
         Assert.AreEqual(ShaderStage.Fragment, shader.Stage);
+    }
+
+    /// <summary>A graph from the fluent builder that uses every kind of parameter, a function and an alpha clip.</summary>
+    internal static ShaderGraph Rich()
+    {
+        var graph = ShaderGraphBuilder.Fragment("rich", g =>
+        {
+            var uv = Twirl(g.UV, new Vector2(0.5f, 0.5f), g.Float("Twirl", 2));
+            var sprite = g.MainTexture.Sample(uv);
+            var mask = g.Texture("Mask").Sample(g.UV).A;
+            var noise = FractalNoise(g.UV + g.Time * 0.1f, g.Float("Scale", 6), octaves: 3);
+            var tint = Premultiply(g.Color("Tint", Vector4.One));
+            var matrix = g.Matrix("ColorMatrix");
+            g.AlphaClip(g.Float("Cut", 0.01f));
+            var color = matrix * (sprite * tint) * mask;
+            return Lerp(color, Float4(Hue(color.RGB, noise), color.A), g.Float2("Mix", new Vector2(0.5f, 1)).X) * g.VertexColor;
+        });
+        var twice = new ShaderGraphFunction("double");
+        twice.Inputs.Add(new("x", ShaderType.Float4));
+        twice.Outputs.Add(new("y", ShaderType.Float4));
+        twice.Node("x", "function.input").Set("name", "x");
+        twice.Node("y", "math.multiply").Link("a", "x").Value("b", 2);
+        twice.Results["y"] = ShaderGraphInput.From("y");
+        graph.Functions.Add(twice);
+        string color = graph.Outputs["color"].Link!.Value.Node;
+        graph.Node("call", "function.call").Set("function", "double").Link("x", color);
+        graph.Output("color", "call", "y");
+        return graph;
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void ARichGraph_CompilesAndItsReflectionIsWhatTheGraphDeclares()
+    {
+        var graph = Rich();
+        var shader = Compile(graph);
+        Assert.AreEqual(ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl | ShaderFormat.GlslEs, shader.Formats);
+        var reflection = shader.Reflection!;
+        var values = graph.MaterialParameters().Where(p => p.Type != ShaderType.Texture2D).ToList();
+        var uniforms = reflection.Blocks.Single().Uniforms;
+        CollectionAssert.AreEqual(values.Select(p => p.Name).ToArray(), uniforms.Select(u => u.Name).ToArray());
+        CollectionAssert.AreEqual(values.Select(p => p.Type.Components() * 4).ToArray(), uniforms.Select(u => u.Size).ToArray());
+        CollectionAssert.AreEqual(new[] { ("MainTexture", 0), ("Mask", 1) }, reflection.Textures.Select(t => (t.Name, t.Slot)).ToArray());
+        Assert.AreEqual(2, shader.Resources.Samplers);
+    }
+
+    [TestMethod]
+    [OSCondition(OperatingSystems.Windows)]
+    public void AGraphThatNeverReadsTheDrawsTexture_StillHasItInSlotZero()
+    {
+        var shader = Compile(ShaderGraphBuilder.Fragment("mask-only", g => g.Texture("Mask").Sample(g.UV)));
+        CollectionAssert.AreEqual(new[] { ("MainTexture", 0), ("Mask", 1) }, shader.Reflection!.Textures.Select(t => (t.Name, t.Slot)).ToArray());
     }
 
     /// <summary>Generates <paramref name="graph"/>'s HLSL into a scratch folder and compiles it with the tool.</summary>
