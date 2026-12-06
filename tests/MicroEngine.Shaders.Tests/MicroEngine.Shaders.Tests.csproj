@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The shader graph's tests, through its public API, in a project that references the shader graph assembly only:
+       the model, its validation, its file format, the HLSL it generates and the fluent builder need no engine, no GPU
+       and no compiler (compiling the generated HLSL is tested by MicroEngine.Cli.Tests, which owns the toolchain). -->
+  <PropertyGroup>
+    <IsTestProject>true</IsTestProject>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.10.0" />
+    <PackageReference Include="MSTest.TestFramework" Version="4.4.1" />
+    <PackageReference Include="MSTest.TestAdapter" Version="4.4.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MicroEngine.Shaders/MicroEngine.Shaders.csproj" />
+  </ItemGroup>
+</Project>

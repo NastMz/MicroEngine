@@ -134,3 +134,8 @@ Evaluation [`docs/evaluations/shaders-xplat-1.md`](../../docs/evaluations/shader
 - L6 (2026-12-06), CI round 4: the pull request's macOS runners have an older Apple clang that does not know
   `-Wno-invalid-specialization`, and SPIRV-Tools builds with `-Werror`, so the unknown option failed the build. The
   macOS recipes now add `-Wno-unknown-warning-option` and set `SPIRV_WERROR=OFF`.
+- L7 (2026-12-06): merged origin/main, which brought shader graphs (ADR 0088). Kept main's `Compile` (graphs,
+  targets) without its Windows-only host check; the graph build target (`MicroEngineCompileShaderGraphs`) runs the
+  tool on every system (exit code 3 still gives ME0020); the graph tests lost their `[OSCondition(Windows)]`; the
+  three example graph shaders were recompiled with the source-built DXC; the shader-graph guide and ADR 0088 say
+  where compiling runs. Cli.Tests 205/205.

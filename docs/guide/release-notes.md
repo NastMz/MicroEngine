@@ -21,6 +21,42 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **What is attached to an entity, whatever its type.** `IWorld.AttachmentsOf(entity, list)` lists an entity's
   attachments, for an inspector or a debugger of live state.
 
+### Shader graphs
+
+- **Materials as graphs of typed nodes.** `MicroEngine.Shaders`, in the core package, describes a fragment shader as
+  a `ShaderGraph`: nodes from a catalog of 142 types (`ShaderNodes`: math, vectors, matrices, logic, texture
+  coordinates, textures, derivatives, colour, noise, shapes and functions), links between their typed ports,
+  parameters a game sets on the material by name, reusable functions and the pixel's colour and alpha clip. Node ids
+  are stable and a node keeps its place and comment for an editor.
+- **Problems with a code, a node and a port.** `ShaderGraph.Validate` lists unknown node types (with the closest
+  names), links to nothing, types that do not fit, cycles, an unconnected colour, undeclared parameters, operations a
+  stage cannot run and limits a WebGL 2 device sets; `ShaderGraph.TypeOf` gives the type a wire carries.
+- **Shaders for the platforms a game ships on.** `ShaderTargets` names them; `ShaderGraph.Validate(targets)` checks a
+  graph for those only, so WebGL 2's limits (`BrowserShaderLimits`) hold only when browsers are a target, and the
+  builder throws only what every platform refuses. `microengine shaders --targets windows,linux` and
+  `<MicroEngineShaderTargets>` write only the formats those platforms run, hold hand-written HLSL to the same browser
+  limits, and a build for a platform the list leaves out warns (ME0022). Nodes that WebGL 2 cannot run are in the
+  catalog for the other platforms: coarse and fine derivatives (`ShaderMath.DdxFine`...), reading a texel
+  (`ShaderTexture.Load`) and a texture's size (`ShaderTexture.Size`); a graph that uses one is refused for browsers
+  (SG0018) with what to use instead.
+- **HLSL that `microengine shaders` compiles.** `ShaderGraphHlsl.Generate` writes the graph as a `.frag.hlsl` file
+  that the tool compiles into every format like hand-written HLSL, its parameters named as the graph names them, the
+  draw's texture in slot 0 and texture parameters after it.
+- **Graphs written in C#.** `ShaderGraphBuilder.Fragment("tint", g => g.MainTexture.Sample(g.UV) * g.Color("Tint",
+  Vector4.One))` builds a graph from typed values (`ShaderFloat` to `ShaderFloat4`, `ShaderBool`, `ShaderTexture`,
+  matrices) with C# operators, and `ShaderMath` has a method for each node of the catalog. A graph with errors throws
+  `ShaderGraphException` with every diagnostic; a C# method is the reusable piece.
+- **Graphs as files.** `ShaderGraphFormat` writes a graph as `*.shadergraph.json` and reads it back: the same bytes
+  for the same graph, inputs and properties in name order, a format version, editor data (node positions, comments,
+  metadata) kept, unknown fields refused by name, comments and trailing commas accepted in hand-written files.
+- **Compiled at each build, loaded by the graph.** `microengine shaders` compiles the `*.shadergraph.json` files in
+  `Shaders` and, with `--assembly`, the public static `ShaderGraph` fields and properties of the game's assembly. With
+  `<MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>` a game's build runs it (x64 Windows; elsewhere the build
+  uses the committed files), and `Assets.Material(graph)` loads the compiled file with the graph's defaults set and
+  refuses a file compiled from an older graph.
+- **A guide and an example.** [Shader graphs](shader-graphs.md) shows graphs from a tint and pulse to distortion and
+  compositing, the build setup and the node catalog; the examples' "Shader graphs" screen draws them.
+
 ### Shaders in browsers
 
 - **`.shader` files carry GLSL ES 3.00.** `microengine shaders` adds code for WebGL 2 to every shader it compiles

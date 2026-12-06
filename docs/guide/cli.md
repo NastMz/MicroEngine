@@ -11,7 +11,7 @@ microengine build [--project P] [-c Release|Debug]
 microengine package <target> [--project P] [--out DIR] [options]
 microengine info [--project P]
 microengine doctor [target]
-microengine shaders [--project P] [--source DIR] [--out DIR] [--check]
+microengine shaders [--project P] [--source DIR] [--out DIR] [--assembly DLL] [--targets LIST] [--check]
 microengine content check|names|pack [options]
 microengine version
 ```
@@ -86,6 +86,22 @@ every parameter (each field of a `cbuffer`, each texture), so a game sets them b
 shader as a material, `Assets.Material("shaders/name.frag.shader")`; nothing compiles while the game runs, and where
 the device runs no shaders the material draws with its fallback.
 [Render targets and shaders](render-targets-and-shaders.md) shows a game drawing its sprites through such shaders.
+
+[Shader graphs](shader-graphs.md) compile the same way. Each `name.shadergraph.json` in the `Shaders` folder, and, with
+`--assembly`, each public static `ShaderGraph` field or property on a public type of the game's built assembly, becomes
+`name.frag.shader` for a graph named `name`; the game loads it with `Assets.Material(graph)`, which also sets each
+parameter to the graph's default. A graph with errors stops the command with its diagnostics, and a graph and an HLSL
+file that would write the same file are refused. A game that sets `<MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>`
+in its project file runs this at each build (`MicroEngineTool` names the command, `microengine` by default), so the
+compiled files follow the C# without a step of the developer's own. Off x64 Windows the build says so and uses the
+`.shader` files already in `Content/shaders`; commit them.
+
+`--targets` names the platforms the game ships on, separated by commas: `windows`, `linux`, `macos`, `android`, `ios`,
+`browser` (default: all). Each file then carries only the formats those platforms run (DXIL and SPIR-V for Windows,
+SPIR-V for Linux and Android, MSL for macOS and iOS, GLSL ES for browsers), and WebGL 2's limits (16 textures, 224
+vectors of fragment parameters) hold graphs and HLSL files only when `browser` is named: a shader over them stops the
+command with what to change. In the project file, `<MicroEngineShaderTargets>windows;linux</MicroEngineShaderTargets>`
+passes the list to the build's compilation, and a build for a platform it leaves out warns (`ME0022`).
 
 A material needs only a `name.frag.hlsl`: the engine supplies the vertex stage, which passes on the texture coordinate
 in `TEXCOORD0` and the premultiplied colour in `TEXCOORD1`. Parameter names are unique across a shader's blocks and
