@@ -39,7 +39,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | --- | --- | --- | --- | --- |
 | T0 | S9, S3, S6, S7 | inline | done | NATIVES-1 §4–§9, ADR 0084, ADR 0083 accepted; commit 4945e072 and the issue-number follow-up on `docs/sdl-1` |
 | T1 N1 #258 | S1, S5, S7 | inline | done | merged with #266 (main 8cac941f); see L3 |
-| T2 N2 #259 | S2, S3, S5 | inline | done locally; CI runs on its pull request | branch `feat/natives-n2`; see L4 |
+| T2 N2 #259 | S2, S3, S5 | inline | done | merged with #268; see L4, L4b |
 | T3 N3 #260 | S4, S5, S8 | inline | done locally; CI and platforms.yml run on its pull request | branch `feat/natives-n3`; see L5 |
 | T4 S1 #261 | S2, S4, S8 | inline | pending | |
 | T5 P1 #262 | S5, S6 | inline | pending | |
@@ -148,7 +148,7 @@ Quoted fragments are the owner's words, verbatim (L1).
   `natives/verify-runtime.sh`. There is no native release workflow yet; a future one packs through `natives pack`,
   which refuses a runtime whose files or exports fail. 11 new driver tests (37 in all) pass; the solution builds with
   0 warnings.
-  Results on SDL 3.4.22, each gate with its seeded defect (run on Windows; the emulator locally):
+  Results on SDL 3.4.22, each gate with its seeded defect (run on Windows; Android on a local API 36 x86_64 emulator; the suite in Docker):
 
   | Gate | Seeded defect: result | SDL: result |
   | --- | --- | --- |
@@ -156,7 +156,7 @@ Quoted fragments are the owner's words, verbatim (L1).
   | layout | `SDL_Rect.w` as `long`: FAILED (C asserts `sizeof == 24` and `offsetof(h) == 16` fail) | ok: 120 structs, 828 field offsets on win-x64 (natively), browser-wasm (Node) and android-x64 (emulator, API 36) |
   | smoke | `SDL_GetVersion()` expected 3004023: FAILED on win-x64 and browser-wasm | ok: 4 calls on win-x64 and android-x64, 5 (with the companion) on browser-wasm |
   | browser-page | the same: FAILED in headless Chrome | ok: 5 calls in a page |
-  | tests | ctest with `--timeout 0.01`: TESTS-SEEDED | ok: 25 of 25 of SDL's tests in the linux-x64 container |
+  | tests | a suite command that runs no test (`-R ^no_such_test$ --no-tests=error`): FAILED (ctest exit code 8). Two weaker seeds passed and were set aside: `--timeout 0.01` and invalid `SDL_VIDEO_DRIVER`/`SDL_AUDIO_DRIVER` (SDL's tests set their own drivers) | ok: 25 of 25 of SDL's tests in the linux-x64 container |
   | files | a changed `LICENSE.txt`: FAILED (SHA256SUMS) | ok after `natives build` (the key includes the driver's sources) |
   | pack | an import SDL does not export: refused (exit 2) | packs |
 
