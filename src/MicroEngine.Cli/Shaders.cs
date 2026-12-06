@@ -11,8 +11,9 @@ namespace MicroEngine.Cli;
 /// source per stage (<c>name.vert.hlsl</c>, <c>name.frag.hlsl</c>, entry point <c>main</c>, shader model 6.0, SDL_GPU's
 /// register spaces) becomes <c>name.vert.shader</c> with DXIL and SPIR-V from DXC, MSL and GLSL ES 3.00 (WebGL 2,
 /// <see cref="ShaderFormat.GlslEs"/>) from SPIRV-Cross, plus the
-/// resource counts and the parameter names, places and sizes SPIRV-Cross reflects. DXC comes from the Microsoft.Direct3D.DXC package, which carries Windows
-/// binaries only, so compiling needs Windows; the files it writes load on every platform.
+/// resource counts and the parameter names, places and sizes SPIRV-Cross reflects. The tool carries both compilers, built from
+/// their sources for Windows x64, Linux x64 and macOS (Apple silicon and x64), and every one of those systems writes the
+/// same bytes; the files load on every platform.
 /// </summary>
 public static class Shaders
 {
@@ -21,7 +22,7 @@ public static class Shaders
     /// <param name="Unchanged">Files whose bytes were already identical.</param>
     public readonly record struct BuildResult(IReadOnlyList<string> Written, IReadOnlyList<string> Unchanged);
 
-    /// <summary>The DXC version the tool runs, e.g. "dxcompiler.dll: 1.8 - 1.8.2505.32".</summary>
+    /// <summary>The DXC version the tool runs, e.g. "dxcompiler.dll: 1.8 - 1.8.2505.0".</summary>
     public static string DxcVersion => Dxc("--version").Trim();
 
     /// <summary>
@@ -29,14 +30,9 @@ public static class Shaders
     /// <paramref name="output"/>. With <paramref name="check"/> nothing is written and <see cref="BuildResult.Written"/> lists the
     /// files that are missing or differ.
     /// </summary>
-    /// <exception cref="CliException">Not on Windows, no HLSL file, or a compilation error (the message is DXC's).</exception>
+    /// <exception cref="CliException">A system the tool carries no compiler for, no HLSL file, or a compilation error (the message is DXC's).</exception>
     public static BuildResult Compile(string source, string output, bool check)
     {
-        if (!OperatingSystem.IsWindows())
-            throw new CliException("compiling shaders needs Windows: DXC comes from the Microsoft.Direct3D.DXC package, which carries Windows binaries only. Compile on Windows and commit the .shader files; games load them on every platform.", 3);
-        // The tool carries SPIRV-Cross for win-x64 only (natives/spirv-cross, issue #279).
-        if (System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture != System.Runtime.InteropServices.Architecture.X64)
-            throw new CliException("compiling shaders needs 64-bit x64 Windows: the tool carries SPIRV-Cross for win-x64 only. Compile on an x64 Windows machine and commit the .shader files; games load them on every platform.", 3);
         if (!Directory.Exists(source)) throw new CliException($"no shader folder {source}.", 2);
         var files = Directory.GetFiles(source, "*.hlsl").Where(f => StageOf(f) is not null).Order(StringComparer.Ordinal).ToList();
         if (files.Count == 0) throw new CliException($"no *.vert.hlsl or *.frag.hlsl file in {source}.", 2);
@@ -101,57 +97,54 @@ public static class Shaders
         _ => null,
     };
 
-    /// <summary>The Microsoft.Direct3D.DXC version the tool uses (DXC 1.8, May 2025).</summary>
-    public const string DxcPackageVersion = "1.8.2505.32";
-
     private static string? _dxc;
 
+    /// <summary>The runtime identifiers the tool carries DXC and SPIRV-Cross for (natives/dxc, natives/spirv-cross).</summary>
+    public static readonly IReadOnlyList<string> Runtimes = ["win-x64", "linux-x64", "osx-arm64", "osx-x64"];
+
+    /// <summary>The runtime identifier of this process (<c>win-x64</c>, <c>linux-arm64</c>...).</summary>
+    public static string Runtime
+    {
+        get
+        {
+            string os = OperatingSystem.IsWindows() ? "win" : OperatingSystem.IsMacOS() ? "osx" : OperatingSystem.IsLinux() ? "linux" : "other";
+            return $"{os}-{System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant()}";
+        }
+    }
+
     /// <summary>
-    /// Where dxc.exe is: <c>MICROENGINE_DXC</c> when set, otherwise the Microsoft.Direct3D.DXC package of
-    /// <see cref="DxcPackageVersion"/> in the NuGet packages folder, restored there first (by <c>dotnet restore</c> of a
-    /// throwaway project) when it is missing. The tool never ships DXC itself.
+    /// Where the dxc program is: <c>MICROENGINE_DXC</c> when set, otherwise the one the tool carries, next to the tool
+    /// (a build for one runtime) or under <c>runtimes/&lt;rid&gt;/native</c> (the tool package, a build for every runtime).
     /// </summary>
+    /// <exception cref="CliException">The tool carries no DXC for this system, or the file is missing.</exception>
     public static string LocateDxc()
     {
         if (_dxc is not null) return _dxc;
         if (Environment.GetEnvironmentVariable("MICROENGINE_DXC") is { Length: > 0 } custom)
             return _dxc = File.Exists(custom) ? custom : throw new CliException($"MICROENGINE_DXC names {custom}, which does not exist.", 3);
-        string arch = System.Runtime.InteropServices.RuntimeInformation.OSArchitecture == System.Runtime.InteropServices.Architecture.Arm64 ? "arm64" : "x64";
-        string packages = NuGetPackagesFolder();
-        string exe = Path.Combine(packages, "microsoft.direct3d.dxc", DxcPackageVersion, "build", "native", "bin", arch, "dxc.exe");
-        if (!File.Exists(exe))
-        {
-            Console.WriteLine($"Restoring Microsoft.Direct3D.DXC {DxcPackageVersion} (Microsoft's shader compiler, under its own licence terms) into {packages}...");
-            string scratch = Path.Combine(Path.GetTempPath(), "microengine-dxc-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(scratch);
-            try
-            {
-                File.WriteAllText(Path.Combine(scratch, "Dxc.csproj"), $"""
-                    <Project Sdk="Microsoft.NET.Sdk">
-                      <PropertyGroup><TargetFramework>netstandard2.0</TargetFramework></PropertyGroup>
-                      <ItemGroup><PackageReference Include="Microsoft.Direct3D.DXC" Version="[{DxcPackageVersion}]" ExcludeAssets="all" /></ItemGroup>
-                    </Project>
-                    """);
-                Tool.Run(Tool.Dotnet, ["restore", "--nologo"], scratch, "dotnet restore (Microsoft.Direct3D.DXC)");
-            }
-            finally { Directory.Delete(scratch, recursive: true); }
-            if (!File.Exists(exe)) throw new CliException($"Microsoft.Direct3D.DXC {DxcPackageVersion} was restored but {exe} is missing.", 3);
-        }
+        string rid = Runtime;
+        if (!Runtimes.Contains(rid))
+            throw new CliException($"compiling shaders runs on {string.Join(", ", Runtimes)}; this system is {rid}. Compile on one of those and commit the .shader files; games load them on every platform. MICROENGINE_DXC names a dxc program to use instead.", 3);
+        string name = OperatingSystem.IsWindows() ? "dxc.exe" : "dxc";
+        string[] places = [Path.Combine(AppContext.BaseDirectory, name), Path.Combine(AppContext.BaseDirectory, "runtimes", rid, "native", name)];
+        string exe = places.FirstOrDefault(File.Exists)
+            ?? throw new CliException($"the tool's DXC is missing (looked for {string.Join(" and ", places)}): install the microengine tool again.", 3);
+        // NuGet does not keep the executable bit of the files it extracts.
+        if (!OperatingSystem.IsWindows() && !File.GetUnixFileMode(exe).HasFlag(UnixFileMode.UserExecute))
+            File.SetUnixFileMode(exe, File.GetUnixFileMode(exe) | UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute);
         return _dxc = exe;
-    }
-
-    private static string NuGetPackagesFolder()
-    {
-        if (Environment.GetEnvironmentVariable("NUGET_PACKAGES") is { Length: > 0 } configured) return configured;
-        var line = Tool.Run(Tool.Dotnet, ["nuget", "locals", "global-packages", "--list"], what: "dotnet nuget locals").Trim();
-        int colon = line.IndexOf(':');
-        return colon >= 0 ? line[(colon + 1)..].Trim() : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".nuget", "packages");
     }
 
     private static string Dxc(string arguments, string? directory = null)
     {
         string exe = LocateDxc();
         var info = new ProcessStartInfo(exe, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = directory ?? Environment.CurrentDirectory };
+        // dxc loads dxcompiler from its own folder on Windows; elsewhere LLVM's build points it at ../lib, so the
+        // folder it ships in goes on the library path.
+        string folder = Path.GetDirectoryName(Path.GetFullPath(exe))!;
+        string? variable = OperatingSystem.IsLinux() ? "LD_LIBRARY_PATH" : OperatingSystem.IsMacOS() ? "DYLD_LIBRARY_PATH" : null;
+        if (variable is not null)
+            info.Environment[variable] = Environment.GetEnvironmentVariable(variable) is { Length: > 0 } current ? folder + Path.PathSeparator + current : folder;
         using var process = Process.Start(info) ?? throw new CliException("DXC could not start.", 3);
         var stdout = process.StandardOutput.ReadToEndAsync();
         var stderr = process.StandardError.ReadToEnd();
