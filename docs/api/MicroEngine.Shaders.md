@@ -95,8 +95,7 @@ the function's ports, <code>vector.swizzle</code> as many components as its mask
  [ShaderNodes](MicroEngine.Shaders.ShaderNodes.md)
 
 The node catalog: every node type a graph may use, by category. It is the industry baseline of Unity's Shader
-Graph, Unreal's Material Editor and Godot's VisualShader for 2D materials (the coverage matrix is in
-<code>docs/evaluations/shader-graph-1.md</code>): built-in inputs, constants and parameters, arithmetic and functions on
+Graph, Unreal's Material Editor and Godot's VisualShader for 2D materials: built-in inputs, constants and parameters, arithmetic and functions on
 floats and vectors, vector construction and swizzles, comparisons and branches, UV transforms, texture sampling,
 derivatives, colour conversions, adjustments and blend modes, gradients, noise and procedural shapes, matrices, and
 functions (subgraphs). An editor lists [All](MicroEngine.Shaders.ShaderNodes.md#MicroEngine_Shaders_ShaderNodes_All); a graph names a type by its [Id](MicroEngine.Shaders.ShaderNodeType.md#MicroEngine_Shaders_ShaderNodeType_Id).
