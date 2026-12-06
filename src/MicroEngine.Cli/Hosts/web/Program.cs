@@ -46,14 +46,16 @@ public static partial class WebHost
     /// <summary>
     /// Starts a new run; returns "" on success, otherwise the error. In development packages a non-empty
     /// <paramref name="script"/> plays scripted input with captures written to /captures, as --script does on desktop:
-    /// in deterministic time, one fixed step per frame, with seed 1, so two runs write the same captures.
+    /// in deterministic time, one fixed step per frame, with seed 1, so two runs write the same captures; a non-empty
+    /// <paramref name="graphics"/> names the graphics device, as --graphics does on desktop. Release packages ignore both.
     /// </summary>
     [JSExport]
-    public static string Start(string script)
+    public static string Start(string script, string graphics)
     {
         var request = GameEntry.DevHooks && script.Length > 0
             ? new LaunchRequest { ScriptText = script, ScriptName = "script", CaptureDirectory = "/captures" }
             : new LaunchRequest();
+        if (GameEntry.DevHooks && graphics.Length > 0) request = request with { Graphics = graphics };
         PressCounts.Clear();
         try { return Session.Start(request) ? "" : Describe(Session.Result?.Error); }
         catch (FormatException e) { return e.Message; }

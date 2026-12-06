@@ -93,7 +93,7 @@ public abstract class GraphicsDeviceBase : IGraphicsDevice
     {
         Alive();
         Require(GraphicsFeatures.Shaders, "CreateShader");
-        if (description.Format is not (ShaderFormat.SpirV or ShaderFormat.Dxil or ShaderFormat.Msl))
+        if (description.Format is not (ShaderFormat.SpirV or ShaderFormat.Dxil or ShaderFormat.Msl or ShaderFormat.GlslEs))
             throw new ArgumentException("Format must be exactly one shader format", nameof(description));
         if ((Capabilities.ShaderFormats & description.Format) == 0)
             throw new GraphicsCapabilityException("CreateShader", Backend, GraphicsFeatures.None, $"ShaderFormat.{description.Format} (declared: {Capabilities.ShaderFormats})");

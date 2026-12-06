@@ -67,13 +67,15 @@ public sealed class ArchitectureTests
         // Transitional until the modules leave it: the defaults, presets and Game façade over every module.
         [Core] = [.. Abstractions, .. Modules],
         // Backends implement the abstractions; until those leave MicroEngine, they reach them through it.
-        // The SDL backend also offers the tier-1 device (sdl-gpu) next to SDL_Renderer.
-        [Sdl] = [.. Abstractions, Core, "MicroEngine.Graphics.SdlGpu"],
+        // The SDL backend also offers the tier-1 device (sdl-gpu) next to SDL_Renderer: SDL_GPU on desktops, WebGL 2 in pages.
+        [Sdl] = [.. Abstractions, Core, "MicroEngine.Graphics.SdlGpu", "MicroEngine.Graphics.WebGL"],
         [Raylib] = [.. Abstractions, Core],
         ["MicroEngine.Backend.Sdl"] = [.. Abstractions],
         ["MicroEngine.Backend.Raylib"] = [.. Abstractions],
         // The tier-1 graphics device: the graphics contract on SDL_GPU, nothing else of the engine.
         ["MicroEngine.Graphics.SdlGpu"] = [Graphics, Kernel, Platform],
+        // The browser tier-1 device: the graphics contract on WebGL 2 through the page's webgl.js.
+        ["MicroEngine.Graphics.WebGL"] = [Graphics, Kernel, Platform],
         // The 3D path: the graphics contract, content (the mesh asset kind) and the scene world it draws.
         ["MicroEngine.Graphics3D"] = [Graphics, Content, Scene, Kernel, Platform],
         [Desktop] = [Core, Sdl, Raylib, Hosting, Kernel, Platform],

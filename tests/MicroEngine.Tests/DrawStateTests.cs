@@ -318,7 +318,7 @@ public sealed class DrawStateTests
         var vertex = Material2D.SpriteVertexShader;
         Assert.AreSame(vertex, Material2D.SpriteVertexShader);
         Assert.AreEqual(Dev.ShaderStage.Vertex, vertex.Stage);
-        Assert.AreEqual(Dev.ShaderFormat.Dxil | Dev.ShaderFormat.SpirV | Dev.ShaderFormat.Msl, vertex.Formats);
+        Assert.AreEqual(Dev.ShaderFormat.Dxil | Dev.ShaderFormat.SpirV | Dev.ShaderFormat.Msl | Dev.ShaderFormat.GlslEs, vertex.Formats);
         Assert.AreEqual(new Dev.ShaderResources(UniformBuffers: 1), vertex.Resources, "one uniform slot: the pixel-to-clip matrix");
         Assert.AreEqual(64, vertex.Reflection!.Blocks[0].Size);
     }

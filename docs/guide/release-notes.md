@@ -6,6 +6,16 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 
 ## Next release
 
+### Shaders in browsers
+
+- **`.shader` files carry GLSL ES 3.00.** `microengine shaders` adds code for WebGL 2 to every shader it compiles
+  (`ShaderFormat.GlslEs`), from the same HLSL, with the same parameter names. The files are format version 3; see the
+  [migration notes](../migrations.md).
+- **The `sdl-gpu` device in browsers.** A game that asks for `sdl-gpu` now gets it in a browser page too: WebGL 2,
+  with the game's materials, render targets and post-processing chains, from the same `.shader` files.
+  `Capabilities.ApiName` is `webgl2`. A page without WebGL 2 refuses to start the game on `sdl-gpu` and says why, as on
+  desktops; the default device still runs no shaders. Development web packages accept `graphics=sdl-gpu` in the URL.
+
 ### Captures: the same frame is the same file
 
 - **PNG files that depend on the pixels alone.** `PngEncoder`, which writes every capture, screenshot and packed sheet

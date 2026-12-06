@@ -149,7 +149,6 @@ jobs:
       - name: Driver
         run: |
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
-          dotnet tool restore
           echo "MICROENGINE_NATIVES_WORK=$RUNNER_TEMP/natives-work" >> "$GITHUB_ENV"
           echo "MICROENGINE_WEB_TOOLS=$RUNNER_TEMP/web-tools" >> "$GITHUB_ENV"
       # The generator parses with the workload Emscripten's clang headers; the value check runs its C side with it.

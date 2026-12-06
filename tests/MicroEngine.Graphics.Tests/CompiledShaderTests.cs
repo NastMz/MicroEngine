@@ -18,6 +18,7 @@ public sealed class CompiledShaderTests
         [ShaderFormat.SpirV] = new(new byte[] { 3, 2, 35, 7 }, "main"),
         [ShaderFormat.Dxil] = new(new byte[] { 68, 88, 66, 67 }, "main"),
         [ShaderFormat.Msl] = new("#include <metal_stdlib>"u8.ToArray(), "main0"),
+        [ShaderFormat.GlslEs] = new("#version 300 es"u8.ToArray(), "main"),
     }, "effect.frag.hlsl");
 
     [TestMethod]
@@ -29,8 +30,8 @@ public sealed class CompiledShaderTests
         Assert.AreEqual(ShaderStage.Fragment, read.Stage);
         Assert.AreEqual(new ShaderResources(Samplers: 1, UniformBuffers: 1), read.Resources);
         Assert.AreEqual("effect.frag.hlsl", read.Source);
-        Assert.AreEqual(ShaderFormat.SpirV | ShaderFormat.Dxil | ShaderFormat.Msl, read.Formats);
-        foreach (var format in new[] { ShaderFormat.SpirV, ShaderFormat.Dxil, ShaderFormat.Msl })
+        Assert.AreEqual(ShaderFormat.SpirV | ShaderFormat.Dxil | ShaderFormat.Msl | ShaderFormat.GlslEs, read.Formats);
+        foreach (var format in new[] { ShaderFormat.SpirV, ShaderFormat.Dxil, ShaderFormat.Msl, ShaderFormat.GlslEs })
         {
             Assert.IsTrue(shader.TryGetCode(format, out var expected));
             Assert.IsTrue(read.TryGetCode(format, out var actual));
@@ -50,7 +51,23 @@ public sealed class CompiledShaderTests
         Assert.AreEqual(ShaderFormat.Msl, metal.Format);
         Assert.AreEqual("main0", metal.EntryPoint);
         Assert.AreEqual(new ShaderResources(Samplers: 1, UniformBuffers: 1), metal.Resources);
+        Assert.AreEqual(ShaderFormat.GlslEs, shader.DescriptionFor(Tier1("webgl2", ShaderFormat.GlslEs)).Format);
         Assert.AreEqual(ShaderFormat.SpirV, shader.DescriptionFor(Tier1("other", ShaderFormat.SpirV)).Format, "an unknown API takes the first format both have");
+    }
+
+    [TestMethod]
+    public void Parse_StillReadsAVersion2File_WhichHasNoGlslEs()
+    {
+        var withoutGlsl = new CompiledShader(ShaderStage.Fragment, new ShaderResources(Samplers: 1), new Dictionary<ShaderFormat, ShaderCode>
+        {
+            [ShaderFormat.SpirV] = new(new byte[] { 3, 2, 35, 7 }, "main"),
+        });
+        var old = System.Text.Encoding.UTF8.GetString(withoutGlsl.ToBytes()).Replace("\"version\": 3", "\"version\": 2");
+        StringAssert.Contains(old, "\"version\": 2");
+        var read = CompiledShader.Parse(System.Text.Encoding.UTF8.GetBytes(old));
+        Assert.AreEqual(ShaderFormat.SpirV, read.Formats);
+        var e = Assert.ThrowsExactly<GraphicsCapabilityException>(() => read.DescriptionFor(Tier1("webgl2", ShaderFormat.GlslEs)));
+        Assert.Contains("GlslEs", e.Requirement!, "a file compiled before GLSL ES says what the device needs");
     }
 
     [TestMethod]
@@ -76,7 +93,7 @@ public sealed class CompiledShaderTests
     public void TheSuitesCompiledShaders_AreReadable()
     {
         foreach (var name in new[] { "mesh.vert", "color.frag", "pixel.vert", "palette.frag", "grayscale.frag" })
-            Assert.AreEqual(ShaderFormat.SpirV | ShaderFormat.Dxil | ShaderFormat.Msl, ShaderFiles.Compiled(name).Formats, name);
+            Assert.AreEqual(ShaderFormat.SpirV | ShaderFormat.Dxil | ShaderFormat.Msl | ShaderFormat.GlslEs, ShaderFiles.Compiled(name).Formats, name);
     }
 
     [TestMethod]
@@ -84,9 +101,9 @@ public sealed class CompiledShaderTests
     {
         Assert.ThrowsExactly<InvalidDataException>(() => CompiledShader.Parse("{}"u8));
         Assert.ThrowsExactly<InvalidDataException>(() => CompiledShader.Parse("not json"u8));
-        var future = System.Text.Encoding.UTF8.GetString(AllFormats().ToBytes()).Replace("\"version\": 2", "\"version\": 3");
+        var future = System.Text.Encoding.UTF8.GetString(AllFormats().ToBytes()).Replace("\"version\": 3", "\"version\": 4");
         var e = Assert.ThrowsExactly<InvalidDataException>(() => CompiledShader.Parse(System.Text.Encoding.UTF8.GetBytes(future)));
-        Assert.Contains("version 3", e.Message);
+        Assert.Contains("version 4", e.Message);
     }
 
     private static ShaderReflection Named() => new(
@@ -115,11 +132,11 @@ public sealed class CompiledShaderTests
     [TestMethod]
     public void Parse_StillReadsAVersion1File_WhichCarriesNoParameterNames()
     {
-        var old = System.Text.Encoding.UTF8.GetString(AllFormats().ToBytes()).Replace("\"version\": 2", "\"version\": 1");
+        var old = System.Text.Encoding.UTF8.GetString(AllFormats().ToBytes()).Replace("\"version\": 3", "\"version\": 1");
         var read = CompiledShader.Parse(System.Text.Encoding.UTF8.GetBytes(old));
         Assert.IsNull(read.Reflection);
         Assert.AreEqual(new ShaderResources(Samplers: 1, UniformBuffers: 1), read.Resources);
-        Assert.AreEqual(ShaderFormat.SpirV | ShaderFormat.Dxil | ShaderFormat.Msl, read.Formats);
+        Assert.AreEqual(ShaderFormat.SpirV | ShaderFormat.Dxil | ShaderFormat.Msl | ShaderFormat.GlslEs, read.Formats);
     }
 
     [TestMethod]

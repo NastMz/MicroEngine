@@ -14,7 +14,8 @@ full-screen effects (ready ones, or your own) is put on a scene, the canvas or t
 | [Post-processing](#post-processing) | a chain of effects: ready ones, a shader of your own, an effect of your own | every platform; each effect says [what it draws without shaders](#what-each-effect-draws-without-shaders) |
 
 Shaders run on the programmable device, which a game asks for with `Graphics = new GraphicsSettings { Device = "sdl-gpu" }`
-in its settings, or a player with `--graphics sdl-gpu` ([Backends](../manual/backends.md)). The game's code does not
+in its settings, or a player with `--graphics sdl-gpu` ([Backends](../manual/backends.md)). In a browser the same
+setting draws with WebGL 2 and runs the same compiled shaders. The game's code does not
 change with the device: a material [declares what it draws where shaders cannot run](#where-shaders-cannot-run).
 
 ## The three calls
@@ -298,7 +299,7 @@ Return a premultiplied colour, and multiply it by the draw's colour so tints and
 
 ### Where shaders cannot run
 
-The default SDL device, its software renderer, raylib, browser builds and the headless platform run no shaders. A
+The default SDL device (in browsers too), its software renderer, raylib and the headless platform run no shaders. A
 material is still created there, checks its parameters the same way, and its draws are made without the shader, with
 the material's fallback. `material.IsSupported` says which.
 
@@ -432,8 +433,8 @@ covers part of the screen darkens that scene only.
 
 ### What each effect draws without shaders
 
-Effects are made of the drawing API, so a chain runs everywhere. Shaders run on the `sdl-gpu` device only; on SDL's
-default device and its software renderer, on raylib, in browser builds and on the headless platform, an effect with a
+Effects are made of the drawing API, so a chain runs everywhere. Shaders run on the `sdl-gpu` device only (browsers included); on SDL's
+default device and its software renderer, on raylib and on the headless platform, an effect with a
 shader draws a simpler form made of render targets, blend states and linear sampling, or is left out. Each effect
 reports which with `SupportOn(Game.Graphics)`, and `PostProcess.SupportOn` lists the whole chain (the example shows
 it to the player):
@@ -537,13 +538,14 @@ material built from shaders created on the device. None of it is needed for the 
 
 ## Limits
 
-- Shaders run on the `sdl-gpu` device: Direct3D 12 or Vulkan on Windows, Vulkan on Linux (the Metal shaders are
-  generated but have not been run on a Mac). Everywhere else a material draws with its fallback. Render targets and
+- Shaders run on the `sdl-gpu` device: Direct3D 12 or Vulkan on Windows, Vulkan on Linux, WebGL 2 in browsers (the
+  Metal shaders are generated but have not been run on a Mac). Everywhere else a material draws with its fallback. Render targets and
   the four blend states work everywhere, browsers included.
 - Compiling shaders needs Windows ([the tool's page](cli.md#shaders) says why); the compiled files load everywhere.
 - A material is a fragment shader; the vertex stage is the engine's.
 - Effects with a shader draw their simpler form, or nothing, where shaders do not run
-  ([the table above](#what-each-effect-draws-without-shaders)); browser builds are among those places.
+  ([the table above](#what-each-effect-draws-without-shaders)); a browser game on the default device is among those
+  places.
 - A scene's chain and `Game.PostProcess` run at the canvas's resolution, before the canvas is scaled to the window,
   and do not include the interface; `Game.ScreenPostProcess` runs at the window's and includes it. The on-screen
   touch controls are drawn after every chain.

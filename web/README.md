@@ -156,6 +156,7 @@ written storage of sites not visited for seven days. There is no cloud copy.
 | --- | --- |
 | `UPPER_CASE=value` | Environment variable for the game: the desktop developer shortcuts (`RIFT_START=stage`, `COURTYARD_START=boss`, `TRAIL_DEBUG=trainer`, `MEADOW_START=credits`, ...) |
 | `script=<name>` | Plays `scripts/<name>` as `--script` does on desktop (seed 1, captures kept in memory) |
+| `graphics=<device>` | Chooses the graphics device as `--graphics` does on desktop: `sdl-gpu` draws with WebGL 2 and runs the game's shaders, `sdl-renderer` is the default |
 | `autostart=1` | Starts without waiting for a click (audio then stays suspended) |
 
 `window.microengine` exposes the state, `stats()` ("updates frames"), `audio()`, `trace()` and `captures()`.

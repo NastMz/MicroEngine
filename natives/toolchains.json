@@ -18,9 +18,11 @@
     "packPrefix": "Microsoft.NET.Runtime.Emscripten"
   },
   "bindings": {
-    // ClangSharpPInvokeGenerator (version pinned in .config/dotnet-tools.json); clang's builtin headers come from the
-    // Emscripten above. Each runtime's headers are parsed with that runtime's C target, against bindings-headers/.
+    // ClangSharpPInvokeGenerator, installed by the driver into its work tree (never the repository's tool manifest, whose
+    // restore its per-platform packages break on Linux); clang's builtin headers come from the Emscripten above. Each
+    // runtime's headers are parsed with that runtime's C target, against bindings-headers/.
     "tool": "ClangSharpPInvokeGenerator",
+    "version": "23.1.5",
     "headers": "bindings-headers",
     "targets": {
       "win-x64": { "triple": "x86_64-pc-windows-msvc", "types": "windows" },
