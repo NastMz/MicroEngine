@@ -24,7 +24,7 @@ public static class ShaderGraphHlsl
     }
 
     /// <summary>The HLSL of <paramref name="graph"/>.</summary>
-    /// <exception cref="ShaderGraphException">The graph has errors (<see cref="ShaderGraph.Validate"/> lists them).</exception>
+    /// <exception cref="ShaderGraphException">The graph has errors (<see cref="ShaderGraph.Validate()"/> lists them).</exception>
     public static string Generate(ShaderGraph graph)
     {
         var check = ShaderGraphChecker.Check(graph);

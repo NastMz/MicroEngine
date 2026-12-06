@@ -28,7 +28,8 @@ public sealed class SampleShaderGraphTests
         while (!File.Exists(Path.Combine(root, "MicroEngine.slnx"))) root = Path.GetDirectoryName(root)!;
         string file = Path.Combine(root, "samples", "Examples", "Content", "shaders", graph.Name + ".frag" + CompiledShader.FileExtension);
         Assert.IsTrue(File.Exists(file), $"{file} is missing: build samples/Examples and run microengine shaders --source samples/Examples/Shaders --out samples/Examples/Content/shaders --assembly <the built Examples.dll>");
-        CollectionAssert.AreEqual(Shaders.CompileGraph(graph).ToBytes(), File.ReadAllBytes(file),
+        // Compared through the parsed file, as the tool compares: a checkout may change the JSON's line endings (autocrlf).
+        CollectionAssert.AreEqual(Shaders.CompileGraph(graph).ToBytes(), CompiledShader.Parse(File.ReadAllBytes(file)).ToBytes(),
             $"{Path.GetFileName(file)} is out of date: run microengine shaders --source samples/Examples/Shaders --out samples/Examples/Content/shaders --assembly <the built Examples.dll>");
     }
 }

@@ -3,6 +3,7 @@ using System.Text;
 using MicroEngine.Graphics.Devices;
 using MicroEngine.Native.SpirvCross;
 using static MicroEngine.Native.SpirvCross.SpirvCross;
+using ShaderTargets = MicroEngine.Shaders.ShaderTargets;
 
 namespace MicroEngine.Cli;
 
@@ -29,11 +30,13 @@ public static class Shaders
     /// file (<c>*.shadergraph.json</c>) there, and the graphs the game assembly <paramref name="assembly"/> declares
     /// (<see cref="ShaderGraphSources.ReadAssembly"/>), into <paramref name="output"/>: <c>name.frag.shader</c> for a
     /// graph named <c>name</c>. With <paramref name="check"/> nothing is written and <see cref="BuildResult.Written"/>
-    /// lists the files that are missing or differ.
+    /// lists the files that are missing or differ. Each file carries the code formats <paramref name="targets"/> run
+    /// (<see cref="FormatsFor"/>), and graphs are checked against those platforms' limits.
     /// </summary>
-    /// <exception cref="CliException">Not on Windows x64, nothing to compile, a graph with errors (its diagnostics), two sources of one file, or a compilation error (the message is DXC's).</exception>
-    public static BuildResult Compile(string source, string output, bool check, string? assembly = null)
+    /// <exception cref="CliException">Not on Windows x64, no target, nothing to compile, a graph with errors (its diagnostics), two sources of one file, or a compilation error (the message is DXC's).</exception>
+    public static BuildResult Compile(string source, string output, bool check, string? assembly = null, ShaderTargets targets = ShaderTargets.All)
     {
+        var formats = FormatsFor(targets);
         RequireHost();
         var files = Directory.Exists(source) ? Directory.GetFiles(source, "*.hlsl").Where(f => StageOf(f) is not null).Order(StringComparer.Ordinal).ToList() : [];
         var graphs = ShaderGraphSources.ReadFolder(source).Concat(assembly is null ? [] : ShaderGraphSources.ReadAssembly(assembly)).ToList();
@@ -45,7 +48,7 @@ public static class Shaders
         foreach (var file in files) origins[Path.GetFileNameWithoutExtension(file) + CompiledShader.FileExtension] = Path.GetFileName(file);
         foreach (var (graph, origin) in graphs)
         {
-            var errors = graph.Validate().Where(d => d.IsError).ToList();
+            var errors = graph.Validate(targets).Where(d => d.IsError).ToList();
             if (errors.Count > 0)
                 throw new CliException($"{origin}: the shader graph '{graph.Name}' has {errors.Count} error(s):\n" + string.Join("\n", errors.Select(e => "  " + e)), 1);
             string name = Path.GetFileNameWithoutExtension(global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph)) + CompiledShader.FileExtension;
@@ -63,17 +66,90 @@ public static class Shaders
             if (!check) File.WriteAllBytes(target, bytes);
             written.Add(target);
         }
-        foreach (var file in files) Store(Path.GetFileNameWithoutExtension(file) + CompiledShader.FileExtension, CompileFile(file));
-        foreach (var (graph, _) in graphs) Store(Path.GetFileNameWithoutExtension(global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph)) + CompiledShader.FileExtension, CompileGraph(graph));
+        foreach (var file in files)
+        {
+            var shader = CompileFile(file, formats);
+            // Hand-written HLSL is held to the limits graphs are validated against, read from what it compiled to.
+            if ((targets & ShaderTargets.Browser) != 0 && BrowserProblem(shader) is { } problem)
+                throw new CliException($"{Path.GetFileName(file)}: {problem}", 1);
+            Store(Path.GetFileNameWithoutExtension(file) + CompiledShader.FileExtension, shader);
+        }
+        foreach (var (graph, _) in graphs) Store(Path.GetFileNameWithoutExtension(global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph)) + CompiledShader.FileExtension, CompileGraph(graph, formats));
         return new BuildResult(written, unchanged);
+    }
+
+    /// <summary>
+    /// What keeps a compiled shader from running in web browsers (<see cref="global::MicroEngine.Shaders.BrowserShaderLimits"/>),
+    /// or null: more textures than WebGL 2 guarantees, or parameters that take more 16-byte vectors (each block is
+    /// counted in whole vectors, as the WebGL 2 device passes it).
+    /// </summary>
+    public static string? BrowserProblem(CompiledShader shader)
+    {
+        ArgumentNullException.ThrowIfNull(shader);
+        const string Fix = "or leave browser out of the shader targets";
+        int textures = shader.Resources.Samplers, maxTextures = global::MicroEngine.Shaders.BrowserShaderLimits.Textures;
+        if (textures > maxTextures)
+            return $"the shader samples {textures} textures; a shader for web browsers samples at most {maxTextures} (WebGL 2's guaranteed minimum). Sample fewer textures, {Fix}.";
+        int vectors = shader.Reflection is { } reflection ? reflection.Blocks.Sum(b => (b.Size + 15) / 16) : 0;
+        int maxVectors = shader.Stage == ShaderStage.Vertex ? global::MicroEngine.Shaders.BrowserShaderLimits.VertexVectors : global::MicroEngine.Shaders.BrowserShaderLimits.FragmentVectors;
+        if (vectors > maxVectors)
+            return $"the parameters take {vectors} 16-byte vectors; a {(shader.Stage == ShaderStage.Vertex ? "vertex" : "fragment")} shader for web browsers has at most {maxVectors} (WebGL 2's guaranteed minimum). Pass large data in a texture, {Fix}.";
+        return null;
+    }
+
+    /// <summary>Every code format the tool writes: what a shader carries when no target is named.</summary>
+    public const ShaderFormat AllFormats = ShaderFormat.Dxil | ShaderFormat.SpirV | ShaderFormat.Msl | ShaderFormat.GlslEs;
+
+    /// <summary>
+    /// The code formats the graphics APIs of <paramref name="targets"/> run: Windows DXIL (Direct3D 12) and SPIR-V
+    /// (Vulkan), Linux and Android SPIR-V, macOS and iOS MSL (Metal), web browsers GLSL ES (WebGL 2).
+    /// </summary>
+    /// <exception cref="CliException">No target.</exception>
+    public static ShaderFormat FormatsFor(ShaderTargets targets)
+    {
+        var formats = ShaderFormat.None;
+        if ((targets & ShaderTargets.Windows) != 0) formats |= ShaderFormat.Dxil | ShaderFormat.SpirV;
+        if ((targets & (ShaderTargets.Linux | ShaderTargets.Android)) != 0) formats |= ShaderFormat.SpirV;
+        if ((targets & (ShaderTargets.MacOS | ShaderTargets.IOS)) != 0) formats |= ShaderFormat.Msl;
+        if ((targets & ShaderTargets.Browser) != 0) formats |= ShaderFormat.GlslEs;
+        return formats != ShaderFormat.None ? formats : throw new CliException($"name at least one shader target: {TargetNames}.", 2);
+    }
+
+    /// <summary>The names <see cref="ParseTargets"/> accepts.</summary>
+    public const string TargetNames = "windows, linux, macos, android, ios, browser or all";
+
+    /// <summary>
+    /// The targets in <paramref name="text"/>: names separated by commas or semicolons (as an MSBuild property lists
+    /// them), in any case: windows, linux, macos, android, ios, browser, all.
+    /// </summary>
+    /// <exception cref="CliException">An unknown name, or no name.</exception>
+    public static ShaderTargets ParseTargets(string text)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        var targets = ShaderTargets.None;
+        foreach (var name in text.Split([',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            targets |= name.ToLowerInvariant() switch
+            {
+                "windows" => ShaderTargets.Windows,
+                "linux" => ShaderTargets.Linux,
+                "macos" => ShaderTargets.MacOS,
+                "android" => ShaderTargets.Android,
+                "ios" => ShaderTargets.IOS,
+                "browser" or "web" => ShaderTargets.Browser,
+                "all" => ShaderTargets.All,
+                _ => throw new CliException($"unknown shader target '{name}': use {TargetNames}.", 2),
+            };
+        return targets != ShaderTargets.None ? targets : throw new CliException($"name at least one shader target: {TargetNames}.", 2);
     }
 
     /// <summary>
     /// Compiles a shader graph: its HLSL (<see cref="global::MicroEngine.Shaders.ShaderGraphHlsl.Generate"/>) written to a scratch folder
     /// under the graph's file name, then compiled as <see cref="CompileFile"/> compiles a file of the game's.
     /// </summary>
+    /// <param name="graph">The graph.</param>
+    /// <param name="formats">The code formats to write (<see cref="FormatsFor"/>).</param>
     /// <exception cref="global::MicroEngine.Shaders.ShaderGraphException">The graph has errors.</exception>
-    public static CompiledShader CompileGraph(global::MicroEngine.Shaders.ShaderGraph graph)
+    public static CompiledShader CompileGraph(global::MicroEngine.Shaders.ShaderGraph graph, ShaderFormat formats = AllFormats)
     {
         ArgumentNullException.ThrowIfNull(graph);
         string hlsl = global::MicroEngine.Shaders.ShaderGraphHlsl.Generate(graph);
@@ -83,7 +159,7 @@ public static class Shaders
         {
             string file = Path.Combine(scratch, global::MicroEngine.Shaders.ShaderGraphHlsl.FileName(graph));
             File.WriteAllText(file, hlsl);
-            return CompileFile(file);
+            return CompileFile(file, formats);
         }
         finally { Directory.Delete(scratch, recursive: true); }
     }
@@ -98,9 +174,15 @@ public static class Shaders
             throw new CliException("compiling shaders needs 64-bit x64 Windows: the tool carries SPIRV-Cross for win-x64 only. Compile on an x64 Windows machine and commit the .shader files; games load them on every platform.", 3);
     }
 
-    /// <summary>Compiles one HLSL file (its name ends in <c>.vert.hlsl</c> or <c>.frag.hlsl</c>).</summary>
-    public static CompiledShader CompileFile(string file)
+    /// <summary>
+    /// Compiles one HLSL file (its name ends in <c>.vert.hlsl</c> or <c>.frag.hlsl</c>) into <paramref name="formats"/>.
+    /// SPIR-V is always made (the other formats and the reflection come from it); DXC runs for DXIL only when it is asked for.
+    /// </summary>
+    /// <param name="file">The HLSL file.</param>
+    /// <param name="formats">The code formats to write: one or more of <see cref="AllFormats"/>.</param>
+    public static CompiledShader CompileFile(string file, ShaderFormat formats = AllFormats)
     {
+        if (formats == ShaderFormat.None || (formats & ~AllFormats) != 0) throw new ArgumentOutOfRangeException(nameof(formats), formats, "one or more of DXIL, SPIR-V, MSL and GLSL ES");
         var stage = StageOf(file) ?? throw new CliException($"{Path.GetFileName(file)}: a shader's name ends in .vert.hlsl or .frag.hlsl.", 2);
         string profile = stage == ShaderStage.Vertex ? "vs_6_0" : "ps_6_0";
         string scratch = Path.Combine(Path.GetTempPath(), "microengine-shaders-" + Guid.NewGuid().ToString("N"));
@@ -110,17 +192,15 @@ public static class Shaders
             string dxil = Path.Combine(scratch, "out.dxil"), spirv = Path.Combine(scratch, "out.spv");
             // The source is passed by its file name from its own folder, so no machine path ends up in the output.
             string directory = Path.GetDirectoryName(Path.GetFullPath(file))!, name = Path.GetFileName(file);
-            Dxc($"-T {profile} -E main -Qstrip_debug -Fo \"{dxil}\" \"{name}\"", directory);
+            if ((formats & ShaderFormat.Dxil) != 0) Dxc($"-T {profile} -E main -Qstrip_debug -Fo \"{dxil}\" \"{name}\"", directory);
             Dxc($"-T {profile} -E main -spirv -fspv-target-env=vulkan1.0 -fvk-use-dx-layout -Fo \"{spirv}\" \"{name}\"", directory);
             var spirvBytes = File.ReadAllBytes(spirv);
             var (msl, resources, reflection) = CrossCompile(spirvBytes);
-            var code = new Dictionary<ShaderFormat, ShaderCode>
-            {
-                [ShaderFormat.Dxil] = new(File.ReadAllBytes(dxil), "main"),
-                [ShaderFormat.SpirV] = new(spirvBytes, "main"),
-                [ShaderFormat.Msl] = new(Encoding.UTF8.GetBytes(msl), "main0"),
-                [ShaderFormat.GlslEs] = new(Encoding.UTF8.GetBytes(GlslEs(spirvBytes, stage)), "main"),
-            };
+            var code = new Dictionary<ShaderFormat, ShaderCode>();
+            if ((formats & ShaderFormat.Dxil) != 0) code[ShaderFormat.Dxil] = new(File.ReadAllBytes(dxil), "main");
+            if ((formats & ShaderFormat.SpirV) != 0) code[ShaderFormat.SpirV] = new(spirvBytes, "main");
+            if ((formats & ShaderFormat.Msl) != 0) code[ShaderFormat.Msl] = new(Encoding.UTF8.GetBytes(msl), "main0");
+            if ((formats & ShaderFormat.GlslEs) != 0) code[ShaderFormat.GlslEs] = new(Encoding.UTF8.GetBytes(GlslEs(spirvBytes, stage)), "main");
             return new CompiledShader(stage, resources, code, name, reflection);
         }
         finally { Directory.Delete(scratch, recursive: true); }

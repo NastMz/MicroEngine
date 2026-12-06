@@ -146,7 +146,8 @@ public ShaderGraphBuilder AlphaClip(ShaderFloat threshold)
 
 ### <a id="MicroEngine_Shaders_ShaderGraphBuilder_Build"></a> Build\(\)
 
-The graph, checked: it throws a [ShaderGraphException](MicroEngine.Shaders.ShaderGraphException.md) when it has errors.
+The graph, checked for what every platform needs ([Validate](MicroEngine.Shaders.ShaderGraph.md#MicroEngine_Shaders_ShaderGraph_Validate) with
+[None](MicroEngine.Shaders.ShaderTargets.md)): it throws a [ShaderGraphException](MicroEngine.Shaders.ShaderGraphException.md) when it has errors.
 
 ```csharp
 public ShaderGraph Build()
@@ -360,7 +361,9 @@ public ShaderFloat4 Float4(string name, Vector4 value = default, string? descrip
 ### <a id="MicroEngine_Shaders_ShaderGraphBuilder_Fragment_System_String_System_Func_MicroEngine_Shaders_ShaderGraphBuilder_MicroEngine_Shaders_ShaderFloat4__"></a> Fragment\(string, Func<ShaderGraphBuilder, ShaderFloat4\>\)
 
 The fragment graph named <code class="paramref">name</code> whose colour <code class="paramref">color</code> gives, checked: a graph
-with errors throws a [ShaderGraphException](MicroEngine.Shaders.ShaderGraphException.md) listing each one with its node and port.
+with errors throws a [ShaderGraphException](MicroEngine.Shaders.ShaderGraphException.md) listing each one with its node and port. A platform's
+limits are not checked here, where the game's platforms are not known: the shader tool checks them for the
+targets the project declares.
 
 ```csharp
 public static ShaderGraph Fragment(string name, Func<ShaderGraphBuilder, ShaderFloat4> color)

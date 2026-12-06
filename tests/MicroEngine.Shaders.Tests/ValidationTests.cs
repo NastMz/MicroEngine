@@ -163,6 +163,23 @@ public sealed class ValidationTests
     }
 
     [TestMethod]
+    public void WebGl2Limits_AreCheckedOnlyWhenBrowsersAreATarget()
+    {
+        var textures = Tint();
+        for (int i = 0; i < 16; i++) textures.Parameters.Add(new ShaderGraphParameter("T" + i, ShaderType.Texture2D));
+        var vectors = Tint();
+        for (int i = 0; i < 60; i++) vectors.Parameters.Add(new ShaderGraphParameter("M" + i, ShaderType.Float4x4));
+        foreach (var graph in new[] { textures, vectors })
+        {
+            Assert.IsEmpty(graph.Validate(ShaderTargets.All & ~ShaderTargets.Browser), string.Join("\n", graph.Validate()));
+            Assert.IsEmpty(graph.Validate(ShaderTargets.None));
+            var found = graph.Validate(ShaderTargets.Windows | ShaderTargets.Browser).Single(d => d.Code == ShaderGraphCodes.BackendLimit);
+            Assert.Contains("web browsers", found.Message);
+            Assert.Contains("leave Browser out", found.Message);
+        }
+    }
+
+    [TestMethod]
     public void ANodeNothingReads_IsAWarning()
     {
         var graph = Tint();

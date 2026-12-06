@@ -8,6 +8,11 @@ Guide: [Shader graphs](../guide/shader-graphs.md)
 
 ### Classes
 
+ [BrowserShaderLimits](MicroEngine.Shaders.BrowserShaderLimits.md)
+
+What WebGL 2 guarantees a shader, which web browsers ([Browser](MicroEngine.Shaders.ShaderTargets.md)) are held to: every other
+target accepts more. The shader tool checks graphs and hand-written HLSL against them when browsers are a target.
+
  [ShaderGraphBuilder](MicroEngine.Shaders.ShaderGraphBuilder.md)
 
 Builds a [ShaderGraph](MicroEngine.Shaders.ShaderGraph.md) from C#: the draw's inputs and the material's parameters are typed values, and
@@ -234,6 +239,12 @@ How serious a [ShaderGraphDiagnostic](MicroEngine.Shaders.ShaderGraphDiagnostic.
  [ShaderGraphStage](MicroEngine.Shaders.ShaderGraphStage.md)
 
 The stage of the pipeline a graph is a program of.
+
+ [ShaderTargets](MicroEngine.Shaders.ShaderTargets.md)
+
+The platforms a game's shaders are compiled for. A limit of one platform's graphics API is checked only when that
+platform is a target ([Validate](MicroEngine.Shaders.ShaderGraph.md#MicroEngine_Shaders_ShaderGraph_Validate)), and the shader tool writes only the code
+formats the targets run (<code>microengine shaders --targets</code>, <code>MicroEngineShaderTargets</code> in the project).
 
  [ShaderType](MicroEngine.Shaders.ShaderType.md)
 

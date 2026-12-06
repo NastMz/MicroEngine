@@ -10,7 +10,7 @@ public enum ShaderGraphSeverity
 }
 
 /// <summary>
-/// One problem of a graph, as <see cref="ShaderGraph.Validate"/> lists it: a stable code (<c>SG0001</c>...), where it
+/// One problem of a graph, as <see cref="ShaderGraph.Validate()"/> lists it: a stable code (<c>SG0001</c>...), where it
 /// is (a function, a node, a port) and what to do about it. An editor marks the node and port; a build prints
 /// <see cref="ToString"/>.
 /// </summary>

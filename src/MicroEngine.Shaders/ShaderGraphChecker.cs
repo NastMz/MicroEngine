@@ -3,16 +3,16 @@ using System.Text.RegularExpressions;
 namespace MicroEngine.Shaders;
 
 /// <summary>
-/// Validation and type resolution of a graph: what <see cref="ShaderGraph.Validate"/> reports, and the resolved types
+/// Validation and type resolution of a graph: what <see cref="ShaderGraph.Validate()"/> reports, and the resolved types
 /// and order the HLSL generator works from. One pass serves both, so a graph that validates is exactly one that
 /// generates.
 /// </summary>
 internal static partial class ShaderGraphChecker
 {
-    /// <summary>The most textures a material's fragment shader may sample, the draw's own included (WebGL 2's guaranteed minimum; SDL_GPU accepts more).</summary>
-    internal const int MaxTextures = 16;
-    /// <summary>The most 16-byte vectors a material's parameters may take (WebGL 2's guaranteed MAX_FRAGMENT_UNIFORM_VECTORS).</summary>
-    internal const int MaxUniformVectors = 224;
+    /// <summary>The most textures a material's fragment shader may sample, the draw's own included (WebGL 2's guaranteed minimum; SDL_GPU accepts more), checked for <see cref="ShaderTargets.Browser"/> only.</summary>
+    internal const int MaxTextures = BrowserShaderLimits.Textures;
+    /// <summary>The most 16-byte vectors a material's parameters may take (WebGL 2's guaranteed MAX_FRAGMENT_UNIFORM_VECTORS), checked for <see cref="ShaderTargets.Browser"/> only.</summary>
+    internal const int MaxUniformVectors = BrowserShaderLimits.FragmentVectors;
     /// <summary>The parameters the built-in nodes read, which the game sets: <c>input.time</c> and <c>input.screen-size</c>.</summary>
     internal static readonly (string Node, string Name, ShaderType Type)[] BuiltInParameters = [("input.time", "Time", ShaderType.Float), ("input.screen-size", "ScreenSize", ShaderType.Float2)];
 
@@ -76,8 +76,11 @@ internal static partial class ShaderGraphChecker
         "Input", "Output", "Parameters", "MainTexture", "MainSampler",
     };
 
-    /// <summary>Checks <paramref name="graph"/>: every diagnostic, the resolved scopes and the parameters (declared and built-in) the shader takes.</summary>
-    internal static Result Check(ShaderGraph graph)
+    /// <summary>
+    /// Checks <paramref name="graph"/>: every diagnostic, the resolved scopes and the parameters (declared and built-in)
+    /// the shader takes. The limits of a platform's graphics API are checked only when <paramref name="targets"/> has it.
+    /// </summary>
+    internal static Result Check(ShaderGraph graph, ShaderTargets targets = ShaderTargets.None)
     {
         ArgumentNullException.ThrowIfNull(graph);
         var diagnostics = new List<ShaderGraphDiagnostic>();
@@ -132,7 +135,7 @@ internal static partial class ShaderGraphChecker
             if (declared is null) parameters.Add(new ShaderGraphParameter(name, type) { Description = $"Set by the game ({node})." });
             else if (declared.Type != type) Error(ShaderGraphCodes.TypeMismatch, $"{node} reads the parameter '{name}' as a {type.Name()}, but the graph declares it as a {declared.Type.Name()}.", port: name);
         }
-        CheckLimits(parameters, Error);
+        if ((targets & ShaderTargets.Browser) != 0) CheckWebGlLimits(parameters, Error);
         return new Result(diagnostics, main, functions, parameters);
     }
 
@@ -156,11 +159,12 @@ internal static partial class ShaderGraphChecker
         return [.. graph.Parameters];
     }
 
-    private static void CheckLimits(List<ShaderGraphParameter> parameters, Action<string, string, string?, string?, string?> error)
+    /// <summary>WebGL 2's guaranteed minimums, which every other target exceeds.</summary>
+    private static void CheckWebGlLimits(List<ShaderGraphParameter> parameters, Action<string, string, string?, string?, string?> error)
     {
         int textures = parameters.Count(p => p.Type == ShaderType.Texture2D);
         if (textures > MaxTextures - 1)
-            error(ShaderGraphCodes.BackendLimit, $"{textures} texture parameters and the draw's texture make {textures + 1}; a material samples at most {MaxTextures} (WebGL 2's guaranteed minimum).", null, null, null);
+            error(ShaderGraphCodes.BackendLimit, $"{textures} texture parameters and the draw's texture make {textures + 1}; a material for web browsers samples at most {MaxTextures} (WebGL 2's guaranteed minimum). Use fewer textures, or leave Browser out of the shader targets.", null, null, null);
         int offset = 0;
         foreach (var p in parameters.Where(p => p.Type != ShaderType.Texture2D))
         {
@@ -170,7 +174,7 @@ internal static partial class ShaderGraphChecker
         }
         int vectors = (offset + 15) / 16;
         if (vectors > MaxUniformVectors)
-            error(ShaderGraphCodes.BackendLimit, $"the parameters take {vectors} 16-byte vectors; a material has at most {MaxUniformVectors} (WebGL 2's guaranteed minimum). Pass large data in a texture.", null, null, null);
+            error(ShaderGraphCodes.BackendLimit, $"the parameters take {vectors} 16-byte vectors; a material for web browsers has at most {MaxUniformVectors} (WebGL 2's guaranteed minimum). Pass large data in a texture, or leave Browser out of the shader targets.", null, null, null);
     }
 
     private static void CheckRecursion(ShaderGraph graph, Dictionary<string, Scope> functions, Action<string, string, string?, string?, string?> error)

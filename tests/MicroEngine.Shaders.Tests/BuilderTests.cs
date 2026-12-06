@@ -86,13 +86,23 @@ public sealed class BuilderTests
     public void AGraphWithErrors_ThrowsWithItsDiagnostics()
     {
         var e = Assert.ThrowsExactly<ShaderGraphException>(() => ShaderGraphBuilder.Fragment("bad", g =>
+            g.VertexColor * g.Float("me_value")));   // a name the generator reserves
+        Assert.IsTrue(e.Diagnostics.Any(d => d.Code == ShaderGraphCodes.InvalidName));
+        Assert.Contains("SG0013", e.Message);
+    }
+
+    [TestMethod]
+    public void APlatformsLimit_IsNotThrownByTheBuilder_AndIsReportedForThatPlatform()
+    {
+        // Seventeen textures with the draw's: over WebGL 2's limit, within every other platform's.
+        var graph = ShaderGraphBuilder.Fragment("many-textures", g =>
         {
-            g.Texture("T0"); // Seventeen textures with the draw's: over the limit.
-            for (int i = 1; i < 16; i++) g.Texture("T" + i);
+            for (int i = 0; i < 16; i++) g.Texture("T" + i);
             return g.VertexColor;
-        }));
-        Assert.IsTrue(e.Diagnostics.Any(d => d.Code == ShaderGraphCodes.BackendLimit));
-        Assert.Contains("SG0014", e.Message);
+        });
+        Assert.IsEmpty(graph.Validate(ShaderTargets.Windows | ShaderTargets.Linux | ShaderTargets.Android).Where(d => d.IsError));
+        Assert.IsTrue(graph.Validate(ShaderTargets.Browser).Any(d => d.Code == ShaderGraphCodes.BackendLimit));
+        Assert.IsTrue(graph.Validate().Any(d => d.Code == ShaderGraphCodes.BackendLimit));
     }
 
     [TestMethod]

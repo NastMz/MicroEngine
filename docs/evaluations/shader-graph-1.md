@@ -72,6 +72,8 @@ Each is left out on its own grounds; none is excluded because the demos do not u
 5. **Integer values and bit operations.** Material parameters are floats and vectors; integer uniforms and bit
    operations add a second numeric model for little use in 2D effects, and WebGL 2 precision differs across GPUs.
 6. **Coarse and fine derivatives.** GLSL ES 3.00 (WebGL 2) has only the plain derivatives, which the catalog has.
+   Since a project declares its platforms (`ShaderTargets`), they could become nodes refused only for browser
+   targets; not done.
 7. **Matrix inverse.** HLSL has no intrinsic; generating one per size is maintenance for a node 2D effects rarely need
    (a game passes the inverse it computed with `System.Numerics`).
 8. **Cube maps, 3D textures, texture arrays.** The renderer binds 2D textures only.

@@ -31,6 +31,11 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
 - **Problems with a code, a node and a port.** `ShaderGraph.Validate` lists unknown node types (with the closest
   names), links to nothing, types that do not fit, cycles, an unconnected colour, undeclared parameters, operations a
   stage cannot run and limits a WebGL 2 device sets; `ShaderGraph.TypeOf` gives the type a wire carries.
+- **Shaders for the platforms a game ships on.** `ShaderTargets` names them; `ShaderGraph.Validate(targets)` checks a
+  graph for those only, so WebGL 2's limits (`BrowserShaderLimits`) hold only when browsers are a target, and the
+  builder throws only what every platform refuses. `microengine shaders --targets windows,linux` and
+  `<MicroEngineShaderTargets>` write only the formats those platforms run, hold hand-written HLSL to the same browser
+  limits, and a build for a platform the list leaves out warns (ME0022).
 - **HLSL that `microengine shaders` compiles.** `ShaderGraphHlsl.Generate` writes the graph as a `.frag.hlsl` file
   that the tool compiles into every format like hand-written HLSL, its parameters named as the graph names them, the
   draw's texture in slot 0 and texture parameters after it.

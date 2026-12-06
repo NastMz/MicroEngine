@@ -77,7 +77,7 @@ namespace MicroEngine.Cli
             ["info"] = "Usage: microengine info [--project P]\n\nShows the identity the project declares and whether each target can use it.",
             ["doctor"] = "Usage: microengine doctor [target]\n\nChecks the tools each target needs on this machine and says how to install what is missing.",
             ["shaders"] = """
-                Usage: microengine shaders [--project P] [--source DIR] [--out DIR] [--assembly DLL] [--check]
+                Usage: microengine shaders [--project P] [--source DIR] [--out DIR] [--assembly DLL] [--targets LIST] [--check]
 
                 Compiles every *.vert.hlsl and *.frag.hlsl in the game's Shaders folder (or --source) into .shader files in
                 Content/shaders (or --out): DXIL for Direct3D 12 and SPIR-V for Vulkan (DXC), MSL for Metal and GLSL ES
@@ -90,6 +90,10 @@ namespace MicroEngine.Cli
                 .shader files: games load them on every platform and never compile at run time.
 
                 --assembly  the game's built assembly, whose shader graphs are compiled too
+                --targets   the platforms the game ships on, separated by commas: windows, linux, macos, android,
+                            ios, browser (default: all). Each file carries only the formats those platforms run
+                            (windows DXIL and SPIR-V, linux and android SPIR-V, macos and ios MSL, browser GLSL ES),
+                            and graphs are checked against WebGL 2's limits only when browser is one of them.
                 --check     write nothing; fail (exit code 1) when a .shader file is missing or differs from its source
 
                 Needs Windows x64: DXC comes from Microsoft's Microsoft.Direct3D.DXC package (its own licence terms), which
@@ -243,7 +247,7 @@ namespace MicroEngine.Cli
 
         private static int CompileShaders(Options o)
         {
-            string? sourceOption = o.Get("source"), outOption = o.Get("out"), projectOption = o.Get("project"), assemblyOption = o.Get("assembly");
+            string? sourceOption = o.Get("source"), outOption = o.Get("out"), projectOption = o.Get("project"), assemblyOption = o.Get("assembly"), targetsOption = o.Get("targets");
             bool check = o.Has("check");
             o.RejectUnknown("shaders");
             string source, output;
@@ -254,7 +258,8 @@ namespace MicroEngine.Cli
                 source = Path.GetFullPath(sourceOption ?? Path.Combine(directory, "Shaders"));
                 output = Path.GetFullPath(outOption ?? Path.Combine(directory, "Content", "shaders"));
             }
-            var result = Shaders.Compile(source, output, check, assemblyOption is null ? null : Path.GetFullPath(assemblyOption));
+            var targets = targetsOption is null ? global::MicroEngine.Shaders.ShaderTargets.All : Shaders.ParseTargets(targetsOption);
+            var result = Shaders.Compile(source, output, check, assemblyOption is null ? null : Path.GetFullPath(assemblyOption), targets);
             foreach (var file in result.Written) Console.WriteLine(check ? $"out of date: {file}" : $"wrote {file}");
             Console.WriteLine($"shaders: {result.Written.Count} {(check ? "out of date" : "written")}, {result.Unchanged.Count} unchanged ({Shaders.DxcVersion.Split('\n')[0].Trim()})");
             return check && result.Written.Count > 0 ? 1 : 0;

@@ -27,10 +27,18 @@ whatever it edits must be the model C# builds, stored in a form tools read witho
   derivatives, matrix inverse, cube and 3D textures, scene depth, custom code, variants, engine-specific state).
 - **Validation with codes.** `ShaderGraph.Validate` lists every problem with a code, a message that says what to do,
   the node and the port: unknown types (with the closest names), dangling links, types that do not fit, cycles, a
-  missing colour, undeclared parameters, operations the fragment stage cannot run and WebGL 2 limits.
+  missing colour, undeclared parameters, operations the fragment stage cannot run and the limits of the platforms
+  the game targets.
 - **C# builds the graph.** `ShaderGraphBuilder.Fragment(name, g => ...)` records nodes through typed values and
   operators; `ShaderMath` has a method per catalog node. It is not a translator of C# and emits no text: the builder's
-  output is the same `ShaderGraph` an editor would produce. A builder graph with errors throws them.
+  output is the same `ShaderGraph` an editor would produce. A builder graph with errors every platform refuses throws
+  them; a platform's limits are left to the tool, which knows the game's platforms.
+- **Declared targets.** `ShaderTargets` names the platforms a game ships on; `ShaderGraph.Validate(targets)` checks
+  WebGL 2's limits (`BrowserShaderLimits`) only when `Browser` is among them (`Validate()` checks every platform).
+  `microengine shaders --targets` and `<MicroEngineShaderTargets>` write only the formats the targets run and hold
+  hand-written HLSL to the same browser limits, read from the compiled shader's reflection; a build for a runtime
+  identifier the list leaves out warns (ME0022), since a material there would fail to load. Without targets, every
+  format and every limit, as before: browsers do not constrain a game that does not ship there.
 - **A versioned file.** `ShaderGraphFormat` writes `*.shadergraph.json` deterministically (fixed field order, sorted
   maps, shortest exact floats), with a format version; unknown fields are refused by name.
 - **HLSL as the one backend.** `ShaderGraphHlsl.Generate` writes the graph as a `.frag.hlsl` file and the existing

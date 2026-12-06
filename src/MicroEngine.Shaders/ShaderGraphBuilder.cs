@@ -22,7 +22,9 @@ public sealed class ShaderGraphBuilder
 
     /// <summary>
     /// The fragment graph named <paramref name="name"/> whose colour <paramref name="color"/> gives, checked: a graph
-    /// with errors throws a <see cref="ShaderGraphException"/> listing each one with its node and port.
+    /// with errors throws a <see cref="ShaderGraphException"/> listing each one with its node and port. A platform's
+    /// limits are not checked here, where the game's platforms are not known: the shader tool checks them for the
+    /// targets the project declares.
     /// </summary>
     /// <param name="name">What the compiled file is called (<c>name.frag.shader</c>): letters, digits, '-' and '_'.</param>
     /// <param name="color">Gives the pixel's colour, premultiplied by its alpha like every colour the 2D renderer draws.</param>
@@ -125,11 +127,14 @@ public sealed class ShaderGraphBuilder
     public T Output<T>(ShaderGraphNode node, string output = ShaderGraphPort.DefaultOutput) where T : struct, IShaderValue<T> =>
         T.From(this, new ShaderGraphPort(node.Id, output));
 
-    /// <summary>The graph, checked: it throws a <see cref="ShaderGraphException"/> when it has errors.</summary>
+    /// <summary>
+    /// The graph, checked for what every platform needs (<see cref="ShaderGraph.Validate(ShaderTargets)"/> with
+    /// <see cref="ShaderTargets.None"/>): it throws a <see cref="ShaderGraphException"/> when it has errors.
+    /// </summary>
     /// <exception cref="ShaderGraphException">The graph has errors.</exception>
     public ShaderGraph Build()
     {
-        var diagnostics = Graph.Validate();
+        var diagnostics = Graph.Validate(ShaderTargets.None);
         if (diagnostics.Any(d => d.IsError)) throw new ShaderGraphException(Graph.Name, diagnostics);
         return Graph;
     }

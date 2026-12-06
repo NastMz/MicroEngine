@@ -10,6 +10,7 @@ the project file, no command to run.
 | --- | --- |
 | A material from a few lines of C# | [A graph in C#](#a-graph-in-c) and [`Assets.Material(graph)`](#drawing-with-a-graph) |
 | The compiled file to follow the C# at each build | [`MicroEngineShaderGraphs`](#compiled-at-each-build) |
+| Shaders only for the platforms the game ships on | [`MicroEngineShaderTargets`](#the-platforms-a-game-ships-on) |
 | Graphs an editor or a tool writes | [Graph files](#graph-files) |
 | Something the catalog does not have | [HLSL of your own](render-targets-and-shaders.md#a-shader-of-your-own-water): it stays the advanced path |
 
@@ -38,8 +39,10 @@ public static readonly ShaderGraph Pulse = ShaderGraphBuilder.Fragment("graph-pu
 
 The lambda runs once, when the field is initialised: it records nodes, it does not run per pixel. A C# number stays a
 value of the graph; a C# method that takes and returns shader values is the reusable piece. Most mistakes do not
-compile (the values are typed); a graph the checks still refuse (a parameter name HLSL reserves, a limit of WebGL 2)
-throws `ShaderGraphException` with every problem, each with a code, the node and the port ([Problems](#problems)).
+compile (the values are typed); a graph the checks still refuse (a parameter name HLSL reserves, a link to nothing)
+throws `ShaderGraphException` with every problem, each with a code, the node and the port ([Problems](#problems)). The
+limits of one platform are not checked there, where the game's platforms are not known: the tool checks them for the
+platforms the project names ([The platforms a game ships on](#the-platforms-a-game-ships-on)).
 
 Declare graphs as `public static` fields or properties of a public type: that is where the tool finds them.
 
@@ -160,6 +163,28 @@ says so and uses the compiled files already in `Content/shaders`, so commit them
 A graph with an error stops the build with its problems; a graph and an HLSL file that would write the same file are
 refused. Nothing compiles while the game runs.
 
+### The platforms a game ships on
+
+By default each compiled file carries code for every platform, and graphs are held to the strictest limits, those of
+WebGL 2 in web browsers: at most 16 textures per material, the draw's own included, and 224 four-number vectors of
+parameters. A game that does not ship in browsers names its platforms, and those limits no longer apply:
+
+```xml
+<PropertyGroup>
+  <MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>
+  <MicroEngineShaderTargets>windows;linux;android</MicroEngineShaderTargets>
+</PropertyGroup>
+```
+
+The names are `windows`, `linux`, `macos`, `android`, `ios` and `browser` (or `all`, the default). Each file then
+carries only the code those platforms run: Direct3D 12 and Vulkan for Windows, Vulkan for Linux and Android, Metal for
+macOS and iOS, WebGL 2 for browsers. Hand-written HLSL files are held to the same limits as graphs when `browser` is
+named: the tool reads how many textures and parameters each one compiled to, and stops with what to change.
+
+A build for a platform the list leaves out (`dotnet publish -r browser-wasm`, `microengine package web`) warns
+(`ME0022`): its materials have no code that platform runs, and creating one there fails. By hand, the same choice is
+`microengine shaders --targets windows,linux,android`.
+
 ## Graph files
 
 `ShaderGraphFormat.Write(graph)` writes a graph as JSON, and `ShaderGraphFormat.Read(text)` reads it back, or says what
@@ -196,7 +221,10 @@ and typed ports; most ports take any size of vector and give the size they are g
 `graph.Validate()` lists every problem with a code (`SG0001`...), a message that says what to do, and the node and
 port it concerns: an unknown node type (with the closest names), a link to nothing, a type that does not fit, a cycle,
 a colour that is not connected, an undeclared parameter, a node the fragment stage cannot run, a limit of WebGL 2.
-The builder throws them, the tool prints them, and an editor can show them on the nodes.
+`graph.Validate()` checks for every platform; `graph.Validate(ShaderTargets.Windows | ShaderTargets.Linux)` checks for
+those only, so a limit of browsers is reported only when `ShaderTargets.Browser` is among them. The builder throws what
+every platform refuses, the tool prints the problems for the project's platforms, and an editor can show them on the
+nodes.
 
 ## Limits
 
@@ -206,6 +234,8 @@ The builder throws them, the tool prints them, and an editor can show them on th
   WebGL 2 in browsers. The Metal shaders are generated but have not been run on a Mac, and no WebGPU shaders are
   produced. Elsewhere, a browser game on the default device included, the material draws with its fallback.
 - Compiling needs x64 Windows; the compiled files load everywhere.
+- In browsers a material samples at most 16 textures and takes at most 224 vectors of parameters; the other platforms
+  accept more. These limits hold only when browsers are among the [platforms](#the-platforms-a-game-ships-on).
 - Values are floats and booleans: there are no integer nodes, no reading a texture by pixel index or asking its size,
   and no node that chooses a sampler (a texture is sampled the way the game gives it).
 - At run time a game only loads compiled files: building a graph uses no reflection, so a trimmed or NativeAOT game
