@@ -38,8 +38,8 @@ Quoted fragments are the owner's words, verbatim (L1).
 | ID | Specs | Route | Status | Evidence |
 | --- | --- | --- | --- | --- |
 | T0 | S9, S3, S6, S7 | inline | done | NATIVES-1 §4–§9, ADR 0084, ADR 0083 accepted; commit 4945e072 and the issue-number follow-up on `docs/sdl-1` |
-| T1 N1 #258 | S1, S5, S7 | inline | done locally; CI not run | branch `feat/natives-n1` (stacked on `docs/sdl-1`); see L3 |
-| T2 N2 #259 | S2, S3, S5 | inline | pending | |
+| T1 N1 #258 | S1, S5, S7 | inline | done | merged with #266 (main 8cac941f); see L3 |
+| T2 N2 #259 | S2, S3, S5 | inline | done locally; CI runs on its pull request | branch `feat/natives-n2`; see L4 |
 | T3 N3 #260 | S4, S5, S8 | inline | pending | |
 | T4 S1 #261 | S2, S4, S8 | inline | pending | |
 | T5 P1 #262 | S5, S6 | inline | pending | |
@@ -93,3 +93,29 @@ Quoted fragments are the owner's words, verbatim (L1).
   Open for later stages: Android `libSDL3.so` from the AAR is unstripped (about 12 MB); the iOS framework carries
   headers and CMake files; actions are still pinned by tag (U1, #263); dnf packages are recorded, not pinned.
 - Next: T2 (#259), bindings generation.
+- L4 (2026-12-05, owner via the triage session): "Close #258 if it is not closed, then start NATIVES-N2 (#259) on a
+  new branch from origin/main … push and open the PR when its checks pass locally, and do not merge it." T2 on
+  `feat/natives-n2`.
+  Done: `natives generate <library> [--check]` and `natives values <library>`; ClangSharpPInvokeGenerator 23.1.5
+  pinned as a local tool; one pass per runtime (8 clang triples in `toolchains.json`), parsed freestanding with the
+  workload clang's builtin headers and `natives/bindings-headers/` (no platform SDK, the same on every host); passes
+  merged with Roslyn (annotations, integer casts, literal suffixes and same-sized integers set aside; C `long` as
+  `CLong`; platform-only declarations marked `[SupportedOSPlatform]`; real differences dropped with what uses them),
+  then compiled, and what C# rejects dropped with the compiler's message. SDL 3.4.22: 2950 declarations in the API
+  headers, 2536 bound, 87 macros and inline functions ported by hand (`natives/sdl/bindings/SDL.Macros.cs`), 327 not
+  bound, each with its reason in `coverage.md` (typedefs, empty macros, variadic functions, `va_list` and `wchar_t`
+  declarations, Vulkan surface functions whose handle is a pointer on one platform and an integer on wasm32,
+  SDL_SIZE_MAX, thread-safety and analysis annotations, assertion and generic C macros). The gate fails on a
+  declaration with no reason, a stale manifest entry or port, and a port no value check uses. 230 value checks: C
+  (Emscripten, linked with the SDL browser runtime, run with Node) and C# agree on all. Companion `SDL3Companion`
+  (fixed-format SDL_SetError, SDL_Log, SDL_LogMessage) built into the browser runtime as `SDL3Companion.a` and bound
+  (`SDL.Companion.g.cs`, `[SupportedOSPlatform("browser")]`); a companion is built with Emscripten only, because a
+  shared-library companion needs the library's link name per platform (`libSDL3.so.0`), which the driver does not
+  produce yet. CI: a `bindings` job in `natives.yml` (generate --check and values per library), the planner and
+  the evidence key count a library's generated `bindings/` folder (its coverage report included). The bindings
+  project is in `MicroEngine.slnx` and builds with 0 warnings; 11 new driver tests (26 in all) pass; `--check` seen
+  failing on an edited coverage report and passing once restored.
+  Not run: `natives.yml` on GitHub (on the pull request); generation on Linux or macOS (CI runs it on Linux); any
+  binding called against a loaded SDL on any runtime, the companion included (S1, #261); the bindings packed or
+  consumed by an engine package (S1).
+- Next: T3 (#260), only once T2's pull request is open.
