@@ -1,0 +1,36 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": [
+    "Read only once the owner installs the Renovate GitHub app (docs/ci.md, Native updates). Until then natives-watch.yml proposes upstream releases itself.",
+    "Natives (ADR 0084): one regex manager for every natives/<library>/native.json. It moves the manifest's tag only, on a branch renovate/natives-*; natives-watch.yml completes the pin on that branch (natives update --pending: version, commit, URLs, every SHA-256, the signature) and validates it. A tag the manifest's update policy does not accept fails the manifest check on that branch: close the pull request.",
+    "Actions: pinned by commit (helpers:pinGitHubActionDigests) and kept current."
+  ],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["github-actions", "custom.regex"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Upstream tag of each native library",
+      "managerFilePatterns": ["/^natives/[^/]+/native\\.json$/"],
+      "matchStrings": [
+        "\"repository\":\\s*\"(?<packageName>https://[^\"]+)\",\\s*\"version\":\\s*\"[^\"]*\",\\s*\"tag\":\\s*\"(?<currentValue>[^\"]+)\""
+      ],
+      "datasourceTemplate": "git-tags",
+      "depNameTemplate": "{{{packageName}}}",
+      "versioningTemplate": "regex:^(?<compatibility>.*?)(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "matchManagers": ["custom.regex"],
+      "additionalBranchPrefix": "natives-",
+      "commitMessagePrefix": "build(natives):",
+      "separateMajorMinor": false
+    },
+    {
+      "matchManagers": ["github-actions"],
+      "commitMessagePrefix": "ci:",
+      "groupName": "GitHub Actions"
+    }
+  ]
+}
