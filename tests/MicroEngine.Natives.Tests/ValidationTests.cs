@@ -119,6 +119,20 @@ public sealed class ValidationTests
         Assert.AreEqual("demo.a", Exports.LibraryFile("browser-wasm", "demo"));
     }
 
+    [TestMethod]
+    public void A_static_runtime_is_checked_as_all_its_archives_together()
+    {
+        var ios = Path.Combine(_dir, "ios");
+        Directory.CreateDirectory(ios);
+        foreach (var f in new[] { "libdemo.a", "libupstream.a", "LICENSE.txt" }) System.IO.File.WriteAllText(Path.Combine(ios, f), "");
+        CollectionAssert.AreEqual(new[] { "libdemo.a", "libupstream.a" }, Exports.LibraryFiles("ios-arm64", "demo", ios).Select(Path.GetFileName).ToList());
+        var linux = Path.Combine(_dir, "linux");
+        Directory.CreateDirectory(linux);
+        foreach (var f in new[] { "libdemo.so", "libother.a" }) System.IO.File.WriteAllText(Path.Combine(linux, f), "");
+        CollectionAssert.AreEqual(new[] { "libdemo.so" }, Exports.LibraryFiles("linux-x64", "demo", linux).Select(Path.GetFileName).ToList());
+        Assert.IsEmpty(Exports.LibraryFiles("linux-x64", "missing", linux));
+    }
+
     const string Bindings = """
         namespace Demo;
         public static unsafe partial class Api
