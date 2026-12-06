@@ -58,6 +58,14 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   starts after the queue. `IAudioOverlaySink` is the platform contract a sink implements for this (see
   [Audio](../manual/audio.md)).
 
+### Box2D physics on more systems
+
+- **iOS builds link Box2D by themselves.** `MicroEngine.Physics.Box2D` adds its static libraries to an iOS build
+  (`ios-arm64`) and now carries them for the iOS simulator (`iossimulator-arm64`) too, so a game with Box2D physics
+  builds for both without project changes.
+- **Older Linux systems.** The Linux library needs glibc 2.34 or newer (Ubuntu 22.04, Debian 12, RHEL 9), the oldest
+  MicroEngine supports.
+
 ## 0.7.0-alpha.1
 
 ### Sprites and text a game draws every frame

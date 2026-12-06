@@ -12,5 +12,6 @@ using var physics = new Box2DPhysicsWorld2D(new Box2DWorldOptions { UnitsPerMete
 ```
 
 Optional: games on tile levels need only the tile backend in `MicroEngine`. The package carries the native library for
-win-x64, linux-x64, osx-arm64, osx-x64, android-arm64, android-x64 and ios-arm64 (`runtimes/<rid>/native`) and the
-static libraries browser builds link (`buildTransitive` adds them). Box2D is MIT-licensed (`LICENSE-box2d.txt`).
+win-x64, linux-x64 (glibc 2.34 or newer), osx-arm64, osx-x64, android-arm64 and android-x64 (`runtimes/<rid>/native`)
+and the static libraries that browser, iOS and iOS simulator builds (ios-arm64, iossimulator-arm64) link into the app
+(`buildTransitive` adds them). Box2D is MIT-licensed (`LICENSE-box2d.txt`).

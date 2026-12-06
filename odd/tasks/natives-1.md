@@ -44,7 +44,7 @@ Quoted fragments are the owner's words, verbatim (L1).
 | T4 S1 #261 | S2, S4, S8 | inline | pending | |
 | T5 P1 #262 | S5, S6 | inline | pending | |
 | T6 U1 #263 | S5 | inline | pending | |
-| T7 B1 #264 | S6, S9 | inline | pending | |
+| T7 B1 #264 | S6, S9 | inline | done locally; CI (Apple rows, Linux and macOS tests) runs on its pull request | branch `feat/natives-b1`; see L6 |
 
 ## Log
 
@@ -167,4 +167,53 @@ Quoted fragments are the owner's words, verbatim (L1).
   iossimulator-arm64 and osx-arm64 hosts (no Mac here; they fail with their reason on Windows); android-arm64 and
   ios-arm64 on a device (no device; their exports gate runs); the suite on any runtime but linux-x64 (each has its
   reason in the manifest); an engine package calling these natives (#261).
+- L6 (2026-12-05, from the triage session): NATIVES-B1 (#264), "move Box2D onto the common native pipeline … and pay
+  the audit debts"; "Done when Box2D's suites and determinism comparison are green on every built runtime, in the
+  release path too." T7 on `feat/natives-b1`, from `main` 148b935f.
+  Done: `natives/box2d/native.json` (Box2D v3.2.0, commit 178495ba, 9 runtimes) replaces `box2d.env` and `build.sh`;
+  the layer moved to `natives/box2d/companion/` with a CMake project the recipe names (`"project": "companion"`): one
+  shared `me_box2d` exporting the layer and Box2D's API on desktop and Android, two static archives on browser and
+  iOS. The C self-test is gone: its determinism hash was already the backend's test
+  `The_benchmark_scene_hashes_to_the_bits_every_runtime_computes` (pinned `93f3a79ebf294b23`), which every runtime
+  that runs the tests compares itself with. Bindings generated for Box2D (763 declarations, 629 bound, 1 ported
+  `B2_DEFAULT_MASK_BITS`, 133 not bound with a reason: inline math, id helpers, macros), checked by the gates only;
+  the backend keeps its own P/Invoke.
+  Audit debts: `iossimulator-arm64` built and packed, iOS `NativeReference` (`Kind="Static" ForceLoad="true"`) in the
+  package targets; Linux built in the AlmaLinux 9 container (glibc 2.34, was ubuntu-22.04's 2.35); `sdk.yml` calls
+  `box2d.yml` (natives, gates, tests on Windows/Linux/macOS and Chrome, package check) before it packs;
+  `validate.yml` runs it through its SDK check and passes the macOS switch to its natives job; `_Static_assert`s
+  that each Box2D id fits `me_native_id`'s 8 bytes; ADR 0051 says layer version 7 (`ME_API_VERSION`) and has an
+  amendment for this move; the package lists every file it carries (`NativeFile`), and a test compares that list
+  with the manifest's outputs and checks every static archive is linked by the targets.
+  Shared driver changes (kept small, no library named): toolchains `msvc`, `android-ndk` (pinned 27.3.13750724,
+  API 24, 16 KB pages), `apple` (Xcode 16.4, deployment targets); `runners` per toolchain and `list` printing them;
+  `osx-x64` a known runtime; a recipe's `project` (validated, hashed into the key with normalized line endings,
+  built with `NATIVES_SOURCE_DIR`); the exports gate reads a runtime of static archives as all its archives; the iOS
+  probe links static archives; `pack` emits iOS static archives as `NativeReference Kind="Static" ForceLoad="true"`;
+  `bindings-headers/math.h` and `assert.h`. `natives.yml` gained `library`, `apple` and `prefix` inputs and runs each
+  row on its toolchain's runner (win-x64 runs layout, smoke and tests natively on Windows); `box2d-natives.yml` is
+  gone. 3 driver tests added (40 in all).
+  Results (Windows machine; Android NDK 27.3; Docker for Linux):
+
+  | Gate | Seeded defect: result | Box2D: result |
+  | --- | --- | --- |
+  | exports | an import the layer does not export (`me_no_such_function`): FAILED on win-x64, android-x64, browser-wasm; `me_api_version` removed from the bindings: FAILED (1 export unaccounted for) | ok on win-x64, android-x64, android-arm64 (556 symbols, 555 imports), browser-wasm (box2d.a + me_box2d.a, 1210 symbols), linux-x64 (built in the AlmaLinux 9 container against glibc 2.34; 556 symbols) |
+  | layout | `b2Vec2.x` as `double`: FAILED on win-x64 and browser-wasm (`sizeof == 16`, `offsetof(y) == 8`) | ok: 83 structs, 464 field offsets on win-x64 (natively) and browser-wasm (Node) |
+  | smoke | `me_api_version()` expected 6: FAILED on win-x64, browser-wasm (Node) and in Chrome | ok: 3 calls on win-x64, browser-wasm, browser page |
+  | tests | the suite built with `BOX2D_UNIT_TESTS=OFF`: FAILED (`./bin/test`: no such file, exit code 127) | ok: `./bin/test`, "All Box2D tests passed!", in the linux-x64 container |
+  | files | a changed `LICENSE.txt`: FAILED (SHA256SUMS) | ok on every built runtime |
+  | pack | the extra import: refused (`natives pack box2d --family Browser`) | |
+  | id size asserts | `sizeof( b2BodyId ) < 8`: the win-x64 build fails (C2338), the made runtime untouched | builds everywhere |
+  | package list | `iossimulator-arm64/libbox2d.a` dropped from `NativeFile`: FAILED; `libbox2d.a` dropped from the targets: FAILED | 2 tests pass |
+  | determinism | pinned hash changed by one digit: FAILED | passes on win-x64 (338 of 338 tests) and in Chrome (334 passed, 2 skipped by design) |
+
+  win-x64's `me_box2d.dll` from MSVC is byte-identical to the old `build.sh` artifact (sha256 ac5b8d2e…), so the
+  move changed no bit there. `natives values box2d`: 1 value, 0 differ. Local pack of `MicroEngine.Physics.Box2D`
+  holds exactly the made runtimes' files, `LICENSE-box2d.txt` and the targets; with
+  `MicroEngineBox2DRequireNatives` it names every missing file. 62 planner tests pass; `actionlint` clean.
+  Not run here: the Apple rows (osx-arm64, osx-x64, ios-arm64, iossimulator-arm64: no Mac; built and gated in CI
+  and `platforms.yml`), so the iOS package link (`NativeReference`) is unverified until an iOS build references the
+  package; Android on a device (exports only; the emulator job of `platforms.yml` builds Box2D with the pinned NDK);
+  the C# tests on Linux and macOS (CI); `natives generate --check` on Windows reports every file of every library
+  as different while regeneration changes nothing (line endings; the generator is untouched here, CI runs on Linux).
 - Next: T4 (#261), the SDL migration.

@@ -99,6 +99,11 @@ internal sealed record Manifest
             {
                 if (!Toolchains.Known.Contains(build.Toolchain)) errors.Add($"{at}.build.toolchain '{build.Toolchain}' is not one of {string.Join(", ", Toolchains.Known)}.");
                 CheckFiles(errors, $"{at}.build.outputs", build.Outputs);
+                if (build.Project is { } project)
+                {
+                    if (project.Contains("..") || Path.IsPathRooted(project)) errors.Add($"{at}.build.project must be a relative path inside the library's folder.");
+                    else if (!File.Exists(Path.Combine(Directory, project, "CMakeLists.txt"))) errors.Add($"{at}.build.project: {project}/CMakeLists.txt does not exist.");
+                }
                 foreach (var d in build.Disabled)
                     if (string.IsNullOrWhiteSpace(d.Reason)) errors.Add($"{at}.build.disabled: {d.Option} has no reason (a capability is disabled only for a technical reason).");
                 foreach (var option in build.Options.Keys.Intersect(build.Disabled.Select(d => d.Option)))
@@ -191,6 +196,12 @@ internal sealed record BuildRecipe
     /// <summary>The platform's toolchain (see <see cref="Toolchains.Known"/>); never a library's.</summary>
     public required string Toolchain { get; init; }
     public string BuildType { get; init; } = "Release";
+    /// <summary>
+    /// A CMake project in the manifest's folder that builds the runtime instead of the sources' own CMakeLists (a
+    /// library whose shipped binary links a companion with the library, for example). The pinned sources reach it as
+    /// NATIVES_SOURCE_DIR; outputs are paths in its build tree.
+    /// </summary>
+    public string? Project { get; init; }
     /// <summary>CMake cache settings that are not capabilities (static or shared, tests, install rules).</summary>
     public Dictionary<string, string> Options { get; init; } = [];
     /// <summary>Capabilities switched off, each with the technical reason; passed as -D&lt;option&gt;=OFF.</summary>
