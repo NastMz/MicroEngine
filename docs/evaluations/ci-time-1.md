@@ -90,14 +90,14 @@ of 1.5 to 2 hours per runtime). Read, from its runs:
   runtimes, so every pull request touching shader or native inputs paid the same cold builds again.
 - In ci run 47717265632 (the last before the merge) the builds that ran failed after 126 to 141 minutes with "The hosted
   runner lost communication with the server" (`Natives / dxc osx-arm64`, `Natives / dxc osx-x64`,
-  `SDK / dxc package / dxc osx-arm64`), not a compile error; the job logs were not available from the API. Not run:
-  the driver builds with Ninja, which runs cores + 2 jobs (5 on a 3-core, 7 GB runner), and LLVM's links run in
-  parallel next to them, so the runner most likely ran out of memory. DXC's CMake accepts
-  `LLVM_PARALLEL_COMPILE_JOBS` and `LLVM_PARALLEL_LINK_JOBS` with Ninja (read in its `CMakeLists.txt`); the macOS
-  recipes now set 3 and 1.
+  `SDK / dxc package / dxc osx-arm64`), not a compile error; the job logs were not available from the API. Read in
+  the driver (`Builder.cs`, toolchain `apple`): Apple runtimes are built with CMake's default generator (Make) and
+  `cmake --build --parallel` with no count, which runs Make with unlimited jobs; Linux (Ninja) and Windows (MSBuild)
+  cap them. Not run: unlimited LLVM compiles starved the runner. The driver now passes the processor count (found by
+  the SHADERS-XPLAT-1 session, its log L8).
 
 #281 was merged with an administrator override. `main` therefore carries the macOS DXC recipes without a successful
-build of them; this branch's pull request is the first run to build them with the new limits.
+build of them; this branch's pull request is the first run to build them with a job count.
 
 ## 4. Decisions
 
@@ -106,7 +106,7 @@ Each is ADR 0089's; numbers are per run of the case named.
 | Problem | Change | Effect |
 | --- | --- | --- |
 | Every caller builds the same native packages, at once, in pull request scope | `ci.yml` makes SDL's (without Apple runtimes) and the tool's (with them) once per run, after the `natives` check, and passes them to `checks.yml` and `sdk.yml`; it also runs on every push to `main` | one cold DXC macOS build per runtime per pull request instead of three; later pull requests restore `main`'s packages |
-| DXC's macOS builds lose their runner | `LLVM_PARALLEL_COMPILE_JOBS=3`, `LLVM_PARALLEL_LINK_JOBS=1` in the two macOS recipes | to be confirmed by this branch's run (section 5) |
+| DXC's macOS builds lose their runner | the driver passes the processor count to Apple builds (`--parallel <n>`); every runtime is made again once, since the driver is part of each key | to be confirmed by this branch's run (section 5) |
 | A gates-off `natives.yml` call starts plan, one job per runtime and pack to restore cached runtimes | the plan job keys the packed result (every runtime's `natives key`, the `natives/` tree, build settings, web toolchain) and restores it from the Actions cache; runtime and pack jobs start only on a miss, and the pack job saves the key | SDL packages 12 jobs → 1, SPIRV-Cross 3 (4 runtimes with #281) → 1, DXC → 1, per caller; the .NET jobs no longer wait for a chain of three native job hops |
 | The daily SDK check runs the whole Box2D check | daily CI's `sdk.yml` takes Box2D's runtimes from a gates-off `natives.yml` call (`runtimes-artifact`, so one job when cached); validation and the SDK release keep `box2d.yml` | 18 jobs → 1 per SDK check; the Box2D check runs only when its inputs change |
 | The `natives` check validates every library for any native change | `changes.mjs` names the libraries (`natives_libraries`); `natives.yml` takes a list; the evidence key includes it | a one-library bump validates one library |

@@ -20,7 +20,8 @@ The macOS runners are the narrowest queue. DXC (an LLVM fork) is built from sour
 each push cancelling the last. A pull request's caches are invisible to other pull requests, and no run on `main` had
 made the macOS runtimes, so every pull request that needed the tool's packages started those builds again. The builds
 that did get a runner failed after two hours ("The hosted runner lost communication with the server", three of them in
-ci run 47717265632): Ninja runs cores + 2 jobs by default, and LLVM's compiles and links outgrew the runner's 7 GB.
+ci run 47717265632): the driver built Apple runtimes with `cmake --build --parallel` and no count, which gives Make
+unlimited jobs, so the LLVM build starved the runner.
 
 ## Decision
 
@@ -34,8 +35,8 @@ ci run 47717265632): Ninja runs cores + 2 jobs by default, and LLVM's compiles a
   its Apple runtimes; DXC and SPIRV-Cross with them) in one job of `ci.yml`, after the `natives` check when it runs
   (whose runtime caches it then restores), and passes them to `checks.yml` and `sdk.yml`. The job also runs on every
   push to `main`, so the Actions cache every pull request reads holds the packages of the current pins.
-- **DXC's macOS recipes link one target at a time and compile no more targets than the runner has cores**
-  (`LLVM_PARALLEL_LINK_JOBS=1`, `LLVM_PARALLEL_COMPILE_JOBS=3`), so the build fits the runner's memory.
+- **The driver gives Apple builds a job count** (the runner's processors), as Ninja on Linux and MSBuild on Windows
+  already have one. The driver is an input of every runtime's key, so every library's runtimes are made again once.
 - **The daily SDK check reuses Box2D's natives.** In daily CI `sdk.yml` takes Box2D's runtimes from `natives.yml`
   without gates (one job when cached) instead of running `box2d.yml`; the Box2D check (its gates, tests and determinism
   comparison) runs on its own, with its own evidence, whenever its inputs change. Validation and the SDK release still

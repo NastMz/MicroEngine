@@ -102,11 +102,8 @@
         "toolchain": "apple",
         // Newer Apple clang refuses DXC's specialization of std::is_nothrow_constructible (llvm/ADT/StringRef.h) as an
         // error; older ones do not know that warning, so unknown warning options are allowed too, and SPIRV-Tools does
-        // not turn warnings into errors. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flags go here. Ninja runs
-        // cores + 2 jobs by default: on the macOS runners (3 cores, 7 GB) that and parallel links of LLVM's libraries
-        // starved the runner until it stopped answering, so compiles match the cores and links run one at a time (ADR 0089).
+        // not turn warnings into errors. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flags go here.
         "options": { "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -Wno-unknown-warning-option -Wno-invalid-specialization", "SPIRV_WERROR": "OFF",
-          "LLVM_PARALLEL_COMPILE_JOBS": "3", "LLVM_PARALLEL_LINK_JOBS": "1",
           "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
           "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
@@ -122,11 +119,8 @@
         "toolchain": "apple",
         // Newer Apple clang refuses DXC's specialization of std::is_nothrow_constructible (llvm/ADT/StringRef.h) as an
         // error; older ones do not know that warning, so unknown warning options are allowed too, and SPIRV-Tools does
-        // not turn warnings into errors. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flags go here. Ninja runs
-        // cores + 2 jobs by default: on the macOS runners (3 cores, 7 GB) that and parallel links of LLVM's libraries
-        // starved the runner until it stopped answering, so compiles match the cores and links run one at a time (ADR 0089).
+        // not turn warnings into errors. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flags go here.
         "options": { "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -Wno-unknown-warning-option -Wno-invalid-specialization", "SPIRV_WERROR": "OFF",
-          "LLVM_PARALLEL_COMPILE_JOBS": "3", "LLVM_PARALLEL_LINK_JOBS": "1",
           "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
           "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
           "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",

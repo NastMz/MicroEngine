@@ -180,13 +180,13 @@ jobs:
             # SDL's, DXC's and SPIRV-Cross's packages, made once for checks.yml and sdk.yml (job packages): when a job
             # that restores them runs, and on every push to main, so main's Actions cache, which every pull request can
             # read, holds them (one job when it already does; ADR 0089).
-            packages=false
+            wants_packages=false
             for wanted in "$DOTNET dotnet" "$WINDOWS windows" "$NATIVE native" "$SDK sdk" "$wants_macos macos"; do
-              [ "$(run $wanted)" = true ] && packages=true
+              [ "$(run $wanted)" = true ] && wants_packages=true
             done
-            [ "$(run "$WEB" web)" = true ] && [ -n "$WEB_GAMES" ] && packages=true
-            [ "$EVENT" = push ] && [ -z "$PENDING" ] && packages=true
-            echo "packages=$packages"
+            [ "$(run "$WEB" web)" = true ] && [ -n "$WEB_GAMES" ] && wants_packages=true
+            [ "$EVENT" = push ] && [ -z "$PENDING" ] && wants_packages=true
+            echo "packages=$wants_packages"
             echo "macos=$(run "$wants_macos" macos)"
             echo "site=$(run "$site" site)"
             echo "suites=$suites"
