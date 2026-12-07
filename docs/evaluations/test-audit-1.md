@@ -79,9 +79,21 @@ assertion), **SLOW-BUT-VALUABLE** (kept; a cheaper form is proposed).
 | Node tests (14 files) | 199 | VALUABLE |
 
 The suite is lean. Almost every test is named for an observable outcome and asserts it; many pin a save format, an
-error message, a recorded run, an allocation limit or a defect named in a record. Twelve tests met the bar for
+error message, a recorded run, an allocation limit or a defect named in a record. Fifteen tests met the bar for
 removal. A larger number were proposed by the read and kept, with the reason, in section 6: the bar is evidence, and a
 test that adds one assertion of its own stays.
+
+**What a test has to protect.** A test earns its place by what it checks in the engine, never by who cites it. A
+decision record or a task record that names a test describes that test; it is not a reason to keep it, and when the
+test goes the record is corrected. Two kinds of "architecture" test look alike and are not:
+
+- **A removed name stays absent** (a type, a property, a project, a constructor shape that is gone). It fails only if
+  the same name comes back; a regression under another name passes. It protects the text of a past change, not
+  behaviour: TRIVIAL.
+- **Which assembly may depend on which** (the `ArchitectureTests` table and the `The_compiled_*_references_only...`
+  tests). It protects a property that can break silently and that a developer feels: a game that uses the core does
+  not carry an optional package (Ecs, Box2D, Tiled) or its library, which decides what a build contains and what
+  trimming can remove. VALUABLE, for that consequence.
 
 ## 4. Slow but valuable: what each costs and a cheaper form
 
@@ -111,6 +123,10 @@ Durations are from the before run (section 1). None of these is removed: each is
 | `MicroEngine.Tests/TimelineTests.cs` `A_step_track_holds_each_value_until_the_next_key` | REDUNDANT | the same `Track.Step` boundary cases with strings | `TrackTests.A_step_track_switches_exactly_at_the_keys_time` (one float step before each key, at the key, before the first key) |
 | `MicroEngine.Tests/SceneTests.cs` `Tween_reaches_its_end_value_and_calls_done_once` | REDUNDANT | a `Tweener` test in the scene tests: end value, one `done`, count 0 | `TweenTests.A_tween_applies_its_starting_value_when_it_is_added_and_advances_from_the_next_update` (end value, count 0) and `TweenTests`' cancel/complete test (`done` once) |
 | `MicroEngine.Tests/RenamedApiTests.cs` `CanvasScaling_and_GameSettings_Scaling_are_gone` | TRIVIAL | reflection that a removed type and two removed properties do not exist; no behaviour can regress | none needed |
+| `MicroEngine.Tests/Kernel/ArchitectureTests.cs` `The_core_no_longer_carries_the_legacy_entities` | TRIVIAL | two removed type names are absent from the core | none needed; ADR 0030 no longer cites it |
+| `MicroEngine.Tests/Kernel/ArchitectureTests.cs` `No_project_references_the_removed_entity_adapter` | TRIVIAL | a deleted project's folder, references and solution entry stay absent | an engine project that referenced a project outside the table fails `Every_engine_project_is_in_the_table_and_references_only_allowed_assemblies`; ADR 0030 no longer cites it |
+| `MicroEngine.Desktop.Tests/PlatformConformanceBackends.cs` `A_call_written_for_the_old_positional_options_no_longer_compiles` | TRIVIAL | reflection that `DesktopOptions` has no positional constructor; its default values moved to the test beside it | `BackendOptionsTests.Desktop_options_wait_for_the_display_and_open_shown_with_sound_by_default` (the defaults) |
+| Reflection lines only: `PlatformHostTests` (now `Platform_requests_wait_for_the_display_and_open_their_own_audio_by_default`), `BackendOptionsTests`, two `RenamedApiTests` | TRIVIAL | asserts that removed members and old type locations stay absent | the same tests keep their asserts of documented defaults and of where public types live |
 | `MicroEngine.Tests/Physics/TilePhysicsTests.cs` `D6_a_rising_platform_lifts_a_resting_body_and_it_stays_on_ground_E2` | REDUNDANT | a kinematic solid rises under a resting body; flush on top, on the ground after its own fall | `Shared/Physics/CapabilityConformance.A_rising_solid_lifts_the_body_resting_on_it_without_embedding_it`, which the tile world runs: an embedded body or a lost ground contact fails it |
 | `MicroEngine.Tests/Kernel/TimersTests.cs` `A_delay_in_seconds_ends_after_exactly_seconds_times_rate_updates_at_every_rate` | REDUNDANT | `Timers.After` over every rate and duration | `FlowTimeTests.The_exact_count_is_the_rule_and_what_a_machine_and_a_timer_take`, which runs the same matrix for a timer and a machine; it skipped counts over 40,000 updates and now runs them all |
 | `MicroEngine.Tests/Kernel/MachineTimeTests.cs` `A_time_in_seconds_ends_after_exactly_seconds_times_rate_updates_at_every_rate` | REDUNDANT | `StateMachine.After` over every rate and duration | the same `FlowTimeTests` test |
@@ -126,16 +142,14 @@ clear. They are the place to look first in a later pass.
 
 | Test | Kept because |
 | --- | --- |
-| `ArchitectureTests.The_core_no_longer_carries_the_legacy_entities` | ADR 0030 names it as the check of its decision |
 | `ArchitectureTests.The_table_only_allows_edges_between_assemblies_it_knows` | the reference test reads the table but never checks an edge to an unknown key |
 | `ArchitectureTests`, the 14 `The_compiled_*_references_only...` tests | they read compiled references (and type placement and forwards), not project files; merging them into one data-driven test would keep that and shorten the file |
 | `TimelineTests.The_guard_against_an_update_that_never_ends_does_not_wait_for_the_thread_pool` | it tests the hang guard other tests rely on, as `AllocationAssertTests` tests the allocation check |
 | `DiagnosticsTests.A_profiled_run_with_diagnostics_matches_one_without` | close to `PerformanceTests.A_profiled_run_matches_an_unprofiled_one`, but runs the profiler and enabled diagnostics together |
 | `AchievementTests.A_game_that_tracks_achievements_keeps_their_progress` | the only test of `HasAchievements` |
 | `ViewsTests.A_density_2_UI_view_draws_UI_units_as_two_window_pixels` | reads the UI size the scene sees during a frame, not `GameViews` |
-| `PlatformHostTests.Platform_requests_carry_no_time_mode`, `BackendOptionsTests` (2) | part reflection on removed members, part the documented defaults (`WaitForDisplay`, `OpensOwnAudio`, capture scale); the reflection lines could go, the defaults stay |
 | `Renderer2DTests.AState_HasNoMaterial_UnlessGivenOne` | pins the default state's blend and sampler, not only record equality |
-| `Natives.Tests/DriverTests.TheDriverNamesNoLibrary` | the rule of ADR 0084 (libraries are data), checked on the driver's source |
+| `Natives.Tests/DriverTests.TheDriverNamesNoLibrary` | a library special-cased in the driver would mean the next library needs driver code, not only its `native.json`; unlike an absent name, that can regress |
 | `Box2DTests` declaration and reference tests, `SubstitutionTests` tunnelling | the declaration pins skin and version together; the substitution case runs the sample's tile geometry, not the conformance boxes |
 | `EcsArchitectureTests` | reads compiled assemblies, including the package reference to Arch, which the project-file test does not see |
 | `TrailDuel.Tests/BattleTests.SaveAndLoadRoundTrip`, `MoveInspectionTests.SummaryDrawsBothPagesAndStaysOpen` | each asserts one thing the covering test does not (a poisoned party member; drawing the moves page) |
@@ -148,17 +162,20 @@ clear. They are the place to look first in a later pass.
 
 | | Before | After | Change |
 | --- | ---: | ---: | ---: |
-| .NET tests run (filter `TestCategory!=Native`) | 3,414 | 3,402 | -12 |
-| Test methods in source | 2,765 | 2,753 | -12 |
+| .NET tests run (filter `TestCategory!=Native`) | 3,414 | 3,399 | -15 |
+| Test methods in source | 2,765 | 2,750 | -15 |
 | Summed test time (s) | 924.6 | 870.3 | -54.3 |
 | Wall time of `dotnet test MicroEngine.slnx` (s) | 109 | 80 | -29 |
 | Node tests (`ci.yml`) | 104 | 104 | 0 |
+
+The times after were measured with the first twelve removals. The last three (the name-absence tests) were measured
+by project: MicroEngine.Tests ran 1,759 tests and MicroEngine.Desktop.Tests 78, both passing; they took milliseconds.
 
 **The time difference is noise, not the removals.** The removed tests took under 1 s together in the before run (the two per-rate loops 0.7 s, the rest milliseconds), while the after run differs by 29 s of wall time. Almost all of it is in projects nothing was removed from: the CLI (86 s to 58 s), Natives (76 s to 41 s) and Samples (52 s to 38 s), whose slow tests depend on the restore cache and on what else the machine was doing. MicroEngine.Tests stayed at 29 s; the widened `FlowTimeTests` case now also runs the long durations the two removed loops ran, so its time is unchanged in total.
 
 ## 8. What would make the suite faster
 
-The removals take twelve tests and about 170 lines; they do not change CI's time. What would, in order of the time it
+The removals take fifteen tests and about 220 lines; they do not change CI's time. What would, in order of the time it
 saves (section 4):
 
 1. The CLI's real `dotnet restore` test and the natives' simulated release (about 50 s each): each sets its project's
