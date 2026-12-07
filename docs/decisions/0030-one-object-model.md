@@ -83,10 +83,10 @@ The adapter was transitional, as decided above. Stage 5 removed it, so one objec
   differ). Meadow Run has the same rule, but no script reaches it. The scene sections differ because they now include
   the world. Every scripted capture is byte-identical.
 - **The adapter is gone** (#89). `src/MicroEngine.Migration.Entities` and its tests are deleted and the solution no
-  longer lists them. `MEMIG001` no longer exists. The architecture test `No_project_references_the_removed_entity_adapter`
-  fails when a project outside `experiments/` references or recreates the adapter, or when the solution lists it. The
-  allow-list of demos is removed. `The_core_no_longer_carries_the_legacy_entities` checks that `MicroEngine.World.Entity`
-  and `EntityList<T>` are not in the core.
+  longer lists them. `MEMIG001` no longer exists. The allow-list of demos is removed. The two tests that checked
+  the adapter and the old entity types stayed absent by name were removed later (TEST-AUDIT-1): a name that is gone
+  cannot regress, and an engine project that referenced a project outside the architecture table fails that table's
+  test.
 - **Gaps the migrations found, closed in the engine** (#89). `Scene.EngineStep` gives the engine's step before the
   world clock scales or freezes it. `Camera2D.DrawPosition` and `DrawnPosition` let a camera be drawn at an
   interpolated position. Creating `Scene.Objects` while drawing is refused with `InvalidOperationException`, because a

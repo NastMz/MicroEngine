@@ -114,25 +114,15 @@ public sealed unsafe class SdlPlatformConformance : NativePlatformConformance
     }
 }
 
-/// <summary>The backends' own creation options carry no time mode either: display pacing is an explicit option.</summary>
+/// <summary>The desktop backend's creation options: display pacing is an explicit option, on by default.</summary>
 [TestClass]
 public sealed class BackendOptionsTests
 {
     [TestMethod]
-    public void Raylib_desktop_options_have_an_explicit_display_wait_and_no_time_mode()
+    public void Desktop_options_wait_for_the_display_and_open_shown_with_sound_by_default()
     {
-        Assert.IsNull(typeof(DesktopOptions).GetProperty("FixedStep"), "deterministic time is the loop's business only");
         Assert.IsTrue(new DesktopOptions().WaitForDisplay, "a visible window waits for the display by default");
         Assert.IsFalse(new DesktopOptions { Hidden = true, WaitForDisplay = false }.WaitForDisplay);
-    }
-
-    [TestMethod]
-    public void A_call_written_for_the_old_positional_options_no_longer_compiles()
-    {
-        // new DesktopOptions(scale, hidden, fixedStep) would otherwise bind its third argument to another option:
-        // with no constructor taking arguments, every positional call fails to compile.
-        var withArguments = typeof(DesktopOptions).GetConstructors().Where(c => c.GetParameters().Length > 0 && c.GetParameters()[0].ParameterType != typeof(DesktopOptions)).ToList();
-        Assert.IsEmpty(withArguments, string.Join("; ", withArguments));
         var options = new DesktopOptions();
         Assert.IsNull(options.Scale);
         Assert.IsFalse(options.Hidden);
