@@ -37,6 +37,28 @@ internal static class Outdated
             ?? throw new NativesException($"{repository} has no tag {tag}.");
     }
 
+    /// <summary>
+    /// The commit <paramref name="commit"/> records for the submodule at <paramref name="path"/>: its trees only are
+    /// fetched (a partial fetch without file contents) into a scratch repository, then the path's entry is read.
+    /// </summary>
+    public static string ModuleCommit(string repository, string commit, string path)
+    {
+        var scratch = Path.Combine(Path.GetTempPath(), "natives-module-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            Shell.Run("git", ["init", "--quiet", "--bare", scratch], capture: true);
+            Shell.Run("git", ["-C", scratch, "fetch", "--quiet", "--depth", "1", "--filter=blob:none", repository, commit], capture: true);
+            var entry = Shell.Run("git", ["-C", scratch, "ls-tree", commit, "--", path], capture: true).Trim();
+            // "160000 commit <sha><tab><path>": a submodule is a commit entry in the tree.
+            var fields = entry.Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
+            return fields is ["160000", "commit", var sha, ..] ? sha : throw new NativesException($"{repository} at {commit} has no submodule at {path}.");
+        }
+        finally
+        {
+            try { Directory.Delete(scratch, recursive: true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
+    }
+
     static long[]? Numbers(Regex regex, string tag)
     {
         var match = regex.Match(tag);

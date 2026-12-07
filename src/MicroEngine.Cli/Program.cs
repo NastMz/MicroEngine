@@ -96,9 +96,8 @@ namespace MicroEngine.Cli
                             and graphs are checked against WebGL 2's limits only when browser is one of them.
                 --check     write nothing; fail (exit code 1) when a .shader file is missing or differs from its source
 
-                Needs Windows x64: DXC comes from Microsoft's Microsoft.Direct3D.DXC package (its own licence terms), which
-                has Windows binaries only. The tool restores that package into the NuGet packages folder on first use;
-                MICROENGINE_DXC names another dxc.exe.
+                Runs on Windows x64, Linux x64 and macOS (Apple silicon and Intel): the tool carries DXC and SPIRV-Cross,
+                and every one of those systems writes the same files. MICROENGINE_DXC names another dxc program.
                 """,
             ["content"] = """
                 Usage: microengine content check [--project P] [--content DIR] [--max-texture N]

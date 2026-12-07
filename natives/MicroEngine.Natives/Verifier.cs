@@ -45,6 +45,8 @@ internal sealed class Verifier(Manifest manifest, Toolchains toolchains, Builder
             {
                 (problems, summary) = gate switch
                 {
+                    // A library without bindings (a compiler the tool runs as a program) has no C# to compare or call.
+                    "layout" or "smoke" or "browser-page" when manifest.Bindings is null => ([], "no bindings"),
                     "files" => Files(rid, output),
                     "exports" => ExportsGate(rid, output),
                     "layout" => Ran().Layout(toolchains, manifest, builder, work),

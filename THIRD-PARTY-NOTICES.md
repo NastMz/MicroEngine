@@ -42,15 +42,18 @@ Libraries bundled inside raylib and compiled into it:
 
 ## The `microengine` tool's shader compiler
 
-`microengine shaders` ships with the libraries below. It does not ship the HLSL compiler: DXC (the
-`Microsoft.Direct3D.DXC` 1.8.2505.32 package: `dxc.exe` and `dxcompiler.dll` under the University of Illinois/NCSA Open
-Source License, `dxil.dll` under the Microsoft Software License Terms for the DirectX Shader Compiler, Windows only) is
-restored by NuGet into the developer's packages folder on first use, under those terms. Games carry only the compiled
-shaders, never the compilers.
+`microengine shaders` ships with the compilers below, built from their sources for x64 Windows, x64 Linux and macOS
+(Apple silicon and Intel). Their licence files are in the tool's `Notices` folder (`DXC-LICENSE.txt`, which also lists
+the third-party code inside DXC, `SPIRV-Tools-LICENSE.txt`, `SPIRV-Headers-LICENSE.txt`, `DirectX-Headers-LICENSE.txt`
+and `SPIRV-Cross-LICENSE.txt`). Games carry only the compiled shaders, never the compilers.
 
 | Component | Use | Licence | Copyright |
 | --- | --- | --- | --- |
-| SPIRV-Cross vulkan-sdk-1.3.296.0 | SPIR-V to MSL and GLSL ES translation and resource reflection; its C API (`spirv-cross-c-shared`) built from SPIRV-Cross's sources for x64 Windows (for now: issue #279), shipped in the `MicroEngine.Native.SpirvCross.Desktop` package | Apache License 2.0 | Copyright 2015-2021 Arm Limited and contributors |
+| DXC (DirectXShaderCompiler) 1.8.2505.1 | HLSL to DXIL and SPIR-V; the `dxc` program and its `dxcompiler` library built from DXC's sources, shipped in the `MicroEngine.Native.Dxc.Desktop` package | University of Illinois/NCSA Open Source License (LLVM), with the third-party licences listed in its licence file | Copyright (c) 2003-2015 University of Illinois at Urbana-Champaign; Copyright (C) Microsoft Corporation |
+| SPIRV-Tools (inside DXC) | SPIR-V optimization and validation for DXC's SPIR-V output | Apache License 2.0 | Copyright (c) 2015-2016 The Khronos Group Inc.; Copyright (c) 2016-2017 Google Inc.; and the SPIRV-Tools contributors |
+| SPIRV-Headers (inside DXC) | SPIR-V grammar and headers | MIT-style Khronos licence | Copyright (c) 2015-2024 The Khronos Group Inc. |
+| DirectX-Headers (inside DXC) | Direct3D 12 headers | MIT | Copyright (c) Microsoft Corporation |
+| SPIRV-Cross vulkan-sdk-1.3.296.0 | SPIR-V to MSL and GLSL ES translation and resource reflection; its C API (`spirv-cross-c-shared`) built from SPIRV-Cross's sources, shipped in the `MicroEngine.Native.SpirvCross.Desktop` package | Apache License 2.0 | Copyright 2015-2021 Arm Limited and contributors |
 
 ## Optional text shaping
 

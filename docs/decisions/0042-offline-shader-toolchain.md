@@ -2,7 +2,9 @@
 
 ## Status
 
-Accepted (2026-11-03). Completes prototype P2 (ARCH-1 §9, table of prototypes: "one palette-swap and one full-screen
+Accepted (2026-11-03). Its items "DXC is not redistributed" and "Windows only for compiling" are superseded by
+[ADR 0087](0087-shader-compilers-built-from-source.md): the tool ships DXC built from its sources and compiles on
+Windows, Linux and macOS. Completes prototype P2 (ARCH-1 §9, table of prototypes: "one palette-swap and one full-screen
 effect with shaders compiled offline"). Builds on directive 2 item 15 (toolchain input from P3:
 [`experiments/arch-1/p3-sdl-gpu-3d`](../../experiments/arch-1/p3-sdl-gpu-3d/README.md), "Shader toolchain").
 

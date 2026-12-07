@@ -17,7 +17,8 @@
 
   <PropertyGroup>
     <!-- The shader graphs of ShaderGraphs.cs are compiled into Content/shaders at each build, by the microengine tool
-         (dotnet tool install -g MicroEngine.Cli), on x64 Windows; elsewhere the build uses the committed files. -->
+         (dotnet tool install -g MicroEngine.Cli), on x64 Windows, x64 Linux and macOS; elsewhere the build uses the
+         committed files. -->
     <MicroEngineShaderGraphs>true</MicroEngineShaderGraphs>
   </PropertyGroup>
 

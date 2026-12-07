@@ -19,7 +19,6 @@ public sealed class SampleShaderGraphTests
     public void TheExamplesDeclareGraphs() => Assert.IsGreaterThanOrEqualTo(3, Graphs().Count());
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [DynamicData(nameof(Graphs))]
     public void CommittedGraphShaders_AreWhatTheirGraphsCompileTo(string member)
     {

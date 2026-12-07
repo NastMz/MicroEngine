@@ -151,9 +151,9 @@ test('the native manifests, toolchains and driver run the natives check and the 
     assert.deepEqual(plan([file]), sdl, file);
   assert.deepEqual(plan(['natives/sdl/bindings/coverage.md']), sdl, 'a generated coverage report is compared');
   assert.deepEqual(plan(['natives/sdl/bindings/README.md']), { ...none, sdk: true }, 'the bindings package readme');
-  // SPIRV-Cross is the microengine tool's shader compiler: its shaders tests run on Windows.
-  for (const file of ['natives/spirv-cross/native.json', 'natives/spirv-cross/bindings/Generated/SpirvCross.g.cs', 'natives/spirv-cross/bindings/coverage.md'])
-    assert.deepEqual(plan([file]), { ...none, dotnet: true, windows: true, sdk: true, natives: true }, file);
+  // DXC and SPIRV-Cross are the microengine tool's shader compilers: its shaders tests run on every desktop system.
+  for (const file of ['natives/dxc/native.json', 'natives/spirv-cross/native.json', 'natives/spirv-cross/bindings/Generated/SpirvCross.g.cs', 'natives/spirv-cross/bindings/coverage.md'])
+    assert.deepEqual(plan([file]), { ...none, dotnet: true, windows: true, macos: true, sdk: true, natives: true }, file);
   assert.deepEqual(plan(['natives/README.md']), none);
   assert.deepEqual(plan(['tests/MicroEngine.Natives.Tests/DriverTests.cs']), { ...none, dotnet: true });
   assert.deepEqual(plan(['.github/workflows/natives.yml']), everything, 'daily CI runs natives.yml');

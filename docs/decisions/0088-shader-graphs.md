@@ -64,11 +64,11 @@ whatever it edits must be the model C# builds, stored in a form tools read witho
 - A developer writes a material in C# and draws it with no HLSL and, with one property, no command.
 - An editor reads and writes `*.shadergraph.json` and the catalog (`ShaderNodes.All`: ids, titles, descriptions,
   ports, properties) without running the game; it shows `Validate`'s diagnostics on nodes.
-- Graphs compile where the tool compiles: x64 Windows today; when #279's compilers run on Linux and macOS, the build
-  target's Windows condition is widened and nothing else changes.
+- Graphs compile where the tool compiles: x64 Windows, x64 Linux and macOS since ADR 0087, whose change removed the
+  build target's Windows condition and nothing else.
 - MSL is generated and not run (no Mac among the verified hosts); no WGSL is produced. Graph shaders inherit the
   formats of hand-written shaders and their gaps.
 - Inside the repository the samples' graphs are not compiled by their builds (the tool a developer installs is the
-  published one); the committed files are checked against the C# by `SampleShaderGraphTests` on Windows.
+  published one); the committed files are checked against the C# by `SampleShaderGraphTests` wherever the tool's tests run.
 - The node set grows by adding catalog entries and their HLSL; a new node changes no format version. Removing or
   renaming a node id is a format change.

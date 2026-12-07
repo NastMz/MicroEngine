@@ -3,9 +3,8 @@
 #             backend's tests on Windows, Linux, macOS and in Chrome (the determinism promise included) and the package
 #             check (artifacts sdk-box2d-natives-box2d-<rid>); the SDK packs only when all of it passed
 #   natives   SDL's packages (natives.yml without its gates), which MicroEngine.Native.SDL3 depends on
-#   spirv-cross  SPIRV-Cross's package, which the microengine tool restores and carries (the tool's own runtimes; the
-#             package itself is not part of the feed). TEMPORARY (issue #279): win-x64 only until shader compiling is
-#             cross-platform
+#   shader-tools  DXC's and SPIRV-Cross's packages for every desktop runtime, which the microengine tool restores and
+#             carries (the tool's own runtimes; the packages themselves are not part of the feed)
 #   pack      every SDK package (dotnet pack MicroEngine.slnx), MicroEngine.Raylib with the web raylib, and
 #             MicroEngine.Physics.Box2D with those natives; with SDL's packages, the feed is an artifact
 #   external  sdk/tests/external.mjs on Windows, Linux and macOS: install microengine and the template from that feed into
@@ -74,22 +73,26 @@ jobs:
       apple: false
       prefix: sdk-sdl
 
-  # SPIRV-Cross's package (natives/spirv-cross), which the microengine tool restores for `microengine shaders`.
-  # TEMPORARY (issue #279, SHADERS-XPLAT-1): SPIRV-Cross is built for win-x64 only until shader compiling is
-  # cross-platform; then it returns to every desktop runtime and this call stays as it is.
-  spirv-cross:
-    name: SPIRV-Cross package
+  # The packages of the microengine tool's shader compilers (natives/dxc, natives/spirv-cross): `microengine shaders`
+  # runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every desktop runtime is made, the macOS
+  # ones on macOS runners. Built from their sources and cached by their keys, so this is cache hits after the first run.
+  shader-tools:
+    name: ${{ matrix.library }} package
+    strategy:
+      fail-fast: false # a failure in one library does not cancel the other's runtimes
+      matrix:
+        library: [dxc, spirv-cross]
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       gates: false
-      library: spirv-cross
-      apple: false
-      prefix: sdk-spirv-cross
+      library: ${{ matrix.library }}
+      apple: true
+      prefix: sdk-${{ matrix.library }}
 
   pack:
     name: Pack the SDK
-    needs: [box2d, natives, spirv-cross]
+    needs: [box2d, natives, shader-tools]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -119,10 +122,14 @@ jobs:
         with:
           name: sdk-sdl-packages
           path: artifacts/natives/packages
-      # SPIRV-Cross's package: restored by the tool, which carries its native library; not copied into the feed.
+      # DXC's and SPIRV-Cross's packages: restored by the tool, which carries their native files; not copied into the feed.
       - uses: actions/download-artifact@v4
         with:
           name: sdk-spirv-cross-packages
+          path: artifacts/natives/packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: sdk-dxc-packages
           path: artifacts/natives/packages
       - name: Box2D natives in place
         run: |

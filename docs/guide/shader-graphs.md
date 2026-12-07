@@ -156,8 +156,8 @@ One property in the game's project file compiles every graph when the game build
 After the build, the `microengine` tool (`dotnet tool install -g MicroEngine.Cli`) reads the built game, finds its
 public static graphs, and writes each one's compiled file into `Content/shaders`, along with the `Shaders` folder's
 HLSL files and graph files; a build that changed nothing does not run it. `MicroEngineTool` names another command for
-the tool. Compiling needs x64 Windows, as for HLSL ([the tool's page](cli.md#shaders)); on another machine the build
-says so and uses the compiled files already in `Content/shaders`, so commit them. The same compilation by hand is
+the tool. Compiling runs on x64 Windows, x64 Linux and macOS, as for HLSL ([the tool's page](cli.md#shaders)); on another
+machine the build says so and uses the compiled files already in `Content/shaders`, so commit them. The same compilation by hand is
 `microengine shaders --assembly bin/Debug/net10.0/YourGame.dll`.
 
 A graph with an error stops the build with its problems; a graph and an HLSL file that would write the same file are
@@ -233,7 +233,7 @@ nodes.
 - Graphs run where materials run: the `sdl-gpu` device, with Direct3D 12 or Vulkan on Windows, Vulkan on Linux and
   WebGL 2 in browsers. The Metal shaders are generated but have not been run on a Mac, and no WebGPU shaders are
   produced. Elsewhere, a browser game on the default device included, the material draws with its fallback.
-- Compiling needs x64 Windows; the compiled files load everywhere.
+- Compiling runs on x64 Windows, x64 Linux and macOS; the compiled files load everywhere.
 - In browsers a material samples at most 16 textures and takes at most 224 vectors of parameters; the other platforms
   accept more. These limits hold only when browsers are among the [platforms](#the-platforms-a-game-ships-on).
 - Values are floats and booleans: there are no integer nodes, and no node that chooses a sampler (a texture is
