@@ -68,8 +68,13 @@ releases (`v0.1.0`, `v0.2.0`...) are separate.
   desktops; the default device still runs no shaders. Development web packages accept `graphics=sdl-gpu` in the URL.
 - **SPIRV-Cross built from its sources.** The `microengine` tool carries SPIRV-Cross (the release of the Vulkan SDK
   1.3.296.0) built by MicroEngine from SPIRV-Cross's sources, with bindings generated from its C API, instead of the
-  Silk.NET packages. `microengine shaders` writes the same `.shader` files byte for byte. It runs on x64 Windows; on
-  Windows on Arm it stops with exit code 3 and says why.
+  Silk.NET packages. `microengine shaders` writes the same MSL and GLSL ES as before.
+- **Shaders compile on Linux and macOS.** `microengine shaders` runs on x64 Windows, x64 Linux and macOS (Apple silicon
+  and Intel), and every one of them writes the same `.shader` files. The tool now carries DXC, the HLSL compiler, built
+  from its sources beside SPIRV-Cross: nothing is restored on first use, and Microsoft's `Microsoft.Direct3D.DXC`
+  package and its licence terms are no longer involved. Compiling a shader again changes its DXIL once (the compiler's
+  name inside it); `microengine shaders --check` reports such files as out of date until you compile them again. On
+  Windows and Linux on Arm the command stops with exit code 3 and says why.
 
 ### Captures: the same frame is the same file
 

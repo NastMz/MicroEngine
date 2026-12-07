@@ -136,8 +136,9 @@
        and properties), the *.shadergraph.json files and HLSL in Shaders/ become .shader files in
        MicroEngineContentDir/shaders, which are copied next to the executable at once and are content like any other.
        It runs again when the assembly or a file in Shaders/ changes; the tool rewrites only files whose bytes change.
-       MicroEngineTool is the command that runs the tool (default: microengine, the global tool). Compiling needs x64
-       Windows (DXC); elsewhere the build says so and uses the .shader files already in the content, which you commit.
+       MicroEngineTool is the command that runs the tool (default: microengine, the global tool). Compiling runs on x64
+       Windows, x64 Linux and macOS; elsewhere the tool says so (exit code 3, warning ME0020) and the build uses the
+       .shader files already in the content, which you commit.
        MicroEngineShaderTargets lists the platforms the game ships on (windows;linux;macos;android;ios;browser, default
        all): the files carry only the formats those platforms run, WebGL 2's limits are checked only for browser, and a
        build for a platform that is not listed warns (ME0022), because its materials could not run there. -->
@@ -183,9 +184,7 @@
   <Target Name="MicroEngineCompileShaderGraphs" AfterTargets="Build" DependsOnTargets="_MicroEngineShaderGraphInputs"
           Condition="'$(_MicroEngineGame)' == 'true' and '$(MicroEngineShaderGraphs)' == 'true'"
           Inputs="$(TargetPath);@(_MicroEngineShaderSource);$(_MicroEngineShaderTargetsFile)" Outputs="$(_MicroEngineShaderStamp)">
-    <Message Importance="high" Condition="!$([MSBuild]::IsOSPlatform('Windows'))"
-             Text="$(MSBuildProjectName): shader graphs compile on x64 Windows (the HLSL compiler, DXC, has Windows binaries only); this build uses the .shader files already in $(MicroEngineContentDir)shaders." />
-    <Exec Condition="$([MSBuild]::IsOSPlatform('Windows'))" IgnoreExitCode="true"
+    <Exec IgnoreExitCode="true"
           Command="$(MicroEngineTool) shaders --source &quot;$(MSBuildProjectDirectory)/Shaders&quot; --out &quot;$(MicroEngineContentDir)shaders&quot; --assembly &quot;$(TargetPath)&quot;$(_MicroEngineShaderTargetsOption)">
       <Output TaskParameter="ExitCode" PropertyName="_MicroEngineShaderExit" />
     </Exec>

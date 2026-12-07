@@ -64,7 +64,6 @@ public sealed class ShaderTargetsTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_WritesOnlyTheTargetsFormats_AndEveryFormatWithoutTargets()
     {
         var formats = InScratch(dir =>
@@ -86,7 +85,6 @@ public sealed class ShaderTargetsTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [DataRow(17, 1, "17 textures", DisplayName = "textures")]
     [DataRow(1, 225, "225 16-byte vectors", DisplayName = "parameters")]
     public void Compile_HandWrittenHlslOverWebGl2sLimits_FailsForBrowsersOnly(int textures, int vectors, string said)
@@ -107,7 +105,6 @@ public sealed class ShaderTargetsTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_AGraphWithNodesBrowsersCannotRun_CompilesForTheOtherPlatformsOnly()
     {
         // An outline: the texel one pixel to the right, found by the texture's size, edged with a fine derivative.
@@ -134,7 +131,6 @@ public sealed class ShaderTargetsTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_AGraphOverWebGl2sLimits_FailsForBrowsersOnly()
     {
         var graph = ShaderGraphBuilder.Fragment("many-textures", g =>

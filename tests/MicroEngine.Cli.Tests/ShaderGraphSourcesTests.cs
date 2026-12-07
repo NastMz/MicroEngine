@@ -88,7 +88,6 @@ public sealed class ShaderGraphSourcesTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_writes_each_graph_under_its_name_and_refuses_errors_and_two_sources_of_one_file()
     {
         var folder = Directory.CreateTempSubdirectory("microengine-shader-graph-compile-");

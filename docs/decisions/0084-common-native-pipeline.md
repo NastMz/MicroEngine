@@ -4,7 +4,8 @@ Status: Accepted (2026-12-05) by the owner, on [NATIVES-1](../evaluations/native
 condition that the existing Box2D pipeline be audited before any of it is reused (NATIVES-1 §4). Not yet implemented:
 each stage of NATIVES-1 §8 counts as done only when its checks run on the real engine. Generalizes the per-library
 builds of [ADR 0051](0051-box2d-optional-package.md) and [ADR 0047](0047-sdl-browser-platform.md); applies first to SDL
-([ADR 0083](0083-sdl-revision-owned-by-microengine.md)).
+([ADR 0083](0083-sdl-revision-owned-by-microengine.md)). Amended by [ADR 0087](0087-shader-compilers-built-from-source.md): DXC is no
+longer consumed from the official package but built from its sources by this pipeline.
 
 ## Context
 

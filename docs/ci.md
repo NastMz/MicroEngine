@@ -576,12 +576,14 @@ The packages keep the SDK's version while their content changes, so the NuGet ca
 `~/.nuget/packages/microengine.native.*`: a restore always takes the packages this run made. `sdk.yml` copies them
 into `sdk-feed`, the feed the SDK checks install from, and `sdk/version.mjs` lists them among the SDK's packages.
 
-The `microengine` tool restores SPIRV-Cross the same way (`MicroEngine.Native.SpirvCross.Desktop`, from
-`natives/spirv-cross`), so the same three workflows have a second job, **SPIRV-Cross package**, that calls
-`natives.yml` with `library: spirv-cross`; the jobs that build .NET need both and download every `<prefix>-*-packages`
-artifact into the feed. The tool carries SPIRV-Cross's native library itself, so `sdk.yml` does not copy that package
-into `sdk-feed`. TEMPORARY (issue #279): SPIRV-Cross is built for `win-x64` only, since these callers pack with
-`apple: false`; it returns to every desktop runtime once shader compiling is cross-platform.
+The `microengine` tool restores its shader compilers the same way (`MicroEngine.Native.Dxc.Desktop` and
+`MicroEngine.Native.SpirvCross.Desktop`, from `natives/dxc` and `natives/spirv-cross`, ADR 0087), so the same three
+workflows have a second job, **shader-tools**, a matrix that calls `natives.yml` once per library (`dxc`,
+`spirv-cross`) with `apple: true`: the tool carries both for every desktop runtime, so the Desktop family is packed
+only with its macOS runtimes, which are built on macOS runners. Both are built from their sources and cached by key,
+so a run after the first one is cache hits; a new DXC pin builds an LLVM fork on three runners, the longest native
+build. The jobs that build .NET need both jobs and download every `<prefix>-*-packages` artifact into the feed. The
+tool carries the compilers' native files itself, so `sdk.yml` does not copy those packages into `sdk-feed`.
 
 ### Box2D natives
 

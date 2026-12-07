@@ -19,6 +19,11 @@ SDK refuses version 3 files with a message to recompile, so a game and its `.sha
 Version 1 and 2 files still load on this SDK; compile them again so their shaders run in browsers too
 (`microengine shaders`, then commit the files).
 
+This SDK's tool also builds its own DXC, which names itself differently inside the DXIL, so `microengine shaders
+--check` reports every `.shader` file an earlier tool wrote as out of date, version 3 files included. Compile them
+once with this SDK's tool and commit the result. A shader compiler is no longer restored into the NuGet packages folder
+on first use, and nothing else is needed on Linux or macOS.
+
 ### SDL comes from `MicroEngine.Native.SDL3`, not `ppy.SDL3-CS`
 
 The SDL platform uses MicroEngine's own SDL bindings, the package `MicroEngine.Native.SDL3` (namespace

@@ -33,15 +33,13 @@
     <ProjectReference Include="../MicroEngine.Aseprite/MicroEngine.Aseprite.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- `microengine shaders`: SPIRV-Cross turns SPIR-V into MSL and GLSL ES and reflects the parameters; it ships with
-         the tool. Its C API's bindings are generated from its headers, and its native library for every desktop system
-         is built from its sources (natives/spirv-cross, natives/README.md): MicroEngine.Native.SpirvCross.Desktop comes
-         from the natives feed (artifacts/natives/packages), as SDL's packages do. -->
+    <!-- `microengine shaders`: DXC turns HLSL into DXIL and SPIR-V, and SPIRV-Cross turns SPIR-V into MSL and GLSL ES and
+         reflects the parameters; both ship with the tool. Their native files for every desktop system are built from their
+         sources (natives/dxc, natives/spirv-cross, natives/README.md) and come from the natives feed
+         (artifacts/natives/packages), as SDL's packages do. SPIRV-Cross's C API is called through bindings generated from
+         its headers; DXC runs as a program. -->
     <ProjectReference Include="../../natives/spirv-cross/bindings/MicroEngine.Native.SpirvCross.csproj" />
     <PackageReference Include="MicroEngine.Native.SpirvCross.Desktop" Version="$(Version)" />
-    <!-- DXC (HLSL to DXIL and SPIR-V) is Microsoft's, under its own licence terms, with Windows binaries only: the tool
-         does not ship it but finds it in the NuGet packages folder and restores this exact version there on first use
-         (Shaders.cs). Referenced here without assets only so that repository builds and tests have it in the cache. -->
-    <PackageReference Include="Microsoft.Direct3D.DXC" Version="[1.8.2505.32]" ExcludeAssets="all" PrivateAssets="all" />
+    <PackageReference Include="MicroEngine.Native.Dxc.Desktop" Version="$(Version)" />
   </ItemGroup>
 </Project>

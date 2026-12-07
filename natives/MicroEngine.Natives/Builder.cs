@@ -24,6 +24,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             library = manifest.Name,
             commit = manifest.Upstream.Commit,
             source = entry.Build is null ? null : manifest.Upstream.Source.Sha256,
+            modules = entry.Build is null || manifest.Upstream.Modules.Count == 0 ? null : manifest.Upstream.Modules.Select(m => new { m.Path, m.Sha256 }).ToList(),
             license = manifest.Upstream.License,
             rid,
             entry,
@@ -105,7 +106,10 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
                 File.Delete(file);
     }
 
-    /// <summary>The pinned sources, extracted, with their commit checked when the archive records it.</summary>
+    /// <summary>
+    /// The pinned sources, extracted, with their commit checked when the archive records it. With submodules, a tree of
+    /// its own (work/sources/&lt;hash of every archive&gt;) holds the sources with each module extracted into its folder.
+    /// </summary>
     public string Sources()
     {
         var source = manifest.Upstream.Source;
@@ -117,7 +121,30 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             if (recorded != manifest.Upstream.Commit)
                 throw new NativesException($"the sources record commit {recorded}; the manifest pins {manifest.Upstream.Commit}.");
         }
-        return root;
+        return manifest.Upstream.Modules.Count == 0 ? root : WithModules(root);
+    }
+
+    string WithModules(string root)
+    {
+        var modules = manifest.Upstream.Modules;
+        var id = Hashing.Sha256(string.Join(' ', modules.Select(m => $"{m.Path} {m.Sha256}").Prepend(manifest.Upstream.Source.Sha256)))[..16];
+        var tree = Path.Combine(work, "sources", $"{manifest.Name}-{id}");
+        var done = Path.Combine(tree, ".complete");
+        if (File.Exists(done)) return tree;
+        if (Directory.Exists(tree)) Directory.Delete(tree, recursive: true);
+        Fetcher.Copy(root, tree);
+        foreach (var module in modules)
+        {
+            var extracted = fetcher.Extract(fetcher.Download(module));
+            var from = module.Root is null ? extracted : Path.Combine(extracted, module.Root);
+            if (!Directory.Exists(from)) throw new NativesException($"module {module.Path}: {module.Root} is not in its archive.");
+            var into = Path.Combine(tree, module.Path);
+            if (Directory.Exists(into) && Directory.EnumerateFileSystemEntries(into).Any())
+                throw new NativesException($"module {module.Path}: the sources already have files there; a module's folder is empty in an archive of the upstream commit.");
+            Fetcher.Copy(from, into);
+        }
+        File.WriteAllText(done, "");
+        return tree;
     }
 
     List<string>? Compile(string rid, BuildRecipe build, string stage)
@@ -141,7 +168,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             case "msvc":
                 if (!toolchains.Msvc.Platforms.TryGetValue(rid, out var platform)) throw new NativesException($"toolchains.json has no msvc platform for {rid}.");
                 Shell.Run(cmake, ["-S", Slash(project ?? sources), "-B", Slash(tree), "-A", platform, .. defines]);
-                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType]);
+                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType, "--parallel", .. Targets(build)]);
                 break;
             case "android-ndk":
             {
@@ -151,7 +178,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
                     $"-DCMAKE_TOOLCHAIN_FILE={Slash(Path.Combine(ndk.Root(), "build", "cmake", "android.toolchain.cmake"))}",
                     $"-DANDROID_ABI={abi}", $"-DANDROID_PLATFORM=android-{ndk.Platform}", "-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON",
                     $"-DCMAKE_BUILD_TYPE={build.BuildType}", $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}", .. defines]);
-                Shell.Run(cmake, ["--build", Slash(tree)]);
+                Shell.Run(cmake, ["--build", Slash(tree), .. Targets(build)]);
                 break;
             }
             case "apple":
@@ -166,7 +193,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
                 Shell.Run(cmake, ["-S", Slash(project ?? sources), "-B", Slash(tree), .. system, $"-DCMAKE_OSX_ARCHITECTURES={arch}",
                     $"-DCMAKE_OSX_DEPLOYMENT_TARGET={target}", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
                     $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}", .. defines], env: env);
-                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType], env: env);
+                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType, "--parallel", .. Targets(build)], env: env);
                 break;
             }
             default:
@@ -217,9 +244,12 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
 
             """);
         var tree = Path.Combine(project, "build");
-        BuildEmscripten(project, tree, build with { Options = [], Disabled = [] }, [], PrefixMaps(Slash(project), null));
+        BuildEmscripten(project, tree, build with { Options = [], Disabled = [], Targets = [] }, [], PrefixMaps(Slash(project), null));
         Fetcher.Copy(Path.Combine(tree, companion.Library + ".a"), Path.Combine(stage, companion.Library + ".a"));
     }
+
+    /// <summary>`--target` and the recipe's targets, or nothing when it builds the project's default targets.</summary>
+    internal static List<string> Targets(BuildRecipe build) => build.Targets.Count == 0 ? [] : ["--target", .. build.Targets];
 
     /// <summary>-D settings: the recipe's options, then every disabled capability as OFF.</summary>
     internal static List<string> CacheEntries(BuildRecipe build) =>
@@ -251,7 +281,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
             $"-DCMAKE_TOOLCHAIN_FILE={Slash(Path.Combine(sdk, "emscripten", "cmake", "Modules", "Platform", "Emscripten.cmake"))}",
             $"-DCMAKE_BUILD_TYPE={build.BuildType}", $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}",
             .. defines], env: env);
-        Shell.Run(cmake, ["--build", Slash(tree)], env: env);
+        Shell.Run(cmake, ["--build", Slash(tree), .. Targets(build)], env: env);
     }
 
     List<string> BuildInContainer(string sources, string? project, string tree, BuildRecipe build, List<string> defines, string stage)
@@ -262,7 +292,7 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
         var flags = PrefixMaps("/src", project is null ? null : "/project");
         script.Add(string.Join(' ', new[] { "cmake", "-S", project is null ? "/src" : "/project", "-B", "/build", "-G", "Ninja", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
             $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}" }.Concat(defines).Concat(project is null ? [] : ["-DNATIVES_SOURCE_DIR=/src"]).Select(Sh)));
-        script.Add("cmake --build /build");
+        script.Add(string.Join(" ", new[] { "cmake", "--build", "/build" }.Concat(Targets(build)).Select(Sh)));
         // Copied inside the container with links followed: a library's versioned name and its links become one file.
         foreach (var (name, path) in build.Outputs) script.Add($"cp -RL {Sh("/build/" + path)} {Sh("/out/" + name)}");
         script.Add($"{container.PackageList} > /out/.packages");

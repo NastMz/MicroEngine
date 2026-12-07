@@ -109,24 +109,28 @@ jobs:
       apple: false
       prefix: platforms-sdl
 
-  # SPIRV-Cross's package (natives/spirv-cross), which the microengine tool restores for `microengine shaders`.
-  # TEMPORARY (issue #279, SHADERS-XPLAT-1): SPIRV-Cross is built for win-x64 only until shader compiling is
-  # cross-platform; then it returns to every desktop runtime and this call stays as it is.
-  spirv-cross:
-    name: SPIRV-Cross package
+  # The packages of the microengine tool's shader compilers (natives/dxc, natives/spirv-cross): `microengine shaders`
+  # runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every desktop runtime is made, the macOS
+  # ones on macOS runners. Built from their sources and cached by their keys, so this is cache hits after the first run.
+  shader-tools:
+    name: ${{ matrix.library }} package
     if: >-
       github.event_name == 'schedule' || inputs.macos || inputs.android || inputs.ios || inputs.web-mobile
+    strategy:
+      fail-fast: false # a failure in one library does not cancel the other's runtimes
+      matrix:
+        library: [dxc, spirv-cross]
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       gates: false
-      library: spirv-cross
-      apple: false
-      prefix: platforms-spirv-cross
+      library: ${{ matrix.library }}
+      apple: true
+      prefix: platforms-${{ matrix.library }}
 
   macos:
     name: macOS (SDL with Metal; raylib OpenGL diagnosis)
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: (github.event_name == 'schedule' || inputs.macos) && vars.MACOS_RUNNERS != 'off'
     runs-on: macos-latest
     timeout-minutes: 30
@@ -137,7 +141,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -167,6 +171,23 @@ jobs:
           name: macos-sdl-captures
           path: sdl-captures/desktop
           retention-days: 7
+      # The compiled shaders' MSL executed on Metal (SDL_GPU's only API on macOS): the 3D slice through the desktop launcher
+      # with its sdl-gpu device (3D meshes, the 2D HUD's sprites), a scripted run whose capture must hold a drawn frame.
+      # The device's conformance tests open windows from a test thread, which Cocoa forbids, so the game runs instead.
+      - name: The 3D slice on Metal (sdl-gpu)
+        run: |
+          (cd samples/Slice3D/bin/Release/net10.0 && dotnet Slice3D.dll --script slice.script --hidden --report \
+            --captures "$GITHUB_WORKSPACE/metal-captures" --saves "$RUNNER_TEMP/slice3d-saves") | tee metal.log
+          { echo '### The 3D slice on Metal'; echo; echo '```'; grep -E '^(platform|audio):' metal.log || true; ls -l metal-captures; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          size=$(wc -c < metal-captures/slice3d.png)
+          [ "$size" -gt 4000 ] || { echo "::error::slice3d.png is $size bytes: no frame was drawn on Metal."; exit 1; }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-metal-captures
+          path: metal-captures
+          retention-days: 7
+          if-no-files-found: ignore
       - name: OpenGL probe (raylib)
         id: probe
         run: |
@@ -185,7 +206,7 @@ jobs:
   # One job per game, in parallel: Meadow Run is code-first, Neon Rift ships PNG, WAV and OGG content files.
   android:
     name: Android ${{ matrix.game }} (SDL; emulator)
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: github.event_name == 'schedule' || inputs.android
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -200,7 +221,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -267,7 +288,7 @@ jobs:
 
   ios:
     name: iOS ${{ matrix.game }} (SDL with Metal; simulator)
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: (github.event_name == 'schedule' || inputs.ios) && vars.MACOS_RUNNERS != 'off'
     runs-on: macos-latest
     timeout-minutes: 30
@@ -282,7 +303,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
@@ -415,7 +436,7 @@ jobs:
     name: Native runtimes ${{ matrix.rid }}
     if: (github.event_name == 'schedule' || inputs.natives) && vars.MACOS_RUNNERS != 'off'
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 150 # osx-arm64 builds DXC from its sources (natives/dxc), the longest native build
     strategy:
       fail-fast: false
       matrix:
@@ -470,7 +491,7 @@ jobs:
 
   web-mobile:
     name: Web demos on mobile (emulated devices, multi-touch)
-    needs: [natives, spirv-cross]
+    needs: [natives, shader-tools]
     if: github.event_name == 'schedule' || inputs.web-mobile
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -481,7 +502,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref || github.sha }}
-      # SDL's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
+      # SDL's, DXC's and SPIRV-Cross's packages from natives.yml in this run (natives/README.md): the local feed the build
       # restores them from.
       - uses: actions/download-artifact@v4
         with:

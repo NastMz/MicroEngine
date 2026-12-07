@@ -84,6 +84,18 @@ internal sealed record Manifest
             foreach (var f in signature.Fingerprints)
                 if (!Regex.IsMatch(f, "^[0-9A-F]{40}$")) errors.Add($"upstream.source.signature.fingerprints: '{f}' must be 40 upper-case hex digits.");
         }
+        var modulePaths = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in Upstream.Modules)
+        {
+            var at = $"upstream.modules.{module.Path}";
+            if (module.Path.Length == 0 || module.Path.Contains("..") || module.Path.Contains('\\') || Path.IsPathRooted(module.Path) || module.Path.EndsWith('/'))
+                errors.Add($"{at}: the path must be a relative folder of the sources, with forward slashes.");
+            if (!modulePaths.Add(module.Path)) errors.Add($"{at}: the same path twice.");
+            if (!Regex.IsMatch(module.Commit, "^[0-9a-f]{40}$")) errors.Add($"{at}.commit must be a full 40-character commit id.");
+            if (!module.Url.Contains(module.Commit, StringComparison.Ordinal)) errors.Add($"{at}.url must name the module's commit, so an update that moves the commit moves the download.");
+            CheckDownload(errors, at, module);
+            if (module.Root is { } moduleRoot && (moduleRoot.Contains("..") || Path.IsPathRooted(moduleRoot))) errors.Add($"{at}.root must be a relative path.");
+        }
         if (Upstream.Updates is { } updates)
         {
             try
@@ -116,6 +128,8 @@ internal sealed record Manifest
                     if (project.Contains("..") || Path.IsPathRooted(project)) errors.Add($"{at}.build.project must be a relative path inside the library's folder.");
                     else if (!File.Exists(Path.Combine(Directory, project, "CMakeLists.txt"))) errors.Add($"{at}.build.project: {project}/CMakeLists.txt does not exist.");
                 }
+                foreach (var t in build.Targets.Where(t => !System.Text.RegularExpressions.Regex.IsMatch(t, "^[A-Za-z0-9_.+-]+$")))
+                    errors.Add($"{at}.build.targets: '{t}' is not a CMake target name.");
                 foreach (var d in build.Disabled)
                     if (string.IsNullOrWhiteSpace(d.Reason)) errors.Add($"{at}.build.disabled: {d.Option} has no reason (a capability is disabled only for a technical reason).");
                 foreach (var option in build.Options.Keys.Intersect(build.Disabled.Select(d => d.Option)))
@@ -163,6 +177,11 @@ internal sealed record Upstream
     public required string Tag { get; init; }
     public required string Commit { get; init; }
     public required SourceDownload Source { get; init; }
+    /// <summary>
+    /// The Git submodules the sources need, each pinned to the commit the upstream commit records for its path: an
+    /// archive of a commit leaves submodule folders empty, so each is downloaded and extracted into its path.
+    /// </summary>
+    public List<SourceModule> Modules { get; init; } = [];
     /// <summary>The licence file, relative to the source root; copied next to every runtime's files.</summary>
     public required string License { get; init; }
     public UpdatePolicy? Updates { get; init; }
@@ -189,6 +208,21 @@ internal sealed record SourceDownload : Download
     public string? CommitFile { get; init; }
     /// <summary>The archive's detached OpenPGP signature, checked by `natives fetch` and `natives update`.</summary>
     public SourceSignature? Signature { get; init; }
+}
+
+/// <summary>
+/// One Git submodule of the sources: its folder, its repository and the commit the upstream commit records there, and
+/// an archive of that commit (the URL names the commit). `natives update` reads the new commit of each path from the
+/// upstream repository.
+/// </summary>
+internal sealed record SourceModule : Download
+{
+    /// <summary>The submodule's folder, relative to the source root (forward slashes).</summary>
+    public required string Path { get; init; }
+    public required string Repository { get; init; }
+    public required string Commit { get; init; }
+    /// <summary>The folder inside the archive that holds the module, when it has one.</summary>
+    public string? Root { get; init; }
 }
 
 /// <summary>A detached signature of the source archive and the keys allowed to make it.</summary>
@@ -232,6 +266,11 @@ internal sealed record BuildRecipe
     public List<DisabledOption> Disabled { get; init; } = [];
     /// <summary>System packages the build needs inside a container toolchain (headers of optional backends).</summary>
     public List<string> Packages { get; init; } = [];
+    /// <summary>
+    /// The CMake targets to build, when the outputs need only some of the project's (a compiler whose project also
+    /// builds tools nothing ships); empty builds the default targets.
+    /// </summary>
+    public List<string> Targets { get; init; } = [];
     /// <summary>Output name → path inside the build tree.</summary>
     public required Dictionary<string, string> Outputs { get; init; }
 }

@@ -5,7 +5,7 @@ namespace MicroEngine.Cli.Tests;
 /// <summary>
 /// `microengine shaders`: the repository's own shaders (the SDL_GPU device's built-ins, the conformance suite's and the
 /// samples') are committed as compiled .shader files, and compiling their HLSL again with this tool gives the same
-/// content; a compilation error names the file; off Windows the command refuses with a message that says why.
+/// content; a compilation error names the file; the tool carries the DXC it runs, the same release on every desktop system.
 /// </summary>
 [TestClass]
 public sealed class ShadersTests
@@ -39,7 +39,6 @@ public sealed class ShadersTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [DynamicData(nameof(ShaderFolders))]
     public void CommittedShaders_AreWhatTheirHlslCompilesTo(string source, string output)
     {
@@ -56,7 +55,6 @@ public sealed class ShadersTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_ReflectsResourceCountsAndStage()
     {
         var root = Repository();
@@ -71,7 +69,6 @@ public sealed class ShadersTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_ReflectsTheNamesPlacesAndSizesOfEveryParameter()
     {
         var scratch = Directory.CreateTempSubdirectory("microengine-shaders-test-");
@@ -116,7 +113,6 @@ public sealed class ShadersTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_WritesGlslEsWithTheWebGlDevicesConventions()
     {
         var scratch = Directory.CreateTempSubdirectory("microengine-shaders-test-");
@@ -164,7 +160,6 @@ public sealed class ShadersTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void Compile_AnHlslError_FailsNamingTheFileAndWritesNothing()
     {
         var scratch = Directory.CreateTempSubdirectory("microengine-shaders-test-");
@@ -181,12 +176,13 @@ public sealed class ShadersTests
     }
 
     [TestMethod]
-    [OSCondition(ConditionMode.Exclude, OperatingSystems.Windows)]
-    public void Compile_OffWindows_RefusesAndSaysWhy()
+    public void TheToolCarriesTheSameDxcOnEverySystem()
     {
-        var e = Assert.ThrowsExactly<CliException>(() => Shaders.Compile(".", "out", check: true));
-        Assert.AreEqual(3, e.ExitCode);
-        Assert.Contains("Windows", e.Message);
-        Assert.Contains("Microsoft.Direct3D.DXC", e.Message);
+        if (Environment.GetEnvironmentVariable("MICROENGINE_DXC") is { Length: > 0 }) Assert.Inconclusive("MICROENGINE_DXC names another dxc");
+        CollectionAssert.Contains(Shaders.Runtimes.ToList(), Shaders.Runtime, "the test machines are systems the tool supports");
+        string dxc = Shaders.LocateDxc();
+        Assert.StartsWith(Path.GetFullPath(AppContext.BaseDirectory), Path.GetFullPath(dxc), "the tool's own DXC, next to it");
+        // The fixed version of DXC's sources (natives/dxc): every system names the compiler the same way in the DXIL.
+        Assert.Contains("1.8.2505.0", Shaders.DxcVersion);
     }
 }

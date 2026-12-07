@@ -1,0 +1,145 @@
+{
+  // DXC (DirectXShaderCompiler, Microsoft), the HLSL compiler of `microengine shaders` (src/MicroEngine.Cli/Shaders.cs):
+  // HLSL to DXIL and SPIR-V (ADR 0087). Build time only: the tool ships it, games never do. Microsoft publishes binaries
+  // for Windows and x64 Linux only, and each embeds its own version string in the DXIL it writes, so every desktop
+  // runtime is built here from the same pinned sources: the `dxc` program and the `dxcompiler` library it loads. The
+  // fixed version file of the sources (utils/version/version.inc, HLSL_ENABLE_FIXED_VER) names the compiler in the DXIL
+  // the same way on every system, so each host writes the same bytes. Since 1.8.2505 the compiler validates and signs
+  // DXIL itself (its validator hash is open source), so Microsoft's dxil.dll, licensed for Windows only, is not needed.
+  "name": "dxc",
+  "upstream": {
+    "repository": "https://github.com/microsoft/DirectXShaderCompiler",
+    "version": "1.8.2505.1",
+    "tag": "v1.8.2505.1",
+    // The commit Microsoft.Direct3D.DXC 1.8.2505.32 was built from ("dxcoob 1.8.2505.32 (b106a961d)"): the code it
+    // writes is the package's, byte for byte, apart from the version string and the hash that covers it.
+    "commit": "b106a961d09221b3c5bdb37be45b679257da08b8",
+    "source": {
+      // GitHub's archive of the commit: the commit is in the URL and in the root folder's name.
+      "url": "https://github.com/microsoft/DirectXShaderCompiler/archive/b106a961d09221b3c5bdb37be45b679257da08b8.tar.gz",
+      "sha256": "7cfdcf9cd6b9727ed255e1d8d8dbbbf60b56a4addb8291e10f786d588c581273",
+      "root": "DirectXShaderCompiler-b106a961d09221b3c5bdb37be45b679257da08b8"
+    },
+    // The submodules the compiler builds with (external/googletest is for DXC's own tests, which are not built).
+    "modules": [
+      {
+        "path": "external/SPIRV-Headers",
+        "repository": "https://github.com/KhronosGroup/SPIRV-Headers",
+        "commit": "aa6cef192b8e693916eb713e7a9ccadf06062ceb",
+        "url": "https://github.com/KhronosGroup/SPIRV-Headers/archive/aa6cef192b8e693916eb713e7a9ccadf06062ceb.tar.gz",
+        "sha256": "1bf0568bad1f9e30fce8d3199e54ae7ade1c16dbe913b5afd9b499149a9bb9a5",
+        "root": "SPIRV-Headers-aa6cef192b8e693916eb713e7a9ccadf06062ceb"
+      },
+      {
+        "path": "external/SPIRV-Tools",
+        "repository": "https://github.com/KhronosGroup/SPIRV-Tools",
+        "commit": "a62abcb402009b9ca5975e6167c09f237f630e0e",
+        "url": "https://github.com/KhronosGroup/SPIRV-Tools/archive/a62abcb402009b9ca5975e6167c09f237f630e0e.tar.gz",
+        "sha256": "7f6561171be2f314a26cb2a686d653050ee318655a89970d41ab3bef3269a4db",
+        "root": "SPIRV-Tools-a62abcb402009b9ca5975e6167c09f237f630e0e"
+      },
+      {
+        "path": "external/DirectX-Headers",
+        "repository": "https://github.com/microsoft/DirectX-Headers",
+        "commit": "980971e835876dc0cde415e8f9bc646e64667bf7",
+        "url": "https://github.com/microsoft/DirectX-Headers/archive/980971e835876dc0cde415e8f9bc646e64667bf7.tar.gz",
+        "sha256": "b5a4b6d8806ff7f29f19879f83d015dbe8740676d4ca0b48647a789cc7773c4e",
+        "root": "DirectX-Headers-980971e835876dc0cde415e8f9bc646e64667bf7"
+      }
+    ],
+    "license": "LICENSE.TXT",
+    "updates": {
+      // Releases are v<major>.<minor>.<yymm>, with a fourth number for a patch release.
+      "tagPattern": "^v(\\d+)\\.(\\d+)\\.(\\d+)(?:\\.(\\d+))?$",
+      "note": "A new pin can change the DXIL and SPIR-V `microengine shaders` writes: compile the repository's shaders again (tests/MicroEngine.Cli.Tests, ShadersTests) and commit what changed with the update."
+    }
+  },
+  "package": {
+    "id": "MicroEngine.Native.Dxc",
+    "description": "DXC (DirectXShaderCompiler): the dxc program and the dxcompiler library, built from DXC's sources. The microengine tool ships these files.",
+    "license": "NCSA"
+  },
+  // Every recipe builds the `dxc` target only (the program and the library it loads), with the settings of DXC's own
+  // cmake/caches/PredefinedParams.cmake, its tests off, and the fixed version file. No git query (the sources are an
+  // archive, and the build would touch a file in the read-only source tree), and no regeneration of the generated
+  // sources the archive already holds (it compares them with the output of whichever clang-format the machine has). The program finds the library next
+  // to it on Windows; elsewhere `microengine shaders` adds that folder to the library path, because LLVM's build sets
+  // the program's search path to ../lib.
+  "runtimes": {
+    "win-x64": {
+      "build": {
+        "toolchain": "msvc",
+        // The C runtime linked in (/MT), so a machine without Visual C++'s redistributable runs it.
+        "options": { "LLVM_USE_CRT_RELEASE": "MT",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
+          "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
+          "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
+          "LLVM_INCLUDE_TESTS": "OFF", "CLANG_INCLUDE_TESTS": "OFF", "HLSL_INCLUDE_TESTS": "OFF", "SPIRV_BUILD_TESTS": "OFF" },
+        "targets": [ "dxc" ],
+        "outputs": { "dxc.exe": "Release/bin/dxc.exe", "dxcompiler.dll": "Release/bin/dxcompiler.dll" }
+      }
+    },
+    "linux-x64": {
+      "build": {
+        "toolchain": "linux-container",
+        "options": {
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
+          "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
+          "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
+          "LLVM_INCLUDE_TESTS": "OFF", "CLANG_INCLUDE_TESTS": "OFF", "HLSL_INCLUDE_TESTS": "OFF", "SPIRV_BUILD_TESTS": "OFF" },
+        // DXC generates part of its sources with Python.
+        "packages": [ "python3" ],
+        "targets": [ "dxc" ],
+        "outputs": { "dxc": "bin/dxc", "libdxcompiler.so": "lib/libdxcompiler.so" }
+      }
+    },
+    "osx-arm64": {
+      "build": {
+        "toolchain": "apple",
+        // Newer Apple clang refuses DXC's specialization of std::is_nothrow_constructible (llvm/ADT/StringRef.h) as an
+        // error; older ones do not know that warning, so unknown warning options are allowed too, and SPIRV-Tools does
+        // not turn warnings into errors. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flags go here.
+        "options": { "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -Wno-unknown-warning-option -Wno-invalid-specialization", "SPIRV_WERROR": "OFF",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
+          "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
+          "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
+          "LLVM_INCLUDE_TESTS": "OFF", "CLANG_INCLUDE_TESTS": "OFF", "HLSL_INCLUDE_TESTS": "OFF", "SPIRV_BUILD_TESTS": "OFF" },
+        "targets": [ "dxc" ],
+        "outputs": { "dxc": "bin/dxc", "libdxcompiler.dylib": "lib/libdxcompiler.dylib" }
+      }
+    },
+    "osx-x64": {
+      "build": {
+        "toolchain": "apple",
+        // Newer Apple clang refuses DXC's specialization of std::is_nothrow_constructible (llvm/ADT/StringRef.h) as an
+        // error; older ones do not know that warning, so unknown warning options are allowed too, and SPIRV-Tools does
+        // not turn warnings into errors. CMAKE_CXX_FLAGS is the driver's (its prefix maps), so the flags go here.
+        "options": { "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG -Wno-unknown-warning-option -Wno-invalid-specialization", "SPIRV_WERROR": "OFF",
+          "HLSL_ENABLE_FIXED_VER": "ON", "HLSL_SUPPORT_QUERY_GIT_COMMIT_INFO": "OFF", "HLSL_DISABLE_SOURCE_GENERATION": "ON",
+          "LLVM_APPEND_VC_REV": "OFF", "LLVM_DEFAULT_TARGET_TRIPLE": "dxil-ms-dx", "LLVM_TARGETS_TO_BUILD": "None",
+          "LLVM_ENABLE_EH": "ON", "LLVM_ENABLE_RTTI": "ON", "LLVM_ENABLE_TERMINFO": "OFF", "LLVM_OPTIMIZED_TABLEGEN": "OFF", "LIBCLANG_BUILD_STATIC": "ON",
+          "ENABLE_SPIRV_CODEGEN": "ON", "CLANG_CL": "OFF", "CLANG_ENABLE_ARCMT": "OFF", "CLANG_ENABLE_STATIC_ANALYZER": "OFF",
+          "LLVM_INCLUDE_DOCS": "OFF", "LLVM_INCLUDE_EXAMPLES": "OFF", "CLANG_BUILD_EXAMPLES": "OFF",
+          "LLVM_INCLUDE_TESTS": "OFF", "CLANG_INCLUDE_TESTS": "OFF", "HLSL_INCLUDE_TESTS": "OFF", "SPIRV_BUILD_TESTS": "OFF" },
+        "targets": [ "dxc" ],
+        "outputs": { "dxc": "bin/dxc", "libdxcompiler.dylib": "lib/libdxcompiler.dylib" }
+      }
+    }
+  },
+  "tests": {
+    "suite": {
+      "notRun": {
+        "win-x64": "DXC's own suite needs its test harness (TAEF on Windows, lit and googletest elsewhere), which these recipes do not build. Every runtime is checked by `microengine shaders --check` over the repository's shaders in the tool's tests (tests/MicroEngine.Cli.Tests), whose DXIL and SPIR-V must equal the committed files on every system.",
+        "linux-x64": "DXC's own suite needs lit and googletest, which these recipes do not build. This runtime is checked by `microengine shaders --check` over the repository's shaders in the tool's tests on Linux.",
+        "osx-arm64": "DXC's own suite needs lit and googletest, which these recipes do not build. This runtime is checked by `microengine shaders --check` over the repository's shaders in the tool's tests on macOS.",
+        "osx-x64": "DXC's own suite needs lit and googletest, which these recipes do not build. This runtime is checked by `microengine shaders --check` where an x64 Mac runs the tool."
+      }
+    }
+  }
+}

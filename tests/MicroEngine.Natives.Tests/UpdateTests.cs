@@ -72,9 +72,11 @@ public sealed class UpdateTests
     string Url(string file) => new Uri(Path.Combine(Releases, file)).AbsoluteUri;
     string Sha(string file) => Hashing.Sha256File(Path.Combine(Releases, file));
 
-    Manifest Pin(string version, string commit, string? tag = null)
+    Manifest Pin(string version, string commit, string? tag = null, (string Path, string Repository, string Commit)[]? modules = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(ManifestPath)!);
+        var moduleList = modules is null ? "" : ", \"modules\": [ " + string.Join(", ", modules.Select(m =>
+            $$"""{ "path": "{{m.Path}}", "repository": "{{m.Repository}}", "commit": "{{m.Commit}}", "url": "{{Url($"module-{m.Commit}.zip")}}", "sha256": "{{Sha($"module-{m.Commit}.zip")}}", "root": "module-{{m.Commit}}" }""")) + " ]";
         File.WriteAllText(ManifestPath, $$"""
             {
               // demo {{version}}, from its releases.
@@ -84,7 +86,7 @@ public sealed class UpdateTests
                 "version": "{{version}}",
                 "tag": "{{tag ?? "v" + version}}",
                 "commit": "{{commit}}",
-                "source": { "url": "{{Url($"demo-{version}.zip")}}", "sha256": "{{Sha($"demo-{version}.zip")}}", "root": "demo-{{version}}", "commitFile": ".git-hash" },
+                "source": { "url": "{{Url($"demo-{version}.zip")}}", "sha256": "{{Sha($"demo-{version}.zip")}}", "root": "demo-{{version}}", "commitFile": ".git-hash" }{{moduleList}},
                 "license": "LICENSE",
                 "updates": { "tagPattern": "^v(\\d+)\\.(\\d+)\\.(\\d+)$" }
               },
@@ -183,6 +185,52 @@ public sealed class UpdateTests
         var shared = Manifest.Load(Rewritten(text.Replace(manifest.Runtime("win-x64").Official!.Sha256, manifest.Upstream.Source.Sha256)));
         var e = Assert.ThrowsExactly<NativesException>(() => Updater.Rehash(text, shared, shared, url => hashes[url]));
         StringAssert.Contains(e.Message, "became two different files");
+    }
+
+    [TestMethod]
+    public void AnUpdateMovesEachSubmoduleToTheCommitTheNewTagRecords()
+    {
+        // The module: its own repository with two commits, each with an archive named after it.
+        var moduleRepo = Path.Combine(_dir, "module");
+        Directory.CreateDirectory(moduleRepo);
+        Git(moduleRepo, "init", "-q");
+        var moduleCommits = new List<string>();
+        foreach (var text in new[] { "module one", "module two" })
+        {
+            File.WriteAllText(Path.Combine(moduleRepo, "module.txt"), text);
+            Git(moduleRepo, "add", "module.txt");
+            Git(moduleRepo, "commit", "-q", "-m", text);
+            var commit = Git(moduleRepo, "rev-parse", "HEAD");
+            moduleCommits.Add(commit);
+            Directory.CreateDirectory(Releases);
+            Zip(Path.Combine(Releases, $"module-{commit}.zip"), ($"module-{commit}/module.txt", text));
+        }
+        // The upstream records the first module commit at 1.2.0 and the second at 1.3.0 (gitlinks, as a submodule does).
+        Directory.CreateDirectory(Repo);
+        Git(Repo, "init", "-q");
+        var commits = new Dictionary<string, string>();
+        foreach (var (version, recorded) in new[] { ("1.2.0", moduleCommits[0]), ("1.3.0", moduleCommits[1]) })
+        {
+            File.WriteAllText(Path.Combine(Repo, "version.txt"), version);
+            Git(Repo, "add", "version.txt");
+            Git(Repo, "update-index", "--add", "--cacheinfo", $"160000,{recorded},external/module");
+            Git(Repo, "commit", "-q", "-m", $"release {version}");
+            Git(Repo, "tag", $"v{version}");
+            commits[version] = Git(Repo, "rev-parse", "HEAD");
+            Release(version, commits[version]);
+        }
+        Assert.AreEqual(moduleCommits[1], Outdated.ModuleCommit(new Uri(Repo).AbsoluteUri, commits["1.3.0"], "external/module"));
+
+        var manifest = Pin("1.2.0", commits["1.2.0"], modules: [("external/module", new Uri(moduleRepo).AbsoluteUri, moduleCommits[0])]);
+        var result = Updater.Update(manifest, "v1.3.0", commits["1.3.0"], new Fetcher(Work), Work);
+
+        Assert.AreEqual(3, result.Downloads, "the source, the module and the official runtime");
+        var module = Manifest.Load(ManifestPath).Upstream.Modules.Single();
+        Assert.AreEqual((moduleCommits[1], Url($"module-{moduleCommits[1]}.zip"), Sha($"module-{moduleCommits[1]}.zip"), $"module-{moduleCommits[1]}"),
+            (module.Commit, module.Url, module.Sha256, module.Root));
+        var sources = new Builder(Manifest.Load(ManifestPath), Toolchains.Load(), new Fetcher(Work), Work).Sources();
+        Assert.AreEqual("module two", File.ReadAllText(Path.Combine(sources, "external", "module", "module.txt")), "the module is extracted into its folder");
+        Assert.AreEqual("licence of 1.3.0", File.ReadAllText(Path.Combine(sources, "LICENSE")));
     }
 
     string Rewritten(string text)

@@ -53,11 +53,11 @@ internal static class Updater
         from == to ? text : Regex.Replace(text, $@"(?<![\d.]){Regex.Escape(from)}(?!\d|\.\d)", to.Replace("$", "$$"));
 
     /// <summary>
-    /// Every pinned download of a manifest in a fixed order (the source, then each runtime's official artifact), so the
+    /// Every pinned download of a manifest in a fixed order (the source, its modules, then each runtime's official artifact), so the
     /// downloads of two versions of one manifest pair up.
     /// </summary>
     public static List<Download> Downloads(Manifest manifest) =>
-        [manifest.Upstream.Source, .. manifest.Runtimes.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Value.Official).OfType<OfficialArtifact>()];
+        [manifest.Upstream.Source, .. manifest.Upstream.Modules, .. manifest.Runtimes.OrderBy(r => r.Key, StringComparer.Ordinal).Select(r => r.Value.Official).OfType<OfficialArtifact>()];
 
     /// <summary>
     /// Replaces each old SHA-256 with the hash of the download that took its place, in one pass so that no new hash is
@@ -83,12 +83,18 @@ internal static class Updater
     /// by its hash in the work folder), verifies the source archive's signature and recorded commit, and writes the
     /// manifest only when all of it holds.
     /// </summary>
-    public static Result Update(Manifest manifest, string tag, string commit, Fetcher fetcher, string work)
+    /// <param name="moduleCommit">The commit the upstream commit records at a submodule's path (repository, commit, path).</param>
+    public static Result Update(Manifest manifest, string tag, string commit, Fetcher fetcher, string work, Func<string, string, string, string>? moduleCommit = null)
     {
         var policy = manifest.Upstream.Updates ?? throw new NativesException($"{manifest.Name} has no update policy (upstream.updates).");
         var version = VersionOf(policy, tag) ?? throw new NativesException($"{manifest.Name}: the update policy ({policy.TagPattern}) does not accept {tag}.");
         var path = Path.Combine(manifest.Directory, "native.json");
         var text = Rewrite(File.ReadAllText(path), manifest.Upstream, tag, version, commit);
+        if (manifest.Upstream.Modules.Count > 0)
+        {
+            moduleCommit ??= Outdated.ModuleCommit;
+            text = MoveModules(text, manifest.Upstream.Modules, m => moduleCommit(manifest.Upstream.Repository, commit, m.Path));
+        }
         var moved = Parse(text, manifest.Directory);
         var hashes = new Dictionary<string, string>(StringComparer.Ordinal);
         text = Rehash(text, manifest, moved, url => hashes.TryGetValue(url, out var known) ? known : hashes[url] = fetcher.DownloadUnpinned(url).Sha256);
@@ -98,6 +104,18 @@ internal static class Updater
         var signer = VerifySource(next, fetcher, work);
         File.WriteAllText(path, text);
         return new(manifest.Name, manifest.Upstream.Tag, tag, version, commit, hashes.Count, signer);
+    }
+
+    /// <summary>Each module's commit replaced, wherever it appears (its commit, URL and folder), by the one <paramref name="next"/> gives.</summary>
+    public static string MoveModules(string text, IEnumerable<SourceModule> modules, Func<SourceModule, string> next)
+    {
+        foreach (var module in modules)
+        {
+            var commit = next(module);
+            if (!System.Text.RegularExpressions.Regex.IsMatch(commit, "^[0-9a-f]{40}$")) throw new NativesException($"module {module.Path}: '{commit}' is not a commit id.");
+            text = text.Replace(module.Commit, commit, StringComparison.Ordinal);
+        }
+        return text;
     }
 
     /// <summary>The source archive's signature (when the manifest names one) and its recorded commit (when it has one).</summary>

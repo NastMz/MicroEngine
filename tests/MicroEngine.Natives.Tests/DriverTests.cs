@@ -103,6 +103,34 @@ public sealed class DriverTests
         StringAssert.Contains(Fails(ManifestJson("\"win-x64\": { }")), "exactly one of 'official' or 'build'");
     }
 
+    static string Module(string path, string commit, string? url = null) => $$"""
+        , "modules": [ { "path": "{{path}}", "repository": "https://example.org/module.git", "commit": "{{commit}}", "url": "{{url ?? $"https://example.org/module/{commit}.tar.gz"}}", "sha256": "{{new string('d', 64)}}" } ]
+        """;
+
+    [TestMethod]
+    public void ASubmoduleIsARelativeFolderPinnedToACommitItsUrlNames()
+    {
+        var commit = new string('1', 40);
+        Assert.HasCount(1, Write(ManifestJson(Official, Module("external/module", commit))).Upstream.Modules);
+        StringAssert.Contains(Fails(ManifestJson(Official, Module("../outside", commit))), "must be a relative folder");
+        StringAssert.Contains(Fails(ManifestJson(Official, Module("external\\\\module", commit))), "must be a relative folder");
+        StringAssert.Contains(Fails(ManifestJson(Official, Module("external/module", "main"))), "full 40-character commit id");
+        StringAssert.Contains(Fails(ManifestJson(Official, Module("external/module", commit, "https://example.org/module/latest.tar.gz"))), "must name the module's commit");
+    }
+
+    [TestMethod]
+    public void ABuiltRuntimesKeyChangesWithItsSubmodules()
+    {
+        const string build = """
+            "linux-x64": { "build": { "toolchain": "linux-container", "outputs": { "libdemo.so": "libdemo.so" } } }
+            """;
+        var key = Builder(Write(ManifestJson(build, Module("external/module", new string('1', 40))))).Key("linux-x64");
+        Assert.AreNotEqual(key, Builder(Write(ManifestJson(build, Module("external/module", new string('1', 40)).Replace(new string('d', 64), new string('e', 64))))).Key("linux-x64"));
+        Assert.AreNotEqual(key, Builder(Write(ManifestJson(build))).Key("linux-x64"));
+        // An official artifact is not built from the sources: their modules do not change its key.
+        Assert.AreEqual(Builder(Write(ManifestJson(Official))).Key("win-x64"), Builder(Write(ManifestJson(Official, Module("external/module", new string('1', 40))))).Key("win-x64"));
+    }
+
     [TestMethod]
     public void TheUpdatePatternMustMatchThePinnedTag() =>
         StringAssert.Contains(Fails(ManifestJson(Official).Replace("\"tag\": \"v1.2.0\"", "\"tag\": \"release-1.2.0\"")), "does not match the pinned tag");

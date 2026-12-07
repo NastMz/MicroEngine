@@ -67,7 +67,6 @@ public sealed class ShaderGraphCompileTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     [DynamicData(nameof(NodeTypes))]
     public void EveryNodeType_GeneratesHlslThatCompilesToTheFormatsOfEveryPlatformItRunsOn(string typeId)
     {
@@ -107,7 +106,6 @@ public sealed class ShaderGraphCompileTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void ARichGraph_CompilesAndItsReflectionIsWhatTheGraphDeclares()
     {
         var graph = Rich();
@@ -123,7 +121,6 @@ public sealed class ShaderGraphCompileTests
     }
 
     [TestMethod]
-    [OSCondition(OperatingSystems.Windows)]
     public void AGraphThatNeverReadsTheDrawsTexture_StillHasItInSlotZero()
     {
         var shader = Compile(ShaderGraphBuilder.Fragment("mask-only", g => g.Texture("Mask").Sample(g.UV)));
