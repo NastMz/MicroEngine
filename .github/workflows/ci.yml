@@ -54,6 +54,8 @@ jobs:
       sdk: ${{ steps.decide.outputs.sdk }}
       box2d: ${{ steps.decide.outputs.box2d }}
       natives: ${{ steps.decide.outputs.natives }}
+      natives-libraries: ${{ steps.decide.outputs.natives-libraries }}
+      packages: ${{ steps.decide.outputs.packages }}
       macos: ${{ steps.decide.outputs.macos }}
       tests: ${{ steps.changes.outputs.tests }}
       games: ${{ steps.changes.outputs.games }}
@@ -64,6 +66,7 @@ jobs:
       reused: ${{ steps.decide.outputs.reused }}
       deploy: ${{ steps.decide.outputs.deploy }}
       needed: ${{ steps.decide.outputs.needed }}
+      pending: ${{ steps.pending.outputs.libraries }}
       fork: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +95,21 @@ jobs:
             *) args=(--base "$BEFORE" --head HEAD) ;;
           esac
           node .github/scripts/changes.mjs "${args[@]}" --github-output | tee -a "$GITHUB_STEP_SUMMARY"
+      # A native manifest whose tag moved but whose commit did not is a pin natives-watch.yml has not completed yet
+      # (Renovate's own commit on renovate/natives-*): every check on it would test the old library under a new tag, and
+      # natives-watch pushes the completed pin moments later. Nothing runs; CI result fails until that commit arrives.
+      - name: Pending native pins
+        id: pending
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          pending=$(for file in $(git diff --name-only "$PR_BASE"...HEAD -- 'natives/*/native.json'); do
+            diff=$(git diff "$PR_BASE"...HEAD -- "$file")
+            if grep -q '^[-+] *"tag":' <<< "$diff" && ! grep -q '^[-+] *"commit":' <<< "$diff"; then echo "$file" | cut -d/ -f2; fi
+          done | paste -sd, -)
+          echo "libraries=$pending" >> "$GITHUB_OUTPUT"
+          [ -z "$pending" ] || echo "Pending native pins: $pending (natives-watch.yml completes them; no check runs on this commit)." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Lint the workflows
         if: steps.changes.outputs.workflows == 'true'
         run: |
@@ -125,9 +143,13 @@ jobs:
           GAMES: ${{ steps.changes.outputs.games }}
           WEB: ${{ steps.changes.outputs.web }}
           WEB_GAMES: ${{ steps.changes.outputs.web_games }}
+          NATIVES_LIBRARIES: ${{ steps.changes.outputs.natives_libraries }}
           BROWSER: ${{ steps.changes.outputs.browser }}
           PACKAGES: ${{ steps.demos.outputs.packages }}
+          PENDING: ${{ steps.pending.outputs.libraries }}
         run: |
+          # A pending native pin runs nothing (step "Pending native pins"); CI result fails on it.
+          if [ -n "$PENDING" ]; then DOTNET=false WINDOWS=false NATIVE=false SDK=false BOX2D=false NATIVES=false MACOS=false WEB=false BROWSER=none; fi
           # The site and the web host need every suite; documentation needs the page layouts; otherwise no browser.
           if [ "$BROWSER" = full ]; then suites=layout,play,touch
           elif [ "$BROWSER" = layout ]; then suites=layout
@@ -138,7 +160,7 @@ jobs:
           evidence=$(mktemp)
           GITHUB_OUTPUT="$evidence" node .github/scripts/evidence.mjs plan --checks dotnet,windows,macos,native,site,sdk,web,box2d,natives \
             --extra "dotnet=tests=$TESTS" --extra "windows=tests=$TESTS" --extra "macos=tests=$TESTS" --extra "native=games=$GAMES" \
-            --extra "web=games=$WEB_GAMES" --site-extra "suites=$suites $PACKAGES" --github-output | tee -a "$GITHUB_STEP_SUMMARY"
+            --extra "web=games=$WEB_GAMES" --extra "natives=libraries=$NATIVES_LIBRARIES" --site-extra "suites=$suites $PACKAGES" --github-output | tee -a "$GITHUB_STEP_SUMMARY"
           get() { grep "^$1=" "$evidence" | cut -d= -f2-; }
           run() { [ "$1" = true ] && [ -z "$(get "reused_$2")" ] && echo true || echo false; }
           # macOS is informative and free only on a public repository's standard runners: never a gate, but its passes
@@ -154,6 +176,17 @@ jobs:
             echo "sdk=$(run "$SDK" sdk)"
             echo "box2d=$(run "$BOX2D" box2d)"
             echo "natives=$(run "$NATIVES" natives)"
+            echo "natives-libraries=$([ "$NATIVES_LIBRARIES" = all ] || echo "$NATIVES_LIBRARIES")"
+            # SDL's, DXC's and SPIRV-Cross's packages, made once for checks.yml and sdk.yml (job packages): when a job
+            # that restores them runs, and on every push to main, so main's Actions cache, which every pull request can
+            # read, holds them (one job when it already does; ADR 0089).
+            wants_packages=false
+            for wanted in "$DOTNET dotnet" "$WINDOWS windows" "$NATIVE native" "$SDK sdk" "$wants_macos macos"; do
+              [ "$(run $wanted)" = true ] && wants_packages=true
+            done
+            [ "$(run "$WEB" web)" = true ] && [ -n "$WEB_GAMES" ] && wants_packages=true
+            [ "$EVENT" = push ] && [ -z "$PENDING" ] && wants_packages=true
+            echo "packages=$wants_packages"
             echo "macos=$(run "$wants_macos" macos)"
             echo "site=$(run "$site" site)"
             echo "suites=$suites"
@@ -166,9 +199,35 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "Deployment: $deploy" >> "$GITHUB_STEP_SUMMARY"
 
+  # SDL's, DXC's and SPIRV-Cross's packages for every caller of this run (ADR 0089): one natives.yml call per set, after
+  # the natives check when it runs (passed or not), so its runtimes come from the caches that check saved instead of a
+  # second build (DXC is the longest build on the macOS runners); one job per set when every runtime is already packed.
+  packages:
+    name: Native packages
+    needs: [plan, natives]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.packages == 'true' }}
+    strategy:
+      fail-fast: false # a failure in one set does not cancel the other's runtimes
+      matrix:
+        # SDL without its Apple runtimes (the packages the engine restores carry none); the microengine tool's shader
+        # compilers with them (the tool ships DXC and SPIRV-Cross for macOS).
+        include:
+          - { set: sdl, library: sdl, apple: false }
+          - { set: tools, library: 'dxc,spirv-cross', apple: true }
+    uses: ./.github/workflows/natives.yml
+    with:
+      ref: ${{ github.sha }}
+      gates: false
+      library: ${{ matrix.library }}
+      apple: ${{ matrix.apple }}
+      prefix: ci-natives-${{ matrix.set }}
+
   checks:
     name: Checks
-    needs: plan
+    needs: [plan, packages]
+    if: >-
+      !cancelled() && needs.plan.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.packages.result)
     uses: ./.github/workflows/checks.yml
     permissions:
       # The packaging jobs of checks.yml declare contents write (storing packages), and a caller must grant what a
@@ -190,12 +249,15 @@ jobs:
       # A fork's runs are never trusted as evidence (evidence.mjs ignores them), so they do not record any.
       evidence: ${{ needs.plan.outputs.fork != 'true' }}
       keys: ${{ needs.plan.outputs.keys }}
+      packages: ${{ needs.packages.result == 'success' && 'ci-natives-*-packages' || '' }}
 
   # The SDK as an outside developer gets it; a separate reusable workflow because sdk-release.yml runs it too.
   sdk:
     name: SDK
-    needs: plan
-    if: needs.plan.outputs.sdk == 'true'
+    needs: [plan, packages]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.sdk == 'true'
+      && contains(fromJSON('["success", "skipped"]'), needs.packages.result)
     uses: ./.github/workflows/sdk.yml
     with:
       ref: ${{ github.sha }}
@@ -203,6 +265,7 @@ jobs:
       key: ${{ fromJSON(needs.plan.outputs.keys).sdk }}
       # NativeAOT programs on Linux only; validate and a release also publish and run them on Windows.
       daily: true
+      packages: ${{ needs.packages.result == 'success' && 'ci-natives-*-packages' || '' }}
 
   # The Box2D natives for every runtime identifier, tested and compared (sdk.yml packs the optional SDK package).
   box2d:
@@ -227,6 +290,8 @@ jobs:
       ref: ${{ github.sha }}
       # Runtimes compiled for Apple need macOS runners: off with the switch that skips every macOS runner.
       apple: ${{ vars.MACOS_RUNNERS != 'off' }}
+      # The libraries the change reaches (every library when empty; changes.mjs planNativesLibraries).
+      library: ${{ needs.plan.outputs.natives-libraries }}
       evidence: ${{ needs.plan.outputs.fork != 'true' }}
       key: ${{ fromJSON(needs.plan.outputs.keys).natives }}
 
@@ -253,7 +318,7 @@ jobs:
   # identical inputs, and the deployment (if any) succeeded.
   result:
     name: CI result
-    needs: [plan, checks, sdk, box2d, natives, deploy]
+    needs: [plan, packages, checks, sdk, box2d, natives, deploy]
     if: always()
     runs-on: ubuntu-latest
     permissions:
@@ -267,6 +332,7 @@ jobs:
           SDK: ${{ needs.sdk.result }}
           BOX2D: ${{ needs.box2d.result }}
           NATIVES: ${{ needs.natives.result }}
+          PACKAGES: ${{ needs.packages.result }}
           DEPLOY: ${{ needs.deploy.result }}
           WANTED: ${{ needs.plan.outputs.deploy }}
           NEEDED: ${{ needs.plan.outputs.needed }}
@@ -275,7 +341,12 @@ jobs:
           GAMES: ${{ needs.plan.outputs.games }}
           MACOS: ${{ needs.plan.outputs.macos }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs
+          PENDING: ${{ needs.plan.outputs.pending }}
         run: |
+          if [ -n "$PENDING" ]; then
+            echo "::error::The pin of $PENDING moved its tag but not its commit: natives-watch.yml completes it with a commit of its own, and the checks run on that commit."
+            exit 1
+          fi
           {
             echo "### CI result"; echo
             echo "| Check | Needed | Outcome |"; echo "| --- | --- | --- |"
@@ -300,6 +371,8 @@ jobs:
           [ "$SDK" = success ] || [ "$SDK" = skipped ] || { echo "::error::SDK $SDK."; exit 1; }
           [ "$BOX2D" = success ] || [ "$BOX2D" = skipped ] || { echo "::error::Box2D $BOX2D."; exit 1; }
           [ "$NATIVES" = success ] || [ "$NATIVES" = skipped ] || { echo "::error::Natives $NATIVES."; exit 1; }
+          # The checks that need the native packages are skipped when they could not be made.
+          [ "$PACKAGES" = success ] || [ "$PACKAGES" = skipped ] || { echo "::error::Native packages $PACKAGES."; exit 1; }
           if [ "$WANTED" != none ] && [ "$DEPLOY" != success ]; then echo "::error::Deployment $DEPLOY."; exit 1; fi
       - uses: actions/checkout@v4
         if: always()

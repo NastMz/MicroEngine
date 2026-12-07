@@ -183,6 +183,15 @@ public sealed class ShadersTests
         string dxc = Shaders.LocateDxc();
         Assert.StartsWith(Path.GetFullPath(AppContext.BaseDirectory), Path.GetFullPath(dxc), "the tool's own DXC, next to it");
         // The fixed version of DXC's sources (natives/dxc): every system names the compiler the same way in the DXIL.
-        Assert.Contains("1.8.2505.0", Shaders.DxcVersion);
+        // `dxc --version` cannot show it outside Windows (DXC reads it from the DLL's version resource there), so the
+        // DXIL's own compiler identity is read.
+        var scratch = Directory.CreateTempSubdirectory("microengine-dxc-ident-");
+        try
+        {
+            File.WriteAllText(Path.Combine(scratch.FullName, "ident.frag.hlsl"), "float4 main() : SV_Target0 { return 1; }\n");
+            string disassembly = Shaders.Dxc("-T ps_6_0 -E main ident.frag.hlsl", scratch.FullName);
+            Assert.Contains("\"dxcoob 1.8.2505.0\"", disassembly);
+        }
+        finally { scratch.Delete(recursive: true); }
     }
 }

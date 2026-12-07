@@ -1,7 +1,7 @@
 // Tests for the change planner: node --test .github/scripts/*.test.mjs
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { planChecks, planScope, planWebGames, everything } from './changes.mjs';
+import { planChecks, planScope, planWebGames, planNativesLibraries, everything } from './changes.mjs';
 import { readGraph, isTestProject } from './projects.mjs';
 
 const plan = files => planChecks(files);
@@ -158,6 +158,15 @@ test('the native manifests, toolchains and driver run the natives check and the 
   assert.deepEqual(plan(['tests/MicroEngine.Natives.Tests/DriverTests.cs']), { ...none, dotnet: true });
   assert.deepEqual(plan(['.github/workflows/natives.yml']), everything, 'daily CI runs natives.yml');
   assert.equal(plan(['src/MicroEngine/Core/GameLoop.cs']).natives, false, 'the engine does not consume the pipeline yet');
+});
+
+test('the natives check validates the libraries whose folders changed, or all of them for a shared input', () => {
+  assert.deepEqual(planNativesLibraries(['natives/spirv-cross/native.json']), ['spirv-cross'], 'a Renovate bump of one library');
+  assert.deepEqual(planNativesLibraries(['natives/sdl/bindings/SDL.Macros.cs', 'natives/dxc/native.json', 'docs/ci.md']), ['dxc', 'sdl']);
+  assert.deepEqual(planNativesLibraries(['natives/box2d/companion/me_box2d.c']), ['box2d']);
+  for (const file of ['natives/toolchains.json', 'natives/MicroEngine.Natives/Builder.cs', 'natives/bindings-headers/math.h', 'web/toolchain.env', '.github/workflows/natives.yml', 'newfolder/thing.txt'])
+    assert.equal(planNativesLibraries(['natives/sdl/native.json', file]), 'all', file);
+  assert.deepEqual(planNativesLibraries(['natives/README.md', 'natives/sdl/bindings/README.md', 'src/MicroEngine/Core/GameLoop.cs']), [], 'changes the natives check does not need');
 });
 
 test('an unknown path runs everything rather than skip a check', () => {

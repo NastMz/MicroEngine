@@ -96,41 +96,31 @@ env:
 
 jobs:
   # SDL's packages (natives.yml without its validation gates): the macOS, Android, iOS and web jobs restore SDL from
-  # them, as games restore it from nuget.org.
+  # them, as games restore it from nuget.org. With them, the packages of the microengine tool's shader compilers
+  # (natives/dxc, natives/spirv-cross): `microengine shaders` runs the DXC and SPIRV-Cross the tool carries for every
+  # desktop system, so every desktop runtime is made, the macOS ones on macOS runners. Built from their sources and
+  # cached by their keys, so each set is one job after the first run (ADR 0089).
   natives:
-    name: SDL packages
-    if: >-
-      github.event_name == 'schedule' || inputs.macos || inputs.android || inputs.ios || inputs.web-mobile
-    uses: ./.github/workflows/natives.yml
-    with:
-      ref: ${{ inputs.ref || github.sha }}
-      gates: false
-      library: sdl
-      apple: false
-      prefix: platforms-sdl
-
-  # The packages of the microengine tool's shader compilers (natives/dxc, natives/spirv-cross): `microengine shaders`
-  # runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every desktop runtime is made, the macOS
-  # ones on macOS runners. Built from their sources and cached by their keys, so this is cache hits after the first run.
-  shader-tools:
-    name: ${{ matrix.library }} package
+    name: Native packages (${{ matrix.set }})
     if: >-
       github.event_name == 'schedule' || inputs.macos || inputs.android || inputs.ios || inputs.web-mobile
     strategy:
-      fail-fast: false # a failure in one library does not cancel the other's runtimes
+      fail-fast: false # a failure in one set does not cancel the other's runtimes
       matrix:
-        library: [dxc, spirv-cross]
+        include:
+          - { set: sdl, library: sdl, apple: false }
+          - { set: tools, library: 'dxc,spirv-cross', apple: true }
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       gates: false
       library: ${{ matrix.library }}
-      apple: true
-      prefix: platforms-${{ matrix.library }}
+      apple: ${{ matrix.apple }}
+      prefix: platforms-${{ matrix.set }}
 
   macos:
     name: macOS (SDL with Metal; raylib OpenGL diagnosis)
-    needs: [natives, shader-tools]
+    needs: natives
     if: (github.event_name == 'schedule' || inputs.macos) && vars.MACOS_RUNNERS != 'off'
     runs-on: macos-latest
     timeout-minutes: 30
@@ -206,7 +196,7 @@ jobs:
   # One job per game, in parallel: Meadow Run is code-first, Neon Rift ships PNG, WAV and OGG content files.
   android:
     name: Android ${{ matrix.game }} (SDL; emulator)
-    needs: [natives, shader-tools]
+    needs: natives
     if: github.event_name == 'schedule' || inputs.android
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -240,11 +230,14 @@ jobs:
           java-version: '21'
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-android-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Pinned versions
         run: sed 's/[[:space:]]*#.*$//' platforms/android/toolchain.env | grep '=' >> "$GITHUB_ENV"
       # The emulator's data partition needs several GB the image does not leave free; remove toolchains this job never uses.
@@ -288,7 +281,7 @@ jobs:
 
   ios:
     name: iOS ${{ matrix.game }} (SDL with Metal; simulator)
-    needs: [natives, shader-tools]
+    needs: natives
     if: (github.event_name == 'schedule' || inputs.ios) && vars.MACOS_RUNNERS != 'off'
     runs-on: macos-latest
     timeout-minutes: 30
@@ -329,11 +322,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-ios-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'web/toolchain.env', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Toolchain (ios workload)
         run: |
           echo "{ \"sdk\": { \"version\": \"$DOTNET_SDK_VERSION\", \"rollForward\": \"disable\" } }" > global.json
@@ -491,7 +487,7 @@ jobs:
 
   web-mobile:
     name: Web demos on mobile (emulated devices, multi-touch)
-    needs: [natives, shader-tools]
+    needs: natives
     if: github.event_name == 'schedule' || inputs.web-mobile
     runs-on: ubuntu-latest
     timeout-minutes: 60

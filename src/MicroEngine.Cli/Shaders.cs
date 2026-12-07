@@ -253,7 +253,7 @@ public static class Shaders
         return _dxc = exe;
     }
 
-    private static string Dxc(string arguments, string? directory = null)
+    internal static string Dxc(string arguments, string? directory = null)
     {
         string exe = LocateDxc();
         var info = new ProcessStartInfo(exe, arguments) { RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = directory ?? Environment.CurrentDirectory };

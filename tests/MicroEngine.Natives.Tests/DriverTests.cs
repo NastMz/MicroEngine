@@ -242,6 +242,18 @@ public sealed class DriverTests
     }
 
     [TestMethod]
+    public void AFileWithoutAnExtensionKeepsItsNameInThePackage()
+    {
+        // NuGet reads a PackagePath without an extension as a folder: runtimes/linux-x64/native/tool would pack the
+        // executable as native/tool/tool, where nothing looks for it.
+        var tool = Path.Combine(_dir, "tool");
+        File.WriteAllText(tool, "#!/bin/sh");
+        var items = Packer.Items([new(tool, "runtimes/linux-x64/native/tool", null, "linux-x64"), new(tool + ".so", "runtimes/linux-x64/native/libdemo.so", null, "linux-x64")]);
+        StringAssert.Contains(items, "PackagePath=\"runtimes/linux-x64/native/\"");
+        StringAssert.Contains(items, "PackagePath=\"runtimes/linux-x64/native/libdemo.so\"");
+    }
+
+    [TestMethod]
     public void AnAndroidArchiveWithBindingMetadataIsBoundInTheApp()
     {
         var targets = Packer.Targets([

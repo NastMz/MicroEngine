@@ -193,7 +193,9 @@ internal sealed class Builder(Manifest manifest, Toolchains toolchains, Fetcher 
                 Shell.Run(cmake, ["-S", Slash(project ?? sources), "-B", Slash(tree), .. system, $"-DCMAKE_OSX_ARCHITECTURES={arch}",
                     $"-DCMAKE_OSX_DEPLOYMENT_TARGET={target}", $"-DCMAKE_BUILD_TYPE={build.BuildType}",
                     $"-DCMAKE_C_FLAGS={flags}", $"-DCMAKE_CXX_FLAGS={flags}", .. defines], env: env);
-                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType, "--parallel", .. Targets(build)], env: env);
+                // A job count, because --parallel alone gives Make unlimited jobs: building a large project (an LLVM
+                // fork) that way starves a macOS runner until it stops answering.
+                Shell.Run(cmake, ["--build", Slash(tree), "--config", build.BuildType, "--parallel", Environment.ProcessorCount.ToString(System.Globalization.CultureInfo.InvariantCulture), .. Targets(build)], env: env);
                 break;
             }
             default:

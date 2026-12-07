@@ -139,3 +139,7 @@ Evaluation [`docs/evaluations/shaders-xplat-1.md`](../../docs/evaluations/shader
   tool on every system (exit code 3 still gives ME0020); the graph tests lost their `[OSCondition(Windows)]`; the
   three example graph shaders were recompiled with the source-built DXC; the shader-graph guide and ADR 0088 say
   where compiling runs. Cli.Tests 205/205.
+- L8 (2026-12-07): DXC osx-x64 ran two hours on macos-15 and its runner stopped answering ("lost communication").
+  The apple toolchain built with `cmake --build --parallel` and no count, which gives Make unlimited jobs; LLVM then
+  starves the runner (Ninja on Linux and MSBuild on Windows already cap the jobs). The driver now passes the
+  processor count. This changes the driver's hash, so every library's runtimes are made again once.

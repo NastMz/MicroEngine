@@ -1,10 +1,13 @@
 # The SDK as an outside developer gets it (docs/releasing.md, "How the SDK is checked"):
 #   box2d     box2d.yml: the Box2D natives made for every runtime identifier by the natives driver and verified, the
 #             backend's tests on Windows, Linux, macOS and in Chrome (the determinism promise included) and the package
-#             check (artifacts sdk-box2d-natives-box2d-<rid>); the SDK packs only when all of it passed
-#   natives   SDL's packages (natives.yml without its gates), which MicroEngine.Native.SDL3 depends on
-#   shader-tools  DXC's and SPIRV-Cross's packages for every desktop runtime, which the microengine tool restores and
-#             carries (the tool's own runtimes; the packages themselves are not part of the feed)
+#             check (artifacts sdk-box2d-natives-box2d-<rid>); the SDK packs only when all of it passed. Daily CI
+#             (`daily`) takes Box2D's runtimes from natives.yml without gates instead (box2d-natives: one job when they
+#             are cached), since its own Box2D check runs all of that whenever Box2D's inputs change (ADR 0089)
+#   natives   SDL's packages, which MicroEngine.Native.SDL3 depends on, and DXC's and SPIRV-Cross's for every desktop
+#             runtime, which the microengine tool restores and carries (the tool's own runtimes; those two packages are
+#             not part of the feed), from natives.yml without gates (SDL without its Apple runtimes, the tools with
+#             them); none when the caller made them (packages)
 #   pack      every SDK package (dotnet pack MicroEngine.slnx), MicroEngine.Raylib with the web raylib, and
 #             MicroEngine.Physics.Box2D with those natives; with SDL's packages, the feed is an artifact
 #   external  sdk/tests/external.mjs on Windows, Linux and macOS: install microengine and the template from that feed into
@@ -40,9 +43,15 @@ on:
         type: boolean
         default: false
       daily:
-        description: Daily CI, which publishes the NativeAOT programs on Linux only (every other run adds Windows)
+        description: Daily CI, which publishes the NativeAOT programs on Linux only (every other run adds Windows) and
+          takes Box2D's natives without running the Box2D check again (ADR 0089)
         type: boolean
         default: false
+      packages:
+        description: Artifact name pattern of this run whose artifacts already hold SDL's, DXC's and SPIRV-Cross's packages (ci.yml
+          makes them once for every caller); empty to make them here
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -57,42 +66,49 @@ jobs:
   # and then pack without them.
   box2d:
     name: Box2D
+    if: ${{ !inputs.daily }}
     uses: ./.github/workflows/box2d.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       apple: ${{ inputs.release || vars.MACOS_RUNNERS != 'off' }}
       prefix: sdk-box2d
 
-  natives:
-    name: SDL packages
+  # Daily CI: the same runtimes without the gates, tests and comparison its Box2D check runs on the same content.
+  box2d-natives:
+    name: Box2D natives
+    if: inputs.daily
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       gates: false
-      library: sdl
-      apple: false
-      prefix: sdk-sdl
+      library: box2d
+      apple: ${{ vars.MACOS_RUNNERS != 'off' }}
+      runtimes-artifact: true
+      prefix: sdk-box2d
 
-  # The packages of the microengine tool's shader compilers (natives/dxc, natives/spirv-cross): `microengine shaders`
-  # runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every desktop runtime is made, the macOS
-  # ones on macOS runners. Built from their sources and cached by their keys, so this is cache hits after the first run.
-  shader-tools:
-    name: ${{ matrix.library }} package
+  natives:
+    name: Native packages
+    if: inputs.packages == ''
     strategy:
-      fail-fast: false # a failure in one library does not cancel the other's runtimes
+      fail-fast: false # a failure in one set does not cancel the other's runtimes
       matrix:
-        library: [dxc, spirv-cross]
+        # SDL without its Apple runtimes (the packages the engine restores carry none); the microengine tool's shader
+        # compilers with them (the tool ships DXC and SPIRV-Cross for macOS).
+        include:
+          - { set: sdl, library: sdl, apple: false }
+          - { set: tools, library: 'dxc,spirv-cross', apple: true }
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref || github.sha }}
       gates: false
       library: ${{ matrix.library }}
-      apple: true
-      prefix: sdk-${{ matrix.library }}
+      apple: ${{ matrix.apple }}
+      prefix: sdk-natives-${{ matrix.set }}
 
   pack:
     name: Pack the SDK
-    needs: [box2d, natives, shader-tools]
+    needs: [box2d, box2d-natives, natives]
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     outputs:
@@ -113,25 +129,26 @@ jobs:
           key: web-tools-${{ runner.os }}-${{ hashFiles('web/toolchain.env', 'web/setup.sh') }}
       - run: bash web/setup.sh
       - uses: actions/download-artifact@v4
+        if: ${{ !inputs.daily }}
         with:
           pattern: sdk-box2d-natives-box2d-*
           path: box2d-natives
+      # Daily CI: every Box2D runtime in one artifact (box2d/<rid>).
+      - uses: actions/download-artifact@v4
+        if: inputs.daily
+        with:
+          name: sdk-box2d-runtimes
+          path: artifacts/natives
       # SDL's packages: the feed the engine restores from here, and part of the SDK feed (MicroEngine.Native.SDL3 depends
-      # on them).
+      # on them). DXC's and SPIRV-Cross's packages: restored by the tool, which carries their native files; not copied
+      # into the feed.
       - uses: actions/download-artifact@v4
         with:
-          name: sdk-sdl-packages
-          path: artifacts/natives/packages
-      # DXC's and SPIRV-Cross's packages: restored by the tool, which carries their native files; not copied into the feed.
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-spirv-cross-packages
-          path: artifacts/natives/packages
-      - uses: actions/download-artifact@v4
-        with:
-          name: sdk-dxc-packages
+          pattern: ${{ inputs.packages || 'sdk-natives-*-packages' }}
+          merge-multiple: true
           path: artifacts/natives/packages
       - name: Box2D natives in place
+        if: ${{ !inputs.daily }}
         run: |
           mkdir -p artifacts/natives/box2d
           for dir in box2d-natives/sdk-box2d-natives-box2d-*; do cp -r "$dir" "artifacts/natives/box2d/${dir#box2d-natives/sdk-box2d-natives-box2d-}"; done

@@ -60,6 +60,11 @@ const samples = [
 ];
 
 const tail = text => text.trim().split('\n').slice(-4).join(' | ');
+// A failed build names its errors (its last lines are only MSBuild's totals).
+const errors = text => {
+  const lines = [...new Set(text.split('\n').map(l => l.trim()).filter(l => /\berror\b/i.test(l) && !/^\d+ Error\(s\)$/.test(l)))];
+  return lines.length ? lines.slice(0, 5).join(' | ') : tail(text);
+};
 
 async function main() {
   let failed = 0;
@@ -103,6 +108,13 @@ async function main() {
     fs.mkdirSync(folder, { recursive: true });
     fs.writeFileSync(path.join(folder, 'NuGet.config'), nugetConfig);
     const env = environment(folder);
+    // The microengine tool of the same version, as a reader installs it (docs/guide/shader-graphs.md): samples that
+    // declare shader graphs run it at each build. It lives in the copy's folder and is named to MSBuild, so no tool
+    // already on the machine is used.
+    const tools = path.join(folder, 'tools');
+    const install = run(['tool', 'install', 'MicroEngine.Cli', '--version', version, '--tool-path', tools, '--configfile', path.join(folder, 'NuGet.config')], folder, env);
+    if (!check(`installs the microengine tool from ${what}`, install.code === 0, install.code === 0 ? '' : errors(install.out), required)) return;
+    const tool = `-p:MicroEngineTool=${path.join(tools, 'microengine')}`;
     for (const [sample, project, script] of samples) {
       const name = sample.replace('samples/', '');
       const target = path.join(folder, name.replaceAll('/', '-'));
@@ -114,8 +126,8 @@ async function main() {
       if (!check(`${name}: references MicroEngine.Desktop ${documented}`, referenced === documented && !/ProjectReference/.test(csproj), referenced ?? 'no package reference')) continue;
       // Every SDK package it references (MicroEngine.Desktop, MicroEngine.Text.Shaping for the examples, MicroEngine.Tiled for the Tiled level, MicroEngine.Navigation for the pathfinding sample, MicroEngine.Ecs for the two component-store samples) moves to the version under test.
       if (version !== referenced) fs.writeFileSync(file, csproj.replaceAll(new RegExp(`(<PackageReference Include="MicroEngine(?:\\.[A-Za-z]+)*" Version=")${referenced.replaceAll('.', '\\.')}"`, 'g'), `$1${version}"`));
-      let r = run(['build', project, '-c', 'Release', '-v', 'q', '-nologo'], target, env);
-      if (!check(`${name}: builds against ${what}`, r.code === 0, r.code === 0 ? '' : tail(r.out), required)) continue;
+      let r = run(['build', project, '-c', 'Release', '-v', 'q', '-nologo', tool], target, env);
+      if (!check(`${name}: builds against ${what}`, r.code === 0, r.code === 0 ? '' : errors(r.out), required)) continue;
       r = run(['run', '--project', project, '-c', 'Release', '--no-build', '--', '--headless', '--script', path.join(target, script)], target, env);
       check(`${name}: plays its input script headlessly (${what})`, r.code === 0 && /done: \d+ updates/.test(r.out), tail(r.out), required);
     }

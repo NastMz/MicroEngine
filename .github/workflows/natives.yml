@@ -28,6 +28,9 @@
 # With `gates` off (the .NET jobs of checks.yml, sdk.yml and platforms.yml, which restore SDL from these packages), the
 # runtimes are only made (cache hits, normally) and packed: no Verify step and no bindings job; `natives pack` still
 # checks every runtime's SHA256SUMS and exports.
+# Such a call whose runtimes and package inputs are unchanged since a run that packed them is one job: the plan job
+# restores the packages (and, with runtimes-artifact, the runtimes) from the Actions cache and nothing else starts
+# (ADR 0089, docs/ci.md "SDL packages").
 # Nothing here publishes anything: the artifacts expire and no package is pushed.
 # Actions are pinned by commit (ADR 0084); the comment names the release.
 name: natives
@@ -48,13 +51,17 @@ on:
         type: string
         default: ''
       library:
-        description: One library of natives/ (every library when empty)
+        description: Libraries of natives/, comma-separated (every library when empty)
         type: string
         default: ''
       apple:
         description: Also make the runtimes of the Apple toolchain, on macOS runners
         type: boolean
         default: true
+      runtimes-artifact:
+        description: Also upload every runtime made, as one artifact <prefix>-runtimes (artifacts/natives/<library>/<rid>)
+        type: boolean
+        default: false
       prefix:
         description: Artifact name prefix (<prefix>-<library>-<rid>, <prefix>-packages); unique per caller in one run
         type: string
@@ -70,7 +77,7 @@ on:
   workflow_dispatch:
     inputs:
       library:
-        description: One library of natives/ (every library when empty)
+        description: Libraries of natives/, comma-separated (every library when empty)
         type: string
         default: ''
       apple:
@@ -88,6 +95,8 @@ jobs:
     outputs:
       runtimes: ${{ steps.list.outputs.runtimes }}
       skipped: ${{ steps.list.outputs.skipped }}
+      packages-key: ${{ steps.packages.outputs.key }}
+      packed: ${{ steps.restore.outputs.cache-hit == 'true' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -103,8 +112,16 @@ jobs:
         run: |
           dotnet build natives/MicroEngine.Natives -c Release -nologo -v q -o "$RUNNER_TEMP/natives"
           natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
-          natives check ${LIBRARY:+"$LIBRARY"} | tee -a "$GITHUB_STEP_SUMMARY"
-          rows=$(natives list ${LIBRARY:+"$LIBRARY"} --json)
+          if [ -z "$LIBRARY" ]; then
+            natives check | tee -a "$GITHUB_STEP_SUMMARY"
+            rows=$(natives list --json)
+          else
+            rows='[]'
+            for library in ${LIBRARY//,/ }; do
+              natives check "$library" | tee -a "$GITHUB_STEP_SUMMARY"
+              rows=$(jq -c --argjson more "$(natives list "$library" --json)" '. + $more' <<< "$rows")
+            done
+          fi
           skipped='[]'
           if [ "$APPLE" != true ]; then
             skipped=$(echo "$rows" | jq -c '[.[] | select(.toolchain == "apple")]')
@@ -113,10 +130,58 @@ jobs:
           fi
           echo "runtimes=$rows" >> "$GITHUB_OUTPUT"
           echo "skipped=$skipped" >> "$GITHUB_OUTPUT"
+      # Packages only (gates off: the .NET jobs' SDL, shader tool and Box2D packages): when every runtime's key and every
+      # file a package reads are unchanged since a run that packed them, the packages (and the runtimes, when asked) are
+      # restored here and no runtime or pack job starts: one job instead of one per runtime, which were all cache hits
+      # (CI-TIME-1). The key covers each runtime's `natives key`, the natives/ tree, the build settings (the packages'
+      # version) and the web toolchain; the pack job saves it, gates on or off.
+      - name: Packages key
+        id: packages
+        if: ${{ !inputs.cold }}
+        env:
+          RUNTIMES: ${{ steps.list.outputs.runtimes }}
+          SKIPPED: ${{ steps.list.outputs.skipped }}
+          WITH_RUNTIMES: ${{ inputs.runtimes-artifact == true }}
+        run: |
+          natives() { dotnet "$RUNNER_TEMP/natives/natives.dll" "$@"; }
+          {
+            echo "runtimes $WITH_RUNTIMES"
+            echo "skipped $SKIPPED"
+            for row in $(echo "$RUNTIMES" | jq -r '.[] | "\(.library)/\(.rid)"'); do echo "$row $(natives key "${row%/*}" "${row#*/}")"; done
+            git ls-tree -r HEAD -- natives Directory.Build.props Directory.Build.targets global.json web/toolchain.env web/setup.sh
+          } > "$RUNNER_TEMP/packages-inputs"
+          echo "key=natives-packages-$(sha256sum "$RUNNER_TEMP/packages-inputs" | cut -c1-40)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        id: restore
+        if: ${{ !inputs.cold && inputs.gates == false }}
+        with:
+          path: ${{ runner.temp }}/natives-out
+          key: ${{ steps.packages.outputs.key }}
+      - name: Packed earlier
+        if: steps.restore.outputs.cache-hit == 'true'
+        run: |
+          {
+            echo "### Packages restored"; echo
+            echo "Every runtime and package input is unchanged since a run that packed them (\`${{ steps.packages.outputs.key }}\`): no runtime is made here."
+            echo; echo '```'; ls "$RUNNER_TEMP/natives-out/packages"; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.restore.outputs.cache-hit == 'true'
+        with:
+          name: ${{ inputs.prefix || 'natives' }}-packages
+          path: ${{ runner.temp }}/natives-out/packages
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.restore.outputs.cache-hit == 'true' && inputs.runtimes-artifact
+        with:
+          name: ${{ inputs.prefix || 'natives' }}-runtimes
+          path: ${{ runner.temp }}/natives-out/runtimes
+          retention-days: 7
 
   runtime:
     name: ${{ matrix.library }} ${{ matrix.rid }}
     needs: plan
+    if: needs.plan.outputs.packed != 'true'
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -275,7 +340,7 @@ jobs:
   pack:
     name: Native packages
     needs: [plan, runtime, bindings]
-    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.packed != 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -316,15 +381,29 @@ jobs:
                 echo "$library $family: not packed (a runtime of it was not made)" | tee -a "$GITHUB_STEP_SUMMARY"
                 continue
               fi
-              natives pack "$library" --family "$family" --out "$RUNNER_TEMP/packages" | tee -a "$GITHUB_STEP_SUMMARY"
+              natives pack "$library" --family "$family" --out "$RUNNER_TEMP/natives-out/packages" | tee -a "$GITHUB_STEP_SUMMARY"
             done
           done
           echo '```' >> "$GITHUB_STEP_SUMMARY"
+          if [ "${{ inputs.runtimes-artifact == true }}" = true ]; then cp -r artifacts/natives "$RUNNER_TEMP/natives-out/runtimes"; fi
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: ${{ inputs.prefix || 'natives' }}-packages
-          path: ${{ runner.temp }}/packages
+          path: ${{ runner.temp }}/natives-out/packages
           retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.runtimes-artifact
+        with:
+          name: ${{ inputs.prefix || 'natives' }}-runtimes
+          path: ${{ runner.temp }}/natives-out/runtimes
+          retention-days: 7
+      # What the plan job restores next time nothing changed (packages only runs, CI-TIME-1); a cold run saves nothing.
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: needs.plan.outputs.packages-key != ''
+        continue-on-error: true # an entry saved meanwhile by another run with the same key is not a failure
+        with:
+          path: ${{ runner.temp }}/natives-out
+          key: ${{ needs.plan.outputs.packages-key }}
       - if: inputs.evidence
         run: node .github/scripts/evidence.mjs record natives "${{ inputs.key }}" evidence.json
       - if: inputs.evidence

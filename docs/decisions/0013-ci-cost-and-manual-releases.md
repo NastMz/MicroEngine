@@ -6,7 +6,9 @@ Accepted. Amends [ADR 0010](0010-delivery-pipeline.md) (merging no longer publis
 [ADR 0012](0012-tiered-ci-and-platform-experiments.md) (macOS leaves daily CI; the platform workflow becomes monthly
 and manual). Evidence and costs: [INFRA-1 evaluation](../evaluations/infra-1.md). Operation: [CI](../ci.md).
 Amended by [ADR 0049](0049-release-packages-only-in-releases.md): daily CI builds no demo package (no canary), releases
-build them on Linux, and the informative macOS tests are evidence.
+build them on Linux, and the informative macOS tests are evidence. Amended by
+[ADR 0089](0089-ci-wall-clock.md): the repository is public, so daily CI is tuned for wall clock and queue (cached
+native packages in one job, native checks per library, browsers in parallel).
 
 ## Context
 

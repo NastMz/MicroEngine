@@ -128,17 +128,32 @@ internal static class Packer
         return text.Append("</Project>\n").ToString();
     }
 
-    static string Project(Manifest manifest, string id, string family, string version, List<Entry> layout)
+    /// <summary>The pack items of a package's files and folders.</summary>
+    internal static string Items(List<Entry> layout)
     {
-        var u = manifest.Upstream;
         var items = new StringBuilder();
         foreach (var entry in layout)
         {
             if (Directory.Exists(entry.Source))
                 items.Append($"    <None Include=\"{Esc(entry.Source)}/**\" Pack=\"true\" PackagePath=\"{Esc(entry.PackagePath)}/%(RecursiveDir)\" />\n");
             else
-                items.Append($"    <None Include=\"{Esc(entry.Source)}\" Pack=\"true\" PackagePath=\"{Esc(entry.PackagePath)}\" />\n");
+            {
+                // NuGet reads a PackagePath without an extension as a folder and puts the file inside it under its own
+                // name, so an executable with no extension is given its folder (its name is the source's).
+                var name = entry.PackagePath[(entry.PackagePath.LastIndexOf('/') + 1)..];
+                if (Path.GetExtension(name).Length == 0 && Path.GetFileName(entry.Source) != name)
+                    throw new NativesException($"{entry.Source} would be packed as {entry.PackagePath}: a file without an extension keeps its own name.");
+                var path = Path.GetExtension(name).Length == 0 ? entry.PackagePath[..^name.Length] : entry.PackagePath;
+                items.Append($"    <None Include=\"{Esc(entry.Source)}\" Pack=\"true\" PackagePath=\"{Esc(path)}\" />\n");
+            }
         }
+        return items.ToString();
+    }
+
+    static string Project(Manifest manifest, string id, string family, string version, List<Entry> layout)
+    {
+        var u = manifest.Upstream;
+        var items = Items(layout);
         return $"""
             <Project Sdk="Microsoft.NET.Sdk">
               <PropertyGroup>

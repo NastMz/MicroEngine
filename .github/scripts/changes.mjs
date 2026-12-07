@@ -167,6 +167,26 @@ export function planWebGames(files) {
   return [...games].sort();
 }
 
+/** Folders of natives/ that are not a library: the driver and the shared headers every library's bindings read. */
+const nativeTools = new Set(['MicroEngine.Natives', 'bindings-headers']);
+
+/**
+ * The libraries the natives check validates (ADR 0089): the libraries whose own folders changed when every change that
+ * needs the check is a library's, otherwise 'all' (the toolchains, the driver, the web toolchain, daily CI itself, an
+ * unknown path).
+ */
+export function planNativesLibraries(files) {
+  const libraries = new Set();
+  for (const file of files) {
+    const rule = ruleFor(file);
+    if (rule && rule.checks !== 'all' && !rule.checks.includes('natives')) continue;
+    const library = /^natives\/([^/]+)\//.exec(file)?.[1];
+    if (!rule || rule.checks === 'all' || !library || nativeTools.has(library)) return 'all';
+    libraries.add(library);
+  }
+  return [...libraries].sort();
+}
+
 function changedFiles(base, head) {
   const out = execFileSync('git', ['diff', '--name-only', '--no-renames', `${base}...${head}`], { encoding: 'utf8' });
   return out.split('\n').filter(Boolean);
@@ -185,6 +205,7 @@ function main(args) {
   const checks = files ? planChecks(files) : { ...everything };
   const scope = files ? planScope(files, readGraph()) : { tests: 'all', games: 'all' };
   const webGames = files ? planWebGames(files) : 'all';
+  const nativesLibraries = files ? planNativesLibraries(files) : 'all';
   const lines = ['### Checks for this change', ''];
   if (files) {
     lines.push(`${files.length} changed file(s) since \`${base.slice(0, 12)}\`.`, '', '| Path | Rule |', '| --- | --- |');
@@ -195,11 +216,12 @@ function main(args) {
   const describe = value => (value === 'all' ? 'all' : value.length ? value.map(v => `\`${v}\``).join(', ') : 'none');
   lines.push(`Project graph: .NET tests ${describe(scope.tests)}; native captures ${describe(scope.games)}.`, '');
   if (checks.web) lines.push(`Browser engine suites: ${describe(webGames)}.`, '');
+  if (checks.natives) lines.push(`Native libraries validated: ${describe(nativesLibraries)}.`, '');
   const advisory = [checks.macos && 'macOS', checks.mobile && 'Android and iOS'].filter(Boolean);
   if (advisory.length) lines.push(`Advisory: this change concerns ${advisory.join(', ')}. Daily CI runs macOS tests only on public runners (informative); run the platforms or validate workflow when it matters.`, '');
   console.log(lines.join('\n'));
   if (args.includes('--github-output')) {
-    const output = [...Object.entries(checks).map(([name, on]) => `${name}=${on}`), `tests=${scopeText(scope.tests)}`, `games=${scopeText(scope.games)}`, `web_games=${scopeText(webGames)}`].join('\n') + '\n';
+    const output = [...Object.entries(checks).map(([name, on]) => `${name}=${on}`), `tests=${scopeText(scope.tests)}`, `games=${scopeText(scope.games)}`, `web_games=${scopeText(webGames)}`, `natives_libraries=${scopeText(nativesLibraries)}`].join('\n') + '\n';
     if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, output);
     else process.stdout.write(output);
   }
