@@ -53,12 +53,17 @@ concurrency:
 jobs:
   plan:
     name: Upstream releases
-    if: github.event_name != 'schedule' || vars.NATIVES_WATCHER == 'schedule'
+    # Not on this workflow's own commit (it completed the pin and validated that commit in the run that pushed it).
+    if: >-
+      (github.event_name != 'schedule' || vars.NATIVES_WATCHER == 'schedule')
+      && !(github.event_name == 'push' && contains(github.event.head_commit.message, 'Moved by natives-watch.yml'))
     runs-on: ubuntu-latest
     outputs:
       updates: ${{ steps.plan.outputs.updates }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0 # a Renovate branch is compared with the default branch to find the library it moves
       - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           global-json-file: global.json
@@ -67,11 +72,14 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           PUSHED: ${{ github.ref_name }}
+          DEFAULT: ${{ github.event.repository.default_branch }}
           LIBRARY: ${{ inputs.library }}
           TAG: ${{ inputs.tag }}
         run: |
           if [ "$EVENT" = push ]; then
-            echo "updates=$(jq -cn --arg branch "$PUSHED" '[{library: "", tag: "", branch: $branch}]')" >> "$GITHUB_OUTPUT"
+            # The libraries whose manifest the branch moves: only they are validated (CI-TIME-1).
+            libraries=$(git diff --name-only "origin/$DEFAULT...HEAD" -- 'natives/*/native.json' | cut -d/ -f2 | sort -u | paste -sd, -)
+            echo "updates=$(jq -cn --arg branch "$PUSHED" --arg libraries "$libraries" '[{library: "", tag: "", branch: $branch, libraries: $libraries}]')" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -n "$TAG" ] && [ -z "$LIBRARY" ]; then echo "::error::A tag needs a library."; exit 1; fi
@@ -163,8 +171,9 @@ jobs:
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ matrix.branch }}
-      # Only the updated library; artifact names stay apart between the matrix's calls in this run.
-      library: ${{ matrix.library }}
+      # Only the updated library (on a Renovate branch, the libraries it moves; every library if none is found); artifact
+      # names stay apart between the matrix's calls in this run.
+      library: ${{ matrix.library || matrix.libraries }}
       prefix: natives-${{ matrix.library }}-update
 
   propose:

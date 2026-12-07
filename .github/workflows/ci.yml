@@ -64,6 +64,7 @@ jobs:
       reused: ${{ steps.decide.outputs.reused }}
       deploy: ${{ steps.decide.outputs.deploy }}
       needed: ${{ steps.decide.outputs.needed }}
+      pending: ${{ steps.pending.outputs.libraries }}
       fork: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
     steps:
       - uses: actions/checkout@v4
@@ -92,6 +93,21 @@ jobs:
             *) args=(--base "$BEFORE" --head HEAD) ;;
           esac
           node .github/scripts/changes.mjs "${args[@]}" --github-output | tee -a "$GITHUB_STEP_SUMMARY"
+      # A native manifest whose tag moved but whose commit did not is a pin natives-watch.yml has not completed yet
+      # (Renovate's own commit on renovate/natives-*): every check on it would test the old library under a new tag, and
+      # natives-watch pushes the completed pin moments later. Nothing runs; CI result fails until that commit arrives.
+      - name: Pending native pins
+        id: pending
+        if: github.event_name == 'pull_request'
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          pending=$(for file in $(git diff --name-only "$PR_BASE"...HEAD -- 'natives/*/native.json'); do
+            diff=$(git diff "$PR_BASE"...HEAD -- "$file")
+            if grep -q '^[-+] *"tag":' <<< "$diff" && ! grep -q '^[-+] *"commit":' <<< "$diff"; then echo "$file" | cut -d/ -f2; fi
+          done | paste -sd, -)
+          echo "libraries=$pending" >> "$GITHUB_OUTPUT"
+          [ -z "$pending" ] || echo "Pending native pins: $pending (natives-watch.yml completes them; no check runs on this commit)." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Lint the workflows
         if: steps.changes.outputs.workflows == 'true'
         run: |
@@ -127,7 +143,10 @@ jobs:
           WEB_GAMES: ${{ steps.changes.outputs.web_games }}
           BROWSER: ${{ steps.changes.outputs.browser }}
           PACKAGES: ${{ steps.demos.outputs.packages }}
+          PENDING: ${{ steps.pending.outputs.libraries }}
         run: |
+          # A pending native pin runs nothing (step "Pending native pins"); CI result fails on it.
+          if [ -n "$PENDING" ]; then DOTNET=false WINDOWS=false NATIVE=false SDK=false BOX2D=false NATIVES=false MACOS=false WEB=false BROWSER=none; fi
           # The site and the web host need every suite; documentation needs the page layouts; otherwise no browser.
           if [ "$BROWSER" = full ]; then suites=layout,play,touch
           elif [ "$BROWSER" = layout ]; then suites=layout
@@ -275,7 +294,12 @@ jobs:
           GAMES: ${{ needs.plan.outputs.games }}
           MACOS: ${{ needs.plan.outputs.macos }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs
+          PENDING: ${{ needs.plan.outputs.pending }}
         run: |
+          if [ -n "$PENDING" ]; then
+            echo "::error::The pin of $PENDING moved its tag but not its commit: natives-watch.yml completes it with a commit of its own, and the checks run on that commit."
+            exit 1
+          fi
           {
             echo "### CI result"; echo
             echo "| Check | Needed | Outcome |"; echo "| --- | --- | --- |"
