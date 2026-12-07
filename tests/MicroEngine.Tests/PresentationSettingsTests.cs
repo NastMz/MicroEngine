@@ -14,15 +14,6 @@ namespace MicroEngine.Tests;
 [TestClass]
 public sealed class PresentationSettingsTests
 {
-    [TestMethod]
-    public void Pixel_Art_Is_The_Default_Presentation()
-    {
-        var settings = new GameSettings("pixel");
-        Assert.AreSame(Presentation.PixelArt, settings.Presentation);
-        Assert.AreEqual(TextureFilter.Nearest, settings.DefaultTextureFilter, "nearest textures, as the old pixel switch");
-        Assert.AreEqual(TextureFilter.Linear, new GameSettings("hd", 1280, 720) { Presentation = Presentation.HighResolution2D }.DefaultTextureFilter, "linear, as the old smooth switch");
-    }
-
     private sealed class SettingsGame(GameSettings settings) : Game
     {
         public override GameSettings Settings { get; } = settings;

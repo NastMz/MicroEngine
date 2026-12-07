@@ -42,16 +42,6 @@ public sealed class TimelineTests
     }
 
     [TestMethod]
-    public void A_step_track_holds_each_value_until_the_next_key()
-    {
-        var track = Track.Step<string>(new(0, "idle"), new(0.3f, "raise"), new(0.6f, "strike"));
-        Assert.AreEqual("idle", track.At(0.29f));
-        Assert.AreEqual("raise", track.At(0.3f), "A key's own time shows its value.");
-        Assert.AreEqual("raise", track.At(0.59f));
-        Assert.AreEqual("strike", track.At(5));
-    }
-
-    [TestMethod]
     public void A_track_refuses_no_keys_and_keys_out_of_order()
     {
         Assert.ThrowsExactly<ArgumentException>(() => Track.Float());

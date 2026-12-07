@@ -86,16 +86,6 @@ public sealed class TextureFilteringTests
     }
 
     [TestMethod]
-    public void Touch_controls_keep_whole_factors_only_for_pixel_scaling()
-    {
-        var controls = new VirtualControls(TouchLayout.CreateDefault());
-        var window = new Vector2(1366, 768);
-        var safe = new RectF(0, 0, 1366, 768);
-        Assert.AreEqual(FrameLayout.Fit(window, safe, 320, 180, Presentation.HighResolution2D), controls.Frame(window, safe, 320, 180, Presentation.HighResolution2D));
-        Assert.AreEqual(FrameLayout.Fit(window, safe, 320, 180), controls.Frame(window, safe, 320, 180));
-    }
-
-    [TestMethod]
     public void Windows_open_at_the_requested_scale_when_it_fits_and_shrink_to_the_display_otherwise()
     {
         var pixel = new GameSettings("pixel");

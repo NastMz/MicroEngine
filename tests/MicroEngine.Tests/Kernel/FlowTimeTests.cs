@@ -137,7 +137,6 @@ public sealed class FlowTimeTests
                 int expected = MachineTimeTests.UpdatesFor(seconds, rate);
                 float s = MachineTimeTests.Seconds(seconds);
                 Assert.AreEqual(expected, StepCount.Exact(s, dt), $"{seconds} s at {rate}");
-                if (expected > 40000) continue;
 
                 var machine = new StateMachine<S>(S.Wait);
                 machine.State(S.Wait).After(s, S.Done);

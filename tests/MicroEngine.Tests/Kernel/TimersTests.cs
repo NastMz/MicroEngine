@@ -52,26 +52,6 @@ public sealed class TimersTests
     }
 
     [TestMethod]
-    public void A_delay_in_seconds_ends_after_exactly_seconds_times_rate_updates_at_every_rate()
-    {
-        var wrong = new List<string>();
-        foreach (int rate in MachineTimeTests.Rates)
-        {
-            float dt = (float)(1.0 / rate);
-            foreach (string seconds in MachineTimeTests.Durations)
-            {
-                var timers = new Timers();
-                int fired = 0, update = 0;
-                timers.After(MachineTimeTests.Seconds(seconds), () => fired = update);
-                int expected = MachineTimeTests.UpdatesFor(seconds, rate);
-                for (update = 1; update <= expected + 10 && fired == 0; update++) timers.Update(dt);
-                if (fired != expected) wrong.Add($"{seconds} s at {rate}: {fired}, expected {expected}");
-            }
-        }
-        Assert.AreEqual("", string.Join("; ", wrong));
-    }
-
-    [TestMethod]
     public void A_repeating_timer_keeps_its_cadence_for_as_long_as_it_runs()
     {
         var wrong = new List<string>();

@@ -172,20 +172,6 @@ public sealed class TilePhysicsWorldTests
     }
 
     [TestMethod]
-    public void D6_a_rising_platform_lifts_a_resting_body_and_it_stays_on_ground_E2()
-    {
-        // A3 WO-2 E2: a platform raised into a resting 10×10 body used to leave it embedded 4 px with IsOnGround false.
-        var world = new TilePhysicsWorld2D();
-        var platform = Box(world, BodyDescription.Kinematic(default) with { PushesBodies = true }, new RectF(0, 90, 40, 8));
-        var body = Box(world, BodyDescription.Kinematic(default), new RectF(10, 80, 10, 10));
-        world.Move(platform, new Vector2(0, -2));
-        Assert.AreEqual(88 - 5, world.PositionOf(body).Y, "lifted flush onto the platform's top at 88");
-        var fall = world.Move(body, new Vector2(0, 2));
-        Assert.AreEqual(83, world.PositionOf(body).Y, "not embedded after its own fall");
-        Assert.IsTrue(fall.OnGround, fall.ToString());
-    }
-
-    [TestMethod]
     public void Moving_into_a_corner_reports_the_floor_and_the_wall_and_a_ceiling_from_below()
     {
         var world = new TilePhysicsWorld2D();

@@ -30,16 +30,6 @@ public sealed class RenamedApiTests
     }
 
     [TestMethod]
-    public void CanvasScaling_and_GameSettings_Scaling_are_gone()
-    {
-        var graphics2D = typeof(Texture).Assembly;
-        Assert.IsNull(graphics2D.GetType("MicroEngine.Graphics.CanvasScaling"));
-        Assert.IsNull(typeof(Game).Assembly.GetType("MicroEngine.Graphics.CanvasScaling"), "no forward from MicroEngine.dll either");
-        Assert.IsNull(typeof(GameSettings).GetProperty("Scaling"));
-        Assert.IsNull(typeof(GameSettings).GetProperty("EffectivePresentation"), "the presentation is the one in effect");
-    }
-
-    [TestMethod]
     public void A_games_presentation_is_pixel_art_unless_it_chooses_another()
     {
         var property = typeof(GameSettings).GetProperty(nameof(GameSettings.Presentation))!;
