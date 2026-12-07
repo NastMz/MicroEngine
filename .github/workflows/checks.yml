@@ -148,11 +148,14 @@ jobs:
           global-json-file: global.json
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Tests (${{ inputs.tests }})
         run: .github/scripts/dotnet-test.sh "${{ inputs.tests }}" "TestCategory!=Native" test-results
       - if: always()
@@ -202,11 +205,14 @@ jobs:
           global-json-file: global.json
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Tests (${{ inputs.tests }})
         shell: bash
         run: .github/scripts/dotnet-test.sh "${{ inputs.tests }}" "TestCategory!=Native" test-results
@@ -254,11 +260,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Tests (${{ inputs.tests }})
         run: .github/scripts/dotnet-test.sh "${{ inputs.tests }}" "TestCategory!=Native" test-results
       - if: always()
@@ -308,11 +317,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Virtual display and sound server
         run: |
           sudo apt-get update -q
@@ -477,11 +489,14 @@ jobs:
       - run: npm ci --prefix site
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-${{ matrix.target }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Virtual display and sound server (Linux)
         if: matrix.target == 'linux-x64'
         run: |
@@ -613,11 +628,14 @@ jobs:
           cache-dependency-path: web/tests/package-lock.json
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Virtual display and sound server
         run: |
           { echo "### Browser engine: $GAME ($BROWSER)"; echo; } >> "$GITHUB_STEP_SUMMARY"

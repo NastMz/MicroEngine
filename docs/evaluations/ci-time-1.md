@@ -101,7 +101,13 @@ build of them; this branch's pull request is the first run to build them with a 
 built each in 12 minutes (`Natives / dxc osx-x64` and `osx-arm64`; the packages job then restored them), and found two more defects
 #281 had left on `main`: the packer gave the Unix `dxc` executable a `PackagePath` without an extension, which NuGet
 reads as a folder (the package held `native/dxc/dxc`, so the tool's tests found no DXC on Linux), and the committed
-SPIRV-Cross bindings were not what its headers generate. Both are fixed here.
+SPIRV-Cross bindings were not what its headers generate. Both are fixed here. The next run still found no DXC: the
+NuGet cache of the .NET jobs held the broken package under the same version, because the cache's exclusion of
+`microengine.native.*` never applied (`actions/cache` archives `~/.nuget/packages` whole); those jobs now delete the
+native packages after restoring the cache. That run also lost three Box2D macOS jobs that never got a runner ("The job
+was not acquired by Runner of type hosted even after multiple attempts"), which re-running them fixed. Not changed here
+and worth a follow-up: the `natives` check and the Box2D check build Box2D's macOS and iOS runtimes at the same time
+when both run.
 
 ## 4. Decisions
 

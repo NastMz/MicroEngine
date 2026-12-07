@@ -230,11 +230,14 @@ jobs:
           java-version: '21'
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-android-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Pinned versions
         run: sed 's/[[:space:]]*#.*$//' platforms/android/toolchain.env | grep '=' >> "$GITHUB_ENV"
       # The emulator's data partition needs several GB the image does not leave free; remove toolchains this job never uses.
@@ -319,11 +322,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
       - uses: actions/cache@v4
         with:
-          # SDL's packages keep the SDK version while their content changes: always the ones this run made.
-          path: |
-            ~/.nuget/packages
-            !~/.nuget/packages/microengine.native.*
+          path: ~/.nuget/packages
           key: nuget-ios-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'web/toolchain.env', 'NuGet.config') }}
+      # MicroEngine's native packages keep the SDK version while their content changes, so a restore must take the ones
+      # this run made: the cache archives ~/.nuget/packages whole (an exclusion pattern never applies to it), so the
+      # cached copies are removed before anything restores.
+      - name: Native packages of this run only
+        shell: bash
+        run: rm -rf ~/.nuget/packages/microengine.native.*
       - name: Toolchain (ios workload)
         run: |
           echo "{ \"sdk\": { \"version\": \"$DOTNET_SDK_VERSION\", \"rollForward\": \"disable\" } }" > global.json

@@ -583,8 +583,10 @@ gates too, since the bytes are the same). A caller that also needs the runtimes 
 daily SDK check's Box2D) gets them as one artifact `<prefix>-runtimes` (`<library>/<rid>`), cached under its own key.
 Cold runs neither restore nor save it. Actions caches made on `main` (its pushes and the nightly validation) are
 visible to every pull request; a pull request's own are visible only to its later runs, never to another pull request.
-The packages keep the SDK's version while their content changes, so the NuGet caches of those jobs exclude
-`~/.nuget/packages/microengine.native.*`: a restore always takes the packages this run made. `sdk.yml` copies them
+The packages keep the SDK's version while their content changes, so the jobs that cache `~/.nuget/packages` delete
+`~/.nuget/packages/microengine.native.*` right after restoring it (step **Native packages of this run only**): a restore
+always takes the packages this run made. An exclusion in the cache's `path` does not work, since `actions/cache`
+archives the folder whole; it let a package with a wrong layout outlive its fix. `sdk.yml` copies them
 into `sdk-feed`, the feed the SDK checks install from, and `sdk/version.mjs` lists them among the SDK's packages.
 
 The `microengine` tool restores its shader compilers the same way (`MicroEngine.Native.Dxc.Desktop` and
