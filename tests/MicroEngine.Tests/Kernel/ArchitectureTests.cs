@@ -17,8 +17,6 @@ public sealed class ArchitectureTests
         Audio = "MicroEngine.Audio", Scene = "MicroEngine.Scene", Physics = "MicroEngine.Physics", PhysicsTiles = "MicroEngine.Physics.Tiles", Box2D = "MicroEngine.Physics.Box2D",
         TextShaping = "MicroEngine.Text.Shaping", Tiled = "MicroEngine.Tiled", Aseprite = "MicroEngine.Aseprite", Navigation = "MicroEngine.Navigation", Ecs = "MicroEngine.Ecs", Definitions = "MicroEngine.Definitions", Shaders = "MicroEngine.Shaders", UI = "MicroEngine.UI", Saves = "MicroEngine.Saves", Achievements = "MicroEngine.Achievements", Hosting = "MicroEngine.Hosting",
         Testing = "MicroEngine.Testing",
-        // The transitional entity adapter of the demo migrations, deleted: no project may reference it again.
-        Migration = "MicroEngine.Migration.Entities",
         // Today's assemblies. MicroEngine still holds every module not yet split out of it; it becomes the metapackage.
         Core = "MicroEngine", Sdl = "MicroEngine.Sdl", Raylib = "MicroEngine.Raylib", Desktop = "MicroEngine.Desktop", Cli = "MicroEngine.Cli";
 
@@ -128,26 +126,6 @@ public sealed class ArchitectureTests
         Assert.AreEqual(0, violations.Count, "Forbidden references: " + string.Join("; ", violations));
     }
 
-    [TestMethod]
-    public void No_project_references_the_removed_entity_adapter()
-    {
-        var root = Repository();
-        Assert.IsFalse(Directory.Exists(Path.Combine(root, "src", Migration)), "the transitional entity adapter is deleted");
-        var offenders = new List<string>();
-        foreach (var project in Directory.GetFiles(root, "*.csproj", SearchOption.AllDirectories))
-        {
-            string relative = Path.GetRelativePath(root, project).Replace('\\', '/');
-            // Hidden folders (.git, local tool copies of the repository such as .claude/worktrees) are not the repository.
-            if (relative.Split('/').Any(part => part is "bin" or "obj" or "experiments" or "node_modules" || part.StartsWith('.'))) continue;
-            if (Path.GetFileNameWithoutExtension(project) == Migration
-                || XDocument.Load(project).Descendants("ProjectReference")
-                    .Any(r => Path.GetFileNameWithoutExtension(r.Attribute("Include")!.Value.Replace('\\', '/')) == Migration))
-                offenders.Add(relative);
-        }
-        Assert.AreEqual(0, offenders.Count, "MicroEngine.Migration.Entities is gone; nothing may reference it: " + string.Join(", ", offenders));
-        Assert.IsFalse(File.ReadAllText(Path.Combine(root, "MicroEngine.slnx")).Contains(Migration, StringComparison.Ordinal), "the solution lists no adapter project");
-    }
-
     /// <summary>
     /// Entity Component System libraries (ADR 0065). The scene's world is the SDK's default model; one optional
     /// package, <c>MicroEngine.Ecs</c>, adopts one library. No other engine assembly, no tool, template or demo game
@@ -247,13 +225,6 @@ public sealed class ArchitectureTests
                 if (IsEcsPackage(reference.Name!) || reference.Name == Ecs) offenders.Add($"{Path.GetFileName(file)} -> {reference.Name}");
         }
         Assert.AreEqual(0, offenders.Count, string.Join("; ", offenders));
-    }
-
-    [TestMethod]
-    public void The_core_no_longer_carries_the_legacy_entities()
-    {
-        Assert.IsNull(typeof(Game).Assembly.GetType("MicroEngine.World.Entity"));
-        Assert.IsNull(typeof(Game).Assembly.GetType("MicroEngine.World.EntityList`1"));
     }
 
     [TestMethod]

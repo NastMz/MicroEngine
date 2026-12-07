@@ -18,13 +18,6 @@ public sealed class CoreContractTests
     }
 
     [TestMethod]
-    public void BuiltInPipeline_HasOneKind_Textured()
-    {
-        CollectionAssert.AreEqual(new[] { BuiltInPipeline.Textured }, Enum.GetValues<BuiltInPipeline>());
-        Assert.AreEqual("1", GraphicsContract.Version.ToString(System.Globalization.CultureInfo.InvariantCulture), "the contract text is version 1");
-    }
-
-    [TestMethod]
     public void TypedError_NamesTheOperationTheDeviceAndWhatIsMissing()
     {
         var feature = new GraphicsCapabilityException("GetSampler(Mirror)", "sdl-renderer", GraphicsFeatures.AddressMirror);

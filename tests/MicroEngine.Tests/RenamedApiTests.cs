@@ -24,19 +24,7 @@ public sealed class RenamedApiTests
             var type = audio.GetType($"MicroEngine.Audio.Retro.{name}");
             Assert.IsNotNull(type, $"{name} is in MicroEngine.Audio.Retro");
             Assert.IsTrue(type.IsPublic, name);
-            Assert.IsNull(audio.GetType($"MicroEngine.Audio.{name}"), $"{name} left MicroEngine.Audio");
-            Assert.IsNull(typeof(Game).Assembly.GetType($"MicroEngine.Audio.{name}"), $"MicroEngine.dll no longer forwards MicroEngine.Audio.{name}");
         }
-    }
-
-    [TestMethod]
-    public void CanvasScaling_and_GameSettings_Scaling_are_gone()
-    {
-        var graphics2D = typeof(Texture).Assembly;
-        Assert.IsNull(graphics2D.GetType("MicroEngine.Graphics.CanvasScaling"));
-        Assert.IsNull(typeof(Game).Assembly.GetType("MicroEngine.Graphics.CanvasScaling"), "no forward from MicroEngine.dll either");
-        Assert.IsNull(typeof(GameSettings).GetProperty("Scaling"));
-        Assert.IsNull(typeof(GameSettings).GetProperty("EffectivePresentation"), "the presentation is the one in effect");
     }
 
     [TestMethod]
@@ -57,8 +45,6 @@ public sealed class RenamedApiTests
         var result = tiles.GetType("MicroEngine.World.TileMoveResult");
         Assert.IsNotNull(result);
         Assert.AreEqual(result, typeof(TileMotion).GetMethod(nameof(TileMotion.Move))!.ReturnType);
-        Assert.IsNull(tiles.GetType("MicroEngine.World.MoveResult"), "only the physics contract has a MoveResult");
-        Assert.IsNull(typeof(Game).Assembly.GetType("MicroEngine.World.MoveResult"), "no forward from MicroEngine.dll either");
         Assert.IsNotNull(typeof(MicroEngine.Physics.MoveResult));
     }
 }

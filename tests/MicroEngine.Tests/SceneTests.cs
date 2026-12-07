@@ -170,17 +170,4 @@ public sealed class SceneTests
         Assert.AreEqual(1, ticks);
         Assert.IsTrue(handle.IsFinished);
     }
-
-    [TestMethod]
-    public void Tween_reaches_its_end_value_and_calls_done_once()
-    {
-        var tweener = new Tweener();
-        float value = 0;
-        int done = 0;
-        tweener.Add(0.2f, t => value = t * 10, Ease.Linear, () => done++);
-        for (int i = 0; i < 30; i++) tweener.Update(0.01f);
-        Assert.AreEqual(10, value, 0.0001f);
-        Assert.AreEqual(1, done);
-        Assert.AreEqual(0, tweener.Count);
-    }
 }

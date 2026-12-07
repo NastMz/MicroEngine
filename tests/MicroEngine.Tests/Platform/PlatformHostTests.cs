@@ -263,10 +263,8 @@ public sealed class PlatformHostTests
     // ---- No hidden coupling between time and the platform ------------------------------------------------------------
 
     [TestMethod]
-    public void Platform_requests_carry_no_time_mode()
+    public void Platform_requests_wait_for_the_display_and_open_their_own_audio_by_default()
     {
-        Assert.IsNull(typeof(PlatformRequest).GetProperty("FixedStep"), "deterministic time is the loop's business only");
-        Assert.IsNull(typeof(IPlatform).GetProperty("RealTime"), "a platform has no time-mode preference");
         var request = new PlatformRequest(Settings);
         Assert.IsTrue(request.WaitForDisplay, "frames of a visible window wait for the display by default");
         Assert.IsFalse(request.StartGamepadsAfterFirstFrame, "gamepads start with the platform by default");

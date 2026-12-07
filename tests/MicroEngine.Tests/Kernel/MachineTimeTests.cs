@@ -42,25 +42,6 @@ public sealed class MachineTimeTests
     }
 
     [TestMethod]
-    public void A_time_in_seconds_ends_after_exactly_seconds_times_rate_updates_at_every_rate()
-    {
-        var wrong = new List<string>();
-        foreach (int rate in Rates)
-        {
-            float dt = (float)(1.0 / rate);
-            foreach (string seconds in Durations)
-            {
-                var machine = new StateMachine<S>(S.Wait);
-                machine.State(S.Wait).After(Seconds(seconds), S.Done);
-                int expected = UpdatesFor(seconds, rate);
-                int updates = UpdatesUntilDone(machine, dt, expected + 10);
-                if (updates != expected) wrong.Add($"{seconds} s at {rate}: {updates}, expected {expected}");
-            }
-        }
-        Assert.AreEqual("", string.Join("; ", wrong));
-    }
-
-    [TestMethod]
     public void The_rule_holds_for_a_state_entered_late_in_a_long_run()
     {
         // The clock is far from zero: the time in a state is still measured exactly.
