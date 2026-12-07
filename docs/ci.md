@@ -460,6 +460,22 @@ What changes when the repository is public (decision: ADR 0014; publication step
 - **The demo store becomes public.** Assets of the `demo-artifacts` prerelease are downloadable by anyone, including
   packages of unreleased commits. They carry the third-party notices; production still serves only releases.
 
+## Measuring time
+
+The repository is public, so runner minutes are free; what a change pays is the time it waits: its run's wall clock
+and the time its jobs wait for a runner, which grows with the jobs every run starts (a public repository gets a fixed
+number of concurrent jobs, fewer on macOS). [ADR 0089](decisions/0089-ci-wall-clock.md) tunes daily CI for that;
+[CI-TIME-1](evaluations/ci-time-1.md) has the measurements and how to repeat them.
+
+```bash
+node .github/scripts/ci-time.mjs --since 2026-11-22 --save runs.json   # fetch the runs and jobs of a window, print the report
+node .github/scripts/ci-time.mjs --data runs.json                      # the report again from saved data
+```
+
+The report gives, per workflow and event, wall clock, queue before the first job and jobs per run; per day, the pull
+request runs' jobs, wall clock and longest job queue; and per job family (callers and runtimes folded together), how
+often it ran, its duration and queue. A family that runs often for seconds after a long queue is a job to fold away.
+
 ## Measuring cost
 
 GitHub bills each job, rounded up to whole minutes, at the runner's rate: Linux $0.006, Windows $0.010, macOS
@@ -546,6 +562,16 @@ extracted, Linux and the browser built; normally cache hits, by `natives key`) a
 gates and the bindings job, which daily CI runs through the planner's `natives` check
 ([Native dependencies](#native-dependencies)); `natives pack` still checks every runtime's `SHA256SUMS` and exports.
 Every job that builds .NET needs it and downloads its artifact `natives-packages` into `artifacts/natives/packages`.
+
+Such a call is normally one job ([ADR 0089](decisions/0089-ci-wall-clock.md)): without gates, the plan job computes one
+key over every runtime's `natives key` and every file a package reads (the `natives/` tree, `Directory.Build.props` and
+`.targets`, `global.json`, the web toolchain) and, when a run already packed exactly that, restores the packages from
+the Actions cache (`natives-packages-<hash>`) and uploads them; no runtime or pack job starts, and the summary says
+"Packages restored". On a miss the runtime jobs and the pack job run as above, and the pack job saves the key (with
+gates too, since the bytes are the same). A caller that also needs the runtimes themselves (`runtimes-artifact`, the
+daily SDK check's Box2D) gets them as one artifact `<prefix>-runtimes` (`<library>/<rid>`), cached under its own key.
+Cold runs neither restore nor save it. Actions caches made on `main` (the nightly validation) are visible to every pull
+request; a pull request's own are visible to its later runs.
 The packages keep the SDK's version while their content changes, so the NuGet caches of those jobs exclude
 `~/.nuget/packages/microengine.native.*`: a restore always takes the packages this run made. `sdk.yml` copies them
 into `sdk-feed`, the feed the SDK checks install from, and `sdk/version.mjs` lists them among the SDK's packages.
@@ -638,6 +664,13 @@ By hand: Actions → natives-watch → Run workflow, with a library and optional
 too: that is how an update is rehearsed without waiting for upstream). Locally the same steps are `natives outdated`,
 `natives update <library> [tag]` and `natives generate <library>`. The driver's watcher is kept because it knows each
 manifest's update policy and needs nothing installed: it is the rehearsal path and the fallback if Renovate is removed.
+
+On a Renovate branch only the libraries whose manifest the branch moves (compared with the default branch) are
+validated, and a push of `natives-watch.yml`'s own commit ("Moved by natives-watch.yml") starts nothing: the run that
+pushed it validated it. Daily CI recognizes Renovate's own commit by its diff (a manifest whose `tag` moved and whose
+`commit` did not, step **Pending native pins** of Plan): it runs no check on it and **CI result** fails with that reason
+until the completed pin arrives, since every check would build the old library under the new tag
+([ADR 0089](decisions/0089-ci-wall-clock.md)).
 
 Pushes and pull requests made with the workflow's own token start no workflow, so after `natives-watch.yml` pushes
 to a branch, daily CI (and the required **CI result**) runs on it only once someone pushes to it or closes and

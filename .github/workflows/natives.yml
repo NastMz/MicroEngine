@@ -28,6 +28,9 @@
 # With `gates` off (the .NET jobs of checks.yml, sdk.yml and platforms.yml, which restore SDL from these packages), the
 # runtimes are only made (cache hits, normally) and packed: no Verify step and no bindings job; `natives pack` still
 # checks every runtime's SHA256SUMS and exports.
+# Such a call whose runtimes and package inputs are unchanged since a run that packed them is one job: the plan job
+# restores the packages (and, with runtimes-artifact, the runtimes) from the Actions cache and nothing else starts
+# (ADR 0089, docs/ci.md "SDL packages").
 # Nothing here publishes anything: the artifacts expire and no package is pushed.
 # Actions are pinned by commit (ADR 0084); the comment names the release.
 name: natives
@@ -74,7 +77,7 @@ on:
   workflow_dispatch:
     inputs:
       library:
-        description: One library of natives/ (every library when empty)
+        description: Libraries of natives/, comma-separated (every library when empty)
         type: string
         default: ''
       apple:
