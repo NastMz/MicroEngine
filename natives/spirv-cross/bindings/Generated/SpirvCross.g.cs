@@ -12,7 +12,8 @@ using System.Runtime.InteropServices;
 
 namespace MicroEngine.Native.SpirvCross;
 
-public enum SpvSourceLanguage_
+[NativeTypeName("unsigned int")]
+public enum SpvSourceLanguage_ : uint
 {
     SpvSourceLanguageUnknown = 0,
     SpvSourceLanguageESSL = 1,
@@ -25,7 +26,8 @@ public enum SpvSourceLanguage_
     SpvSourceLanguageMax = 0x7fffffff,
 }
 
-public enum SpvExecutionModel_
+[NativeTypeName("unsigned int")]
+public enum SpvExecutionModel_ : uint
 {
     SpvExecutionModelVertex = 0,
     SpvExecutionModelTessellationControl = 1,
@@ -53,7 +55,8 @@ public enum SpvExecutionModel_
     SpvExecutionModelMax = 0x7fffffff,
 }
 
-public enum SpvAddressingModel_
+[NativeTypeName("unsigned int")]
+public enum SpvAddressingModel_ : uint
 {
     SpvAddressingModelLogical = 0,
     SpvAddressingModelPhysical32 = 1,
@@ -63,7 +66,8 @@ public enum SpvAddressingModel_
     SpvAddressingModelMax = 0x7fffffff,
 }
 
-public enum SpvMemoryModel_
+[NativeTypeName("unsigned int")]
+public enum SpvMemoryModel_ : uint
 {
     SpvMemoryModelSimple = 0,
     SpvMemoryModelGLSL450 = 1,
@@ -73,7 +77,8 @@ public enum SpvMemoryModel_
     SpvMemoryModelMax = 0x7fffffff,
 }
 
-public enum SpvExecutionMode_
+[NativeTypeName("unsigned int")]
+public enum SpvExecutionMode_ : uint
 {
     SpvExecutionModeInvocations = 0,
     SpvExecutionModeSpacingEqual = 1,
@@ -156,7 +161,8 @@ public enum SpvExecutionMode_
     SpvExecutionModeMax = 0x7fffffff,
 }
 
-public enum SpvStorageClass_
+[NativeTypeName("unsigned int")]
+public enum SpvStorageClass_ : uint
 {
     SpvStorageClassUniformConstant = 0,
     SpvStorageClassInput = 1,
@@ -192,7 +198,8 @@ public enum SpvStorageClass_
     SpvStorageClassMax = 0x7fffffff,
 }
 
-public enum SpvDim_
+[NativeTypeName("unsigned int")]
+public enum SpvDim_ : uint
 {
     SpvDim1D = 0,
     SpvDim2D = 1,
@@ -204,7 +211,8 @@ public enum SpvDim_
     SpvDimMax = 0x7fffffff,
 }
 
-public enum SpvSamplerAddressingMode_
+[NativeTypeName("unsigned int")]
+public enum SpvSamplerAddressingMode_ : uint
 {
     SpvSamplerAddressingModeNone = 0,
     SpvSamplerAddressingModeClampToEdge = 1,
@@ -214,14 +222,16 @@ public enum SpvSamplerAddressingMode_
     SpvSamplerAddressingModeMax = 0x7fffffff,
 }
 
-public enum SpvSamplerFilterMode_
+[NativeTypeName("unsigned int")]
+public enum SpvSamplerFilterMode_ : uint
 {
     SpvSamplerFilterModeNearest = 0,
     SpvSamplerFilterModeLinear = 1,
     SpvSamplerFilterModeMax = 0x7fffffff,
 }
 
-public enum SpvImageFormat_
+[NativeTypeName("unsigned int")]
+public enum SpvImageFormat_ : uint
 {
     SpvImageFormatUnknown = 0,
     SpvImageFormatRgba32f = 1,
@@ -268,7 +278,8 @@ public enum SpvImageFormat_
     SpvImageFormatMax = 0x7fffffff,
 }
 
-public enum SpvImageChannelOrder_
+[NativeTypeName("unsigned int")]
+public enum SpvImageChannelOrder_ : uint
 {
     SpvImageChannelOrderR = 0,
     SpvImageChannelOrderA = 1,
@@ -293,7 +304,8 @@ public enum SpvImageChannelOrder_
     SpvImageChannelOrderMax = 0x7fffffff,
 }
 
-public enum SpvImageChannelDataType_
+[NativeTypeName("unsigned int")]
+public enum SpvImageChannelDataType_ : uint
 {
     SpvImageChannelDataTypeSnormInt8 = 0,
     SpvImageChannelDataTypeSnormInt16 = 1,
@@ -315,7 +327,8 @@ public enum SpvImageChannelDataType_
     SpvImageChannelDataTypeMax = 0x7fffffff,
 }
 
-public enum SpvImageOperandsShift_
+[NativeTypeName("unsigned int")]
+public enum SpvImageOperandsShift_ : uint
 {
     SpvImageOperandsBiasShift = 0,
     SpvImageOperandsLodShift = 1,
@@ -340,7 +353,8 @@ public enum SpvImageOperandsShift_
     SpvImageOperandsMax = 0x7fffffff,
 }
 
-public enum SpvImageOperandsMask_
+[NativeTypeName("unsigned int")]
+public enum SpvImageOperandsMask_ : uint
 {
     SpvImageOperandsMaskNone = 0,
     SpvImageOperandsBiasMask = 0x00000001,
@@ -365,7 +379,8 @@ public enum SpvImageOperandsMask_
     SpvImageOperandsOffsetsMask = 0x00010000,
 }
 
-public enum SpvFPFastMathModeShift_
+[NativeTypeName("unsigned int")]
+public enum SpvFPFastMathModeShift_ : uint
 {
     SpvFPFastMathModeNotNaNShift = 0,
     SpvFPFastMathModeNotInfShift = 1,
@@ -377,7 +392,8 @@ public enum SpvFPFastMathModeShift_
     SpvFPFastMathModeMax = 0x7fffffff,
 }
 
-public enum SpvFPFastMathModeMask_
+[NativeTypeName("unsigned int")]
+public enum SpvFPFastMathModeMask_ : uint
 {
     SpvFPFastMathModeMaskNone = 0,
     SpvFPFastMathModeNotNaNMask = 0x00000001,
@@ -389,7 +405,8 @@ public enum SpvFPFastMathModeMask_
     SpvFPFastMathModeAllowReassocINTELMask = 0x00020000,
 }
 
-public enum SpvFPRoundingMode_
+[NativeTypeName("unsigned int")]
+public enum SpvFPRoundingMode_ : uint
 {
     SpvFPRoundingModeRTE = 0,
     SpvFPRoundingModeRTZ = 1,
@@ -398,7 +415,8 @@ public enum SpvFPRoundingMode_
     SpvFPRoundingModeMax = 0x7fffffff,
 }
 
-public enum SpvLinkageType_
+[NativeTypeName("unsigned int")]
+public enum SpvLinkageType_ : uint
 {
     SpvLinkageTypeExport = 0,
     SpvLinkageTypeImport = 1,
@@ -406,7 +424,8 @@ public enum SpvLinkageType_
     SpvLinkageTypeMax = 0x7fffffff,
 }
 
-public enum SpvAccessQualifier_
+[NativeTypeName("unsigned int")]
+public enum SpvAccessQualifier_ : uint
 {
     SpvAccessQualifierReadOnly = 0,
     SpvAccessQualifierWriteOnly = 1,
@@ -414,7 +433,8 @@ public enum SpvAccessQualifier_
     SpvAccessQualifierMax = 0x7fffffff,
 }
 
-public enum SpvFunctionParameterAttribute_
+[NativeTypeName("unsigned int")]
+public enum SpvFunctionParameterAttribute_ : uint
 {
     SpvFunctionParameterAttributeZext = 0,
     SpvFunctionParameterAttributeSext = 1,
@@ -427,7 +447,8 @@ public enum SpvFunctionParameterAttribute_
     SpvFunctionParameterAttributeMax = 0x7fffffff,
 }
 
-public enum SpvDecoration_
+[NativeTypeName("unsigned int")]
+public enum SpvDecoration_ : uint
 {
     SpvDecorationRelaxedPrecision = 0,
     SpvDecorationSpecId = 1,
@@ -546,7 +567,8 @@ public enum SpvDecoration_
     SpvDecorationMax = 0x7fffffff,
 }
 
-public enum SpvBuiltIn_
+[NativeTypeName("unsigned int")]
+public enum SpvBuiltIn_ : uint
 {
     SpvBuiltInPosition = 0,
     SpvBuiltInPointSize = 1,
@@ -677,21 +699,24 @@ public enum SpvBuiltIn_
     SpvBuiltInMax = 0x7fffffff,
 }
 
-public enum SpvSelectionControlShift_
+[NativeTypeName("unsigned int")]
+public enum SpvSelectionControlShift_ : uint
 {
     SpvSelectionControlFlattenShift = 0,
     SpvSelectionControlDontFlattenShift = 1,
     SpvSelectionControlMax = 0x7fffffff,
 }
 
-public enum SpvSelectionControlMask_
+[NativeTypeName("unsigned int")]
+public enum SpvSelectionControlMask_ : uint
 {
     SpvSelectionControlMaskNone = 0,
     SpvSelectionControlFlattenMask = 0x00000001,
     SpvSelectionControlDontFlattenMask = 0x00000002,
 }
 
-public enum SpvLoopControlShift_
+[NativeTypeName("unsigned int")]
+public enum SpvLoopControlShift_ : uint
 {
     SpvLoopControlUnrollShift = 0,
     SpvLoopControlDontUnrollShift = 1,
@@ -713,7 +738,8 @@ public enum SpvLoopControlShift_
     SpvLoopControlMax = 0x7fffffff,
 }
 
-public enum SpvLoopControlMask_
+[NativeTypeName("unsigned int")]
+public enum SpvLoopControlMask_ : uint
 {
     SpvLoopControlMaskNone = 0,
     SpvLoopControlUnrollMask = 0x00000001,
@@ -735,7 +761,8 @@ public enum SpvLoopControlMask_
     SpvLoopControlNoFusionINTELMask = 0x00800000,
 }
 
-public enum SpvFunctionControlShift_
+[NativeTypeName("unsigned int")]
+public enum SpvFunctionControlShift_ : uint
 {
     SpvFunctionControlInlineShift = 0,
     SpvFunctionControlDontInlineShift = 1,
@@ -745,7 +772,8 @@ public enum SpvFunctionControlShift_
     SpvFunctionControlMax = 0x7fffffff,
 }
 
-public enum SpvFunctionControlMask_
+[NativeTypeName("unsigned int")]
+public enum SpvFunctionControlMask_ : uint
 {
     SpvFunctionControlMaskNone = 0,
     SpvFunctionControlInlineMask = 0x00000001,
@@ -755,7 +783,8 @@ public enum SpvFunctionControlMask_
     SpvFunctionControlOptNoneINTELMask = 0x00010000,
 }
 
-public enum SpvMemorySemanticsShift_
+[NativeTypeName("unsigned int")]
+public enum SpvMemorySemanticsShift_ : uint
 {
     SpvMemorySemanticsAcquireShift = 1,
     SpvMemorySemanticsReleaseShift = 2,
@@ -777,7 +806,8 @@ public enum SpvMemorySemanticsShift_
     SpvMemorySemanticsMax = 0x7fffffff,
 }
 
-public enum SpvMemorySemanticsMask_
+[NativeTypeName("unsigned int")]
+public enum SpvMemorySemanticsMask_ : uint
 {
     SpvMemorySemanticsMaskNone = 0,
     SpvMemorySemanticsAcquireMask = 0x00000002,
@@ -799,7 +829,8 @@ public enum SpvMemorySemanticsMask_
     SpvMemorySemanticsVolatileMask = 0x00008000,
 }
 
-public enum SpvMemoryAccessShift_
+[NativeTypeName("unsigned int")]
+public enum SpvMemoryAccessShift_ : uint
 {
     SpvMemoryAccessVolatileShift = 0,
     SpvMemoryAccessAlignedShift = 1,
@@ -815,7 +846,8 @@ public enum SpvMemoryAccessShift_
     SpvMemoryAccessMax = 0x7fffffff,
 }
 
-public enum SpvMemoryAccessMask_
+[NativeTypeName("unsigned int")]
+public enum SpvMemoryAccessMask_ : uint
 {
     SpvMemoryAccessMaskNone = 0,
     SpvMemoryAccessVolatileMask = 0x00000001,
@@ -831,7 +863,8 @@ public enum SpvMemoryAccessMask_
     SpvMemoryAccessNoAliasINTELMaskMask = 0x00020000,
 }
 
-public enum SpvScope_
+[NativeTypeName("unsigned int")]
+public enum SpvScope_ : uint
 {
     SpvScopeCrossDevice = 0,
     SpvScopeDevice = 1,
@@ -844,7 +877,8 @@ public enum SpvScope_
     SpvScopeMax = 0x7fffffff,
 }
 
-public enum SpvGroupOperation_
+[NativeTypeName("unsigned int")]
+public enum SpvGroupOperation_ : uint
 {
     SpvGroupOperationReduce = 0,
     SpvGroupOperationInclusiveScan = 1,
@@ -856,7 +890,8 @@ public enum SpvGroupOperation_
     SpvGroupOperationMax = 0x7fffffff,
 }
 
-public enum SpvKernelEnqueueFlags_
+[NativeTypeName("unsigned int")]
+public enum SpvKernelEnqueueFlags_ : uint
 {
     SpvKernelEnqueueFlagsNoWait = 0,
     SpvKernelEnqueueFlagsWaitKernel = 1,
@@ -864,19 +899,22 @@ public enum SpvKernelEnqueueFlags_
     SpvKernelEnqueueFlagsMax = 0x7fffffff,
 }
 
-public enum SpvKernelProfilingInfoShift_
+[NativeTypeName("unsigned int")]
+public enum SpvKernelProfilingInfoShift_ : uint
 {
     SpvKernelProfilingInfoCmdExecTimeShift = 0,
     SpvKernelProfilingInfoMax = 0x7fffffff,
 }
 
-public enum SpvKernelProfilingInfoMask_
+[NativeTypeName("unsigned int")]
+public enum SpvKernelProfilingInfoMask_ : uint
 {
     SpvKernelProfilingInfoMaskNone = 0,
     SpvKernelProfilingInfoCmdExecTimeMask = 0x00000001,
 }
 
-public enum SpvCapability_
+[NativeTypeName("unsigned int")]
+public enum SpvCapability_ : uint
 {
     SpvCapabilityMatrix = 0,
     SpvCapabilityShader = 1,
@@ -1109,7 +1147,8 @@ public enum SpvCapability_
     SpvCapabilityMax = 0x7fffffff,
 }
 
-public enum SpvRayFlagsShift_
+[NativeTypeName("unsigned int")]
+public enum SpvRayFlagsShift_ : uint
 {
     SpvRayFlagsOpaqueKHRShift = 0,
     SpvRayFlagsNoOpaqueKHRShift = 1,
@@ -1124,7 +1163,8 @@ public enum SpvRayFlagsShift_
     SpvRayFlagsMax = 0x7fffffff,
 }
 
-public enum SpvRayFlagsMask_
+[NativeTypeName("unsigned int")]
+public enum SpvRayFlagsMask_ : uint
 {
     SpvRayFlagsMaskNone = 0,
     SpvRayFlagsOpaqueKHRMask = 0x00000001,
@@ -1139,14 +1179,16 @@ public enum SpvRayFlagsMask_
     SpvRayFlagsSkipAABBsKHRMask = 0x00000200,
 }
 
-public enum SpvRayQueryIntersection_
+[NativeTypeName("unsigned int")]
+public enum SpvRayQueryIntersection_ : uint
 {
     SpvRayQueryIntersectionRayQueryCandidateIntersectionKHR = 0,
     SpvRayQueryIntersectionRayQueryCommittedIntersectionKHR = 1,
     SpvRayQueryIntersectionMax = 0x7fffffff,
 }
 
-public enum SpvRayQueryCommittedIntersectionType_
+[NativeTypeName("unsigned int")]
+public enum SpvRayQueryCommittedIntersectionType_ : uint
 {
     SpvRayQueryCommittedIntersectionTypeRayQueryCommittedIntersectionNoneKHR = 0,
     SpvRayQueryCommittedIntersectionTypeRayQueryCommittedIntersectionTriangleKHR = 1,
@@ -1154,14 +1196,16 @@ public enum SpvRayQueryCommittedIntersectionType_
     SpvRayQueryCommittedIntersectionTypeMax = 0x7fffffff,
 }
 
-public enum SpvRayQueryCandidateIntersectionType_
+[NativeTypeName("unsigned int")]
+public enum SpvRayQueryCandidateIntersectionType_ : uint
 {
     SpvRayQueryCandidateIntersectionTypeRayQueryCandidateIntersectionTriangleKHR = 0,
     SpvRayQueryCandidateIntersectionTypeRayQueryCandidateIntersectionAABBKHR = 1,
     SpvRayQueryCandidateIntersectionTypeMax = 0x7fffffff,
 }
 
-public enum SpvFragmentShadingRateShift_
+[NativeTypeName("unsigned int")]
+public enum SpvFragmentShadingRateShift_ : uint
 {
     SpvFragmentShadingRateVertical2PixelsShift = 0,
     SpvFragmentShadingRateVertical4PixelsShift = 1,
@@ -1170,7 +1214,8 @@ public enum SpvFragmentShadingRateShift_
     SpvFragmentShadingRateMax = 0x7fffffff,
 }
 
-public enum SpvFragmentShadingRateMask_
+[NativeTypeName("unsigned int")]
+public enum SpvFragmentShadingRateMask_ : uint
 {
     SpvFragmentShadingRateMaskNone = 0,
     SpvFragmentShadingRateVertical2PixelsMask = 0x00000001,
@@ -1179,21 +1224,24 @@ public enum SpvFragmentShadingRateMask_
     SpvFragmentShadingRateHorizontal4PixelsMask = 0x00000008,
 }
 
-public enum SpvFPDenormMode_
+[NativeTypeName("unsigned int")]
+public enum SpvFPDenormMode_ : uint
 {
     SpvFPDenormModePreserve = 0,
     SpvFPDenormModeFlushToZero = 1,
     SpvFPDenormModeMax = 0x7fffffff,
 }
 
-public enum SpvFPOperationMode_
+[NativeTypeName("unsigned int")]
+public enum SpvFPOperationMode_ : uint
 {
     SpvFPOperationModeIEEE = 0,
     SpvFPOperationModeALT = 1,
     SpvFPOperationModeMax = 0x7fffffff,
 }
 
-public enum SpvQuantizationModes_
+[NativeTypeName("unsigned int")]
+public enum SpvQuantizationModes_ : uint
 {
     SpvQuantizationModesTRN = 0,
     SpvQuantizationModesTRN_ZERO = 1,
@@ -1206,7 +1254,8 @@ public enum SpvQuantizationModes_
     SpvQuantizationModesMax = 0x7fffffff,
 }
 
-public enum SpvOverflowModes_
+[NativeTypeName("unsigned int")]
+public enum SpvOverflowModes_ : uint
 {
     SpvOverflowModesWRAP = 0,
     SpvOverflowModesSAT = 1,
@@ -1215,14 +1264,16 @@ public enum SpvOverflowModes_
     SpvOverflowModesMax = 0x7fffffff,
 }
 
-public enum SpvPackedVectorFormat_
+[NativeTypeName("unsigned int")]
+public enum SpvPackedVectorFormat_ : uint
 {
     SpvPackedVectorFormatPackedVectorFormat4x8Bit = 0,
     SpvPackedVectorFormatPackedVectorFormat4x8BitKHR = 0,
     SpvPackedVectorFormatMax = 0x7fffffff,
 }
 
-public enum SpvOp_
+[NativeTypeName("unsigned int")]
+public enum SpvOp_ : uint
 {
     SpvOpNop = 0,
     SpvOpUndef = 1,
@@ -2020,14 +2071,16 @@ public enum spvc_result
     SPVC_ERROR_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_capture_mode
+[NativeTypeName("unsigned int")]
+public enum spvc_capture_mode : uint
 {
     SPVC_CAPTURE_MODE_COPY = 0,
     SPVC_CAPTURE_MODE_TAKE_OWNERSHIP = 1,
     SPVC_CAPTURE_MODE_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_backend
+[NativeTypeName("unsigned int")]
+public enum spvc_backend : uint
 {
     SPVC_BACKEND_NONE = 0,
     SPVC_BACKEND_GLSL = 1,
@@ -2038,7 +2091,8 @@ public enum spvc_backend
     SPVC_BACKEND_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_resource_type
+[NativeTypeName("unsigned int")]
+public enum spvc_resource_type : uint
 {
     SPVC_RESOURCE_TYPE_UNKNOWN = 0,
     SPVC_RESOURCE_TYPE_UNIFORM_BUFFER = 1,
@@ -2059,7 +2113,8 @@ public enum spvc_resource_type
     SPVC_RESOURCE_TYPE_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_builtin_resource_type
+[NativeTypeName("unsigned int")]
+public enum spvc_builtin_resource_type : uint
 {
     SPVC_BUILTIN_RESOURCE_TYPE_UNKNOWN = 0,
     SPVC_BUILTIN_RESOURCE_TYPE_STAGE_INPUT = 1,
@@ -2067,7 +2122,8 @@ public enum spvc_builtin_resource_type
     SPVC_BUILTIN_RESOURCE_TYPE_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_basetype
+[NativeTypeName("unsigned int")]
+public enum spvc_basetype : uint
 {
     SPVC_BASETYPE_UNKNOWN = 0,
     SPVC_BASETYPE_VOID = 1,
@@ -2092,14 +2148,16 @@ public enum spvc_basetype
     SPVC_BASETYPE_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_platform
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_platform : uint
 {
     SPVC_MSL_PLATFORM_IOS = 0,
     SPVC_MSL_PLATFORM_MACOS = 1,
     SPVC_MSL_PLATFORM_MAX_INT = 0x7fffffff,
 }
 
-public enum spvc_msl_index_type
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_index_type : uint
 {
     SPVC_MSL_INDEX_TYPE_NONE = 0,
     SPVC_MSL_INDEX_TYPE_UINT16 = 1,
@@ -2107,7 +2165,8 @@ public enum spvc_msl_index_type
     SPVC_MSL_INDEX_TYPE_MAX_INT = 0x7fffffff,
 }
 
-public enum spvc_msl_shader_variable_format
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_shader_variable_format : uint
 {
     SPVC_MSL_SHADER_VARIABLE_FORMAT_OTHER = 0,
     SPVC_MSL_SHADER_VARIABLE_FORMAT_UINT8 = 1,
@@ -2155,7 +2214,8 @@ public partial struct spvc_msl_shader_interface_var
     public uint vecsize;
 }
 
-public enum spvc_msl_shader_variable_rate
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_shader_variable_rate : uint
 {
     SPVC_MSL_SHADER_VARIABLE_RATE_PER_VERTEX = 0,
     SPVC_MSL_SHADER_VARIABLE_RATE_PER_PRIMITIVE = 1,
@@ -2209,21 +2269,24 @@ public partial struct spvc_msl_resource_binding_2
     public uint msl_sampler;
 }
 
-public enum spvc_msl_sampler_coord
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_coord : uint
 {
     SPVC_MSL_SAMPLER_COORD_NORMALIZED = 0,
     SPVC_MSL_SAMPLER_COORD_PIXEL = 1,
     SPVC_MSL_SAMPLER_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_filter
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_filter : uint
 {
     SPVC_MSL_SAMPLER_FILTER_NEAREST = 0,
     SPVC_MSL_SAMPLER_FILTER_LINEAR = 1,
     SPVC_MSL_SAMPLER_FILTER_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_mip_filter
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_mip_filter : uint
 {
     SPVC_MSL_SAMPLER_MIP_FILTER_NONE = 0,
     SPVC_MSL_SAMPLER_MIP_FILTER_NEAREST = 1,
@@ -2231,7 +2294,8 @@ public enum spvc_msl_sampler_mip_filter
     SPVC_MSL_SAMPLER_MIP_FILTER_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_address
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_address : uint
 {
     SPVC_MSL_SAMPLER_ADDRESS_CLAMP_TO_ZERO = 0,
     SPVC_MSL_SAMPLER_ADDRESS_CLAMP_TO_EDGE = 1,
@@ -2241,7 +2305,8 @@ public enum spvc_msl_sampler_address
     SPVC_MSL_SAMPLER_ADDRESS_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_compare_func
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_compare_func : uint
 {
     SPVC_MSL_SAMPLER_COMPARE_FUNC_NEVER = 0,
     SPVC_MSL_SAMPLER_COMPARE_FUNC_LESS = 1,
@@ -2254,7 +2319,8 @@ public enum spvc_msl_sampler_compare_func
     SPVC_MSL_SAMPLER_COMPARE_FUNC_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_border_color
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_border_color : uint
 {
     SPVC_MSL_SAMPLER_BORDER_COLOR_TRANSPARENT_BLACK = 0,
     SPVC_MSL_SAMPLER_BORDER_COLOR_OPAQUE_BLACK = 1,
@@ -2262,7 +2328,8 @@ public enum spvc_msl_sampler_border_color
     SPVC_MSL_SAMPLER_BORDER_COLOR_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_format_resolution
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_format_resolution : uint
 {
     SPVC_MSL_FORMAT_RESOLUTION_444 = 0,
     SPVC_MSL_FORMAT_RESOLUTION_422,
@@ -2270,14 +2337,16 @@ public enum spvc_msl_format_resolution
     SPVC_MSL_FORMAT_RESOLUTION_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_chroma_location
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_chroma_location : uint
 {
     SPVC_MSL_CHROMA_LOCATION_COSITED_EVEN = 0,
     SPVC_MSL_CHROMA_LOCATION_MIDPOINT,
     SPVC_MSL_CHROMA_LOCATION_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_component_swizzle
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_component_swizzle : uint
 {
     SPVC_MSL_COMPONENT_SWIZZLE_IDENTITY = 0,
     SPVC_MSL_COMPONENT_SWIZZLE_ZERO,
@@ -2289,7 +2358,8 @@ public enum spvc_msl_component_swizzle
     SPVC_MSL_COMPONENT_SWIZZLE_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_ycbcr_model_conversion
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_ycbcr_model_conversion : uint
 {
     SPVC_MSL_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY = 0,
     SPVC_MSL_SAMPLER_YCBCR_MODEL_CONVERSION_YCBCR_IDENTITY,
@@ -2299,7 +2369,8 @@ public enum spvc_msl_sampler_ycbcr_model_conversion
     SPVC_MSL_SAMPLER_YCBCR_MODEL_CONVERSION_INT_MAX = 0x7fffffff,
 }
 
-public enum spvc_msl_sampler_ycbcr_range
+[NativeTypeName("unsigned int")]
+public enum spvc_msl_sampler_ycbcr_range : uint
 {
     SPVC_MSL_SAMPLER_YCBCR_RANGE_ITU_FULL = 0,
     SPVC_MSL_SAMPLER_YCBCR_RANGE_ITU_NARROW,
@@ -2349,7 +2420,8 @@ public partial struct spvc_msl_sampler_ycbcr_conversion
     }
 }
 
-public enum spvc_hlsl_binding_flag_bits
+[NativeTypeName("unsigned int")]
+public enum spvc_hlsl_binding_flag_bits : uint
 {
     SPVC_HLSL_BINDING_AUTO_NONE_BIT = 0,
     SPVC_HLSL_BINDING_AUTO_PUSH_CONSTANT_BIT = 1 << 0,
@@ -2382,7 +2454,8 @@ public partial struct spvc_hlsl_resource_binding
     public spvc_hlsl_resource_binding_mapping sampler;
 }
 
-public enum spvc_compiler_option
+[NativeTypeName("unsigned int")]
+public enum spvc_compiler_option : uint
 {
     SPVC_COMPILER_OPTION_UNKNOWN = 0,
     SPVC_COMPILER_OPTION_FORCE_TEMPORARY = 1 | 0x1000000,

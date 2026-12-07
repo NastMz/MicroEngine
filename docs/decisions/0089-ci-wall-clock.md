@@ -14,8 +14,8 @@ runtime, almost always to restore a cached runtime: on 2026-12-06, 64 % of the p
 pull request runs started 49 jobs (median, up to 130), and jobs waited up to an hour for a runner. A daily SDK check
 also ran the whole Box2D check (18 jobs) again, and a Renovate bump of one library validated every library, twice.
 
-The macOS runners are the narrowest queue. DXC (an LLVM fork) is built from source for `osx-arm64` and `osx-x64`, 1.5 to
-2 hours each, and a change to its pin was built by every caller at once: three callers (the shader tool packages of
+The macOS runners are the narrowest queue. DXC (an LLVM fork) is built from source for `osx-arm64` and `osx-x64`, and each
+build ran for two hours without finishing; a change to its pin was built by every caller at once: three callers (the shader tool packages of
 `checks.yml` and `sdk.yml`, and the `natives` check), so six cold macOS builds per push against five macOS runners,
 each push cancelling the last. A pull request's caches are invisible to other pull requests, and no run on `main` had
 made the macOS runtimes, so every pull request that needed the tool's packages started those builds again. The builds
@@ -56,7 +56,7 @@ unlimited jobs, so the LLVM build starved the runner.
 ## Alternatives considered
 
 - **The packages cache alone, each caller making its own**: one job per caller on a hit, but on a miss every caller
-  builds the same runtimes at once, which for DXC means hours of macOS runners per caller, and a pull request's cache
+  builds the same runtimes at once, which for DXC means several macOS runners per caller, and a pull request's cache
   never reaches another pull request. Kept for the other callers (validate, platforms, release), which run off hours
   or by hand on `main`'s cache.
 - **Taking DXC's macOS runtimes out of daily CI**: the SDK check verifies that the tool package carries the compilers

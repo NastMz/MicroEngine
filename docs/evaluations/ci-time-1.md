@@ -81,7 +81,7 @@ The branch moves `natives/spirv-cross/native.json`'s tag only. Read. Before this
 ### 3.4 macOS and DXC (SHADERS-XPLAT-1, #281)
 
 #281 made DXC and SPIRV-Cross for macOS (`osx-arm64`, `osx-x64`; DXC from source on the `apple` toolchain, an LLVM fork
-of 1.5 to 2 hours per runtime). Read, from its runs:
+that never finished there before this change, and takes 12 minutes per runtime with it). Read, from its runs:
 
 - Every push needing the tool's packages started DXC's two macOS builds in three callers (`checks.yml`, `sdk.yml` and
   the `natives` check): six cold macOS builds against the five macOS jobs a public repository runs at once, plus the
@@ -97,7 +97,11 @@ of 1.5 to 2 hours per runtime). Read, from its runs:
   the SHADERS-XPLAT-1 session, its log L8).
 
 #281 was merged with an administrator override. `main` therefore carries the macOS DXC recipes without a successful
-build of them; this branch's pull request is the first run to build them with a job count.
+build of them; this branch's pull request is the first run to build them with a job count. Its first run (47737837354)
+built each in 12 minutes (`Natives / dxc osx-x64` and `osx-arm64`; the packages job then restored them), and found two more defects
+#281 had left on `main`: the packer gave the Unix `dxc` executable a `PackagePath` without an extension, which NuGet
+reads as a folder (the package held `native/dxc/dxc`, so the tool's tests found no DXC on Linux), and the committed
+SPIRV-Cross bindings were not what its headers generate. Both are fixed here.
 
 ## 4. Decisions
 

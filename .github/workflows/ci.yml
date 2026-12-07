@@ -201,7 +201,7 @@ jobs:
 
   # SDL's, DXC's and SPIRV-Cross's packages for every caller of this run (ADR 0089): one natives.yml call per set, after
   # the natives check when it runs (passed or not), so its runtimes come from the caches that check saved instead of a
-  # second build (DXC takes hours on the macOS runners); one job per set when every runtime is already packed.
+  # second build (DXC is the longest build on the macOS runners); one job per set when every runtime is already packed.
   packages:
     name: Native packages
     needs: [plan, natives]

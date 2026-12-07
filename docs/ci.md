@@ -592,7 +592,7 @@ The `microengine` tool restores its shader compilers the same way (`MicroEngine.
 jobs have a second set, `tools`, one call for both libraries with `apple: true`: the tool carries both for every desktop
 runtime, so the Desktop family is packed only with its macOS runtimes, which are built on macOS runners. Both are built
 from their sources and cached by key, so a run after the first one is cache hits; a new DXC pin builds an LLVM fork on
-four runners, two of them macOS (1.5 to 2 hours each, the longest native build), which is why daily CI makes it once per
+four runners, two of them macOS (about 12 minutes each, the longest native build), which is why daily CI makes it once per
 run, after the `natives` check, and keeps `main`'s cache warm. The driver builds Apple runtimes with Make and as many
 jobs as the runner has processors: with no count Make runs every job at once, and the LLVM build starved the runner
 until it stopped answering. The tool carries the compilers' native files itself, so `sdk.yml` does not copy those
