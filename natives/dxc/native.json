@@ -10,7 +10,7 @@
   "upstream": {
     "repository": "https://github.com/microsoft/DirectXShaderCompiler",
     "version": "1.8.2505.1",
-    "tag": "v1.8.2505.1",
+    "tag": "v1.10.2605.37",
     // The commit Microsoft.Direct3D.DXC 1.8.2505.32 was built from ("dxcoob 1.8.2505.32 (b106a961d)"): the code it
     // writes is the package's, byte for byte, apart from the version string and the hash that covers it.
     "commit": "b106a961d09221b3c5bdb37be45b679257da08b8",
