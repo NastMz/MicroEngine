@@ -39,10 +39,12 @@ flowchart LR
   linux --> windows[.NET Windows]
   linux --> macos[.NET macOS<br/>informative]
   linux --> native[Native Linux]
-  plan --> sdlpkg[SDL packages<br/>cached runtimes]
+  plan --> natives[Natives<br/>changed libraries]
+  natives --> sdlpkg[Native packages<br/>made once, cached]
+  plan --> sdlpkg
   sdlpkg --> linux
-  sdlpkg --> engine[Browser engine<br/>one job per game]
-  plan --> sdk[SDK<br/>Windows, Linux, macOS]
+  sdlpkg --> engine[Browser engine<br/>one job per game and browser]
+  sdlpkg --> sdk[SDK<br/>Windows, Linux, macOS]
   plan --> box2d[Box2D natives<br/>every runtime]
   plan --> site[Site and browsers]
   windows --> deploy[Deploy]
@@ -52,6 +54,7 @@ flowchart LR
   deploy --> result[CI result]
   sdk --> result
   box2d --> result
+  natives --> result
 ```
 
 1. **Plan** runs the planner and release tool tests, checks that every documentation reference names the documented
@@ -64,8 +67,9 @@ flowchart LR
    pass, so a broken change never occupies a Windows runner. **SDK** (`sdk.yml`) runs beside them when a package
    input changed: pack, check, a game made from the packages on Windows, Linux and macOS, and trimmed and NativeAOT
    programs published and run on Linux ([NativeAOT](#nativeaot)). The **browser engine**
-   suites run beside them too, one job per game the change reaches. Every job that builds .NET starts after **SDL
-   packages** ([SDL packages](#sdl-packages), [Browser tests](#browser-tests)). **Box2D**
+   suites run beside them too, one job per game the change reaches and browser. Every job that builds .NET, the SDK
+   check's included, starts after **Native packages**, which `ci.yml` makes once per run, after the `natives` check
+   when that runs ([SDL packages](#sdl-packages), [Browser tests](#browser-tests)). **Box2D**
    (`box2d.yml`) runs beside them when Box2D's natives, the physics or what it builds on changed
    ([Box2D natives](#box2d-natives)).
 3. **Deploy**: a protected preview for pull requests that change the site; production for pushes to
@@ -125,8 +129,8 @@ WebAssembly and played ([Demo packages](#demo-packages)).
   plays, restarts and exits each demo; `touch` checks the touch panels. They run on the packages the site uses
   (each game's current one when stored, else the released one); a release runs all three on exactly the packages it
   publishes.
-- **Browser engine** (`web/tests/run.mjs`, [Browser tests](#browser-tests)): one job per game, on a development
-  package built in the job. It plays the games whose own folders changed when every change that needs it
+- **Browser engine** (`web/tests/run.mjs`, [Browser tests](#browser-tests)): one job per game and browser (Chrome
+  with the emulated phones and the measurements, Firefox), on a development package built in the job. It plays the games whose own folders changed when every change that needs it
   is a game's; any other input (the engine, the raylib and SDL backends, SDL for the web, the web host and build, the
   suites, an unknown path) plays all four. A change to the desktop launcher alone (`src/MicroEngine.Desktop`) does
   not run it, although its assembly ships in the web packages (so it changes their keys).
@@ -267,7 +271,7 @@ cannot start.
 
 | Workflow | When | What |
 | --- | --- | --- |
-| `sdk.yml` | called by daily CI when a package input changed (the `sdk` check, with evidence, required through **CI result**), by validate, by `sdk-release.yml`, or by hand | makes, verifies and tests the Box2D natives (`box2d.yml`: every runtime for a release, the backend's tests and determinism check on every runtime that runs them) and packs every SDK package (`MicroEngine.Physics.Box2D` with those natives, and SDL's packages from `natives.yml` copied into the same feed), checks them (`sdk/tests/packages.mjs`), then on Windows, Linux and macOS installs the tool and template from that feed into a folder outside the repository and creates, builds, runs and packages a game (`sdk/tests/external.mjs`); beside it, publishes trimmed and NativeAOT programs from the feed and runs them (`sdk/tests/trimmed.mjs`, [NativeAOT](#nativeaot)) |
+| `sdk.yml` | called by daily CI when a package input changed (the `sdk` check, with evidence, required through **CI result**), by validate, by `sdk-release.yml`, or by hand | makes, verifies and tests the Box2D natives (`box2d.yml`: every runtime for a release, the backend's tests and determinism check on every runtime that runs them; daily CI takes the same runtimes without repeating the Box2D check) and packs every SDK package (`MicroEngine.Physics.Box2D` with those natives, and SDL's packages from `natives.yml` copied into the same feed), checks them (`sdk/tests/packages.mjs`), then on Windows, Linux and macOS installs the tool and template from that feed into a folder outside the repository and creates, builds, runs and packages a game (`sdk/tests/external.mjs`); beside it, publishes trimmed and NativeAOT programs from the feed and runs them (`sdk/tests/trimmed.mjs`, [NativeAOT](#nativeaot)) |
 | `sdk-release.yml` | after every ci run that passed for a push to `main`; by hand to resume | preflight (`sdk/version.mjs release-plan`) reads nuget.org and the GitHub release `sdk-v<version>`: nothing to do unless `main` documents a version nuget.org lacks; otherwise checks with `sdk.yml`, drafts, waits for the `nuget` environment's approval, pushes exactly the draft's packages with a one-hour Trusted Publishing key (GitHub OIDC), publishes the release, waits for nuget.org and builds a game and the documented samples from it, then deploys the site |
 
 ```mermaid
@@ -556,12 +560,19 @@ The engine restores SDL from MicroEngine's own packages: the bindings `MicroEngi
 `MicroEngine.Native.SDL3.Desktop` and `.Browser`, and `.Android` and `.iOS`, which the phone hosts reference
 ([natives/README.md](../natives/README.md#packages)). Inside the repository they come from the local feed
 `artifacts/natives/packages`, which the natives driver makes; nothing builds .NET without it. So `checks.yml`,
-`sdk.yml` and `platforms.yml` each start with a `natives` job (**SDL packages**) that calls
-[`natives.yml`](../.github/workflows/natives.yml) with `gates: false`: every runtime is made (official artifacts
+`sdk.yml` and `platforms.yml` each start with a `natives` job (**Native packages**), a matrix of two sets that call
+[`natives.yml`](../.github/workflows/natives.yml) with `gates: false`: SDL (`apple: false`) and the `microengine`
+tool's shader compilers (below). For SDL every runtime is made (official artifacts
 extracted, Linux and the browser built; normally cache hits, by `natives key`) and packed, without the validation
 gates and the bindings job, which daily CI runs through the planner's `natives` check
 ([Native dependencies](#native-dependencies)); `natives pack` still checks every runtime's `SHA256SUMS` and exports.
-Every job that builds .NET needs it and downloads its artifact `natives-packages` into `artifacts/natives/packages`.
+Every job that builds .NET needs it and downloads its artifacts `<prefix>-*-packages` into
+`artifacts/natives/packages`. In daily CI `ci.yml` makes them once (job **Native packages**, artifacts
+`ci-natives-*-packages`) and passes them to `checks.yml` and `sdk.yml` (input `packages`), whose own `natives` jobs are
+then skipped; it starts after the `natives` check when that runs, so the runtimes come from the caches the check just
+saved instead of a second build. It runs on every push to `main` too, even when evidence skips every check, so
+`main`'s Actions cache, which every pull request reads, holds the packages of the current pins
+([ADR 0089](decisions/0089-ci-wall-clock.md)). If it fails, the checks that need it do not run and **CI result** fails.
 
 Such a call is normally one job ([ADR 0089](decisions/0089-ci-wall-clock.md)): without gates, the plan job computes one
 key over every runtime's `natives key` and every file a package reads (the `natives/` tree, `Directory.Build.props` and
@@ -570,20 +581,22 @@ the Actions cache (`natives-packages-<hash>`) and uploads them; no runtime or pa
 "Packages restored". On a miss the runtime jobs and the pack job run as above, and the pack job saves the key (with
 gates too, since the bytes are the same). A caller that also needs the runtimes themselves (`runtimes-artifact`, the
 daily SDK check's Box2D) gets them as one artifact `<prefix>-runtimes` (`<library>/<rid>`), cached under its own key.
-Cold runs neither restore nor save it. Actions caches made on `main` (the nightly validation) are visible to every pull
-request; a pull request's own are visible to its later runs.
+Cold runs neither restore nor save it. Actions caches made on `main` (its pushes and the nightly validation) are
+visible to every pull request; a pull request's own are visible only to its later runs, never to another pull request.
 The packages keep the SDK's version while their content changes, so the NuGet caches of those jobs exclude
 `~/.nuget/packages/microengine.native.*`: a restore always takes the packages this run made. `sdk.yml` copies them
 into `sdk-feed`, the feed the SDK checks install from, and `sdk/version.mjs` lists them among the SDK's packages.
 
 The `microengine` tool restores its shader compilers the same way (`MicroEngine.Native.Dxc.Desktop` and
-`MicroEngine.Native.SpirvCross.Desktop`, from `natives/dxc` and `natives/spirv-cross`, ADR 0087), so the same three
-workflows have a second job, **shader-tools**, a matrix that calls `natives.yml` once per library (`dxc`,
-`spirv-cross`) with `apple: true`: the tool carries both for every desktop runtime, so the Desktop family is packed
-only with its macOS runtimes, which are built on macOS runners. Both are built from their sources and cached by key,
-so a run after the first one is cache hits; a new DXC pin builds an LLVM fork on three runners, the longest native
-build. The jobs that build .NET need both jobs and download every `<prefix>-*-packages` artifact into the feed. The
-tool carries the compilers' native files itself, so `sdk.yml` does not copy those packages into `sdk-feed`.
+`MicroEngine.Native.SpirvCross.Desktop`, from `natives/dxc` and `natives/spirv-cross`, ADR 0087), so the same `natives`
+jobs have a second set, `tools`, one call for both libraries with `apple: true`: the tool carries both for every desktop
+runtime, so the Desktop family is packed only with its macOS runtimes, which are built on macOS runners. Both are built
+from their sources and cached by key, so a run after the first one is cache hits; a new DXC pin builds an LLVM fork on
+four runners, two of them macOS (1.5 to 2 hours each, the longest native build), which is why daily CI makes it once per
+run, after the `natives` check, and keeps `main`'s cache warm. Its macOS recipes link one target at a time and compile
+no more targets than it has cores (`LLVM_PARALLEL_LINK_JOBS`, `LLVM_PARALLEL_COMPILE_JOBS`): with Ninja's default (cores
+plus two) and parallel links the runner ran out of memory and stopped answering. The tool carries the compilers' native
+files itself, so `sdk.yml` does not copy those packages into `sdk-feed`.
 
 ### Box2D natives
 
@@ -595,7 +608,10 @@ identifier. [`box2d.yml`](../.github/workflows/box2d.yml) runs `natives.yml` for
 tests and package check. Daily CI calls it when the planner's `box2d` check is needed ([What runs for a
 change](#what-runs-for-a-change)); `sdk.yml` calls it before it packs, so the package a release publishes (ADR 0051)
 holds only natives whose gates, tests and determinism check passed (artifacts `sdk-box2d-natives-box2d-<rid>`, since
-one ci run can call both and artifact names are unique per run); full validation runs it through its SDK check; it
+one run can call both and artifact names are unique per run); full validation runs it through its SDK check. Daily
+CI's SDK check (`daily`) does not repeat it: it takes Box2D's runtimes from `natives.yml` without gates
+(`runtimes-artifact`, one job when cached, artifact `sdk-box2d-runtimes`), since the Box2D check runs, with its own
+evidence, whenever Box2D's inputs change ([ADR 0089](decisions/0089-ci-wall-clock.md)); it
 can also be started by hand (Actions → box2d). Nothing in it publishes: its package stays a workflow artifact and the
 artifacts expire. A change to Box2D's manifest or layer, the backend or the substitution sample also runs the SDK
 check.
@@ -618,11 +634,14 @@ Native libraries consumed from their upstream projects are described as data, on
 (`natives/<library>/native.json`, [natives/README.md](../natives/README.md), ADR 0084), and made by one driver
 (`natives/MicroEngine.Natives`), the program developers run locally the same way. [`natives.yml`](../.github/workflows/natives.yml)
 runs it for every runtime of every manifest, each on the runner its toolchain names (`natives/toolchains.json`
-`runners`). Daily CI calls it when the planner's `natives` check is needed; full validation runs it every night;
+`runners`). Daily CI calls it when the planner's `natives` check is needed, for the libraries the change reaches
+(`changes.mjs` `natives_libraries`: the libraries whose folders changed, or all of them for the toolchains, the
+driver, the shared headers, the web toolchain, daily CI itself or an unknown path; the evidence key includes them);
+full validation runs it every night;
 `box2d.yml` calls it for Box2D alone ([Box2D natives](#box2d-natives)); it can also be started by hand (Actions →
 natives). Nothing in it publishes: the packages stay a workflow artifact and the artifacts expire. The Box2D package
 ships Box2D's natives, and the engine restores SDL from these packages ([SDL packages](#sdl-packages)): the jobs that
-only need SDL's packages call it with `library: sdl`, the `gates` input off (no validation gates, no bindings job) and a
+only need packages call it with `library` naming theirs (a comma-separated list), the `gates` input off (no validation gates, no bindings job) and a
 prefix of their own, so their artifact (`<prefix>-packages`) never collides with daily CI's. Runtimes compiled for Apple
 run only when macOS runners are on (`MACOS_RUNNERS`); otherwise they are listed as not made and their families are not
 packed.

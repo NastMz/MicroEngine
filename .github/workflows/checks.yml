@@ -74,6 +74,11 @@ on:
           (web/tests/run.mjs), empty for none'
         type: string
         default: '[]'
+      packages:
+        description: Artifact name pattern of this run whose artifacts already hold SDL's, DXC's and SPIRV-Cross's packages (ci.yml
+          makes them once for every caller); empty to make them here
+        type: string
+        default: ''
     secrets:
       ANDROID_KEYSTORE_BASE64:
         required: false
@@ -93,48 +98,39 @@ env:
   DOTNET_CLI_TELEMETRY_OPTOUT: '1'
 
 jobs:
-  # SDL's packages (natives.yml without its validation gates, which ci.yml runs when natives/ changes): every job
-  # below that builds .NET restores SDL from them. Runtimes are cached by their key, so this is mostly cache hits.
+  # SDL's, DXC's and SPIRV-Cross's packages (natives.yml without its validation gates, which ci.yml runs when natives/
+  # changes), in one call per set: every job below that builds .NET restores SDL and the microengine tool's shader compilers
+  # from them. `microengine shaders` runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every
+  # desktop runtime is made, the macOS ones on macOS runners. When every runtime is cached each set is one job (ADR 0089);
+  # when the caller already made them (input packages), nothing.
   natives:
-    name: SDL packages
+    name: Native packages
     if: >-
-      inputs.dotnet || inputs.windows || inputs.macos || inputs.native || inputs.build != '[]'
-      || inputs.native-packages != '[]' || inputs.web-games != '[]'
-    uses: ./.github/workflows/natives.yml
-    with:
-      ref: ${{ inputs.ref }}
-      gates: false
-      library: sdl
-      apple: false
-      prefix: checks-sdl
-
-  # The packages of the microengine tool's shader compilers (natives/dxc, natives/spirv-cross): `microengine shaders`
-  # runs the DXC and SPIRV-Cross the tool carries for every desktop system, so every desktop runtime is made, the macOS
-  # ones on macOS runners. Built from their sources and cached by their keys, so this is cache hits after the first run.
-  shader-tools:
-    name: ${{ matrix.library }} package
-    if: >-
-      inputs.dotnet || inputs.windows || inputs.macos || inputs.native || inputs.build != '[]'
-      || inputs.native-packages != '[]' || inputs.web-games != '[]'
+      inputs.packages == '' && (inputs.dotnet || inputs.windows || inputs.macos || inputs.native || inputs.build != '[]'
+      || inputs.native-packages != '[]' || inputs.web-games != '[]')
     strategy:
-      fail-fast: false # a failure in one library does not cancel the other's runtimes
+      fail-fast: false # a failure in one set does not cancel the other's runtimes
       matrix:
-        library: [dxc, spirv-cross]
+        # SDL without its Apple runtimes (the packages the engine restores carry none); the microengine tool's shader
+        # compilers with them (the tool ships DXC and SPIRV-Cross for macOS).
+        include:
+          - { set: sdl, library: sdl, apple: false }
+          - { set: tools, library: 'dxc,spirv-cross', apple: true }
     uses: ./.github/workflows/natives.yml
     with:
       ref: ${{ inputs.ref }}
       gates: false
       library: ${{ matrix.library }}
-      apple: true
-      prefix: checks-${{ matrix.library }}
+      apple: ${{ matrix.apple }}
+      prefix: checks-natives-${{ matrix.set }}
 
   # Fast tier: the engine and the four games' tests (headless simulation) on Linux, the cheapest runner. Native tests
   # (a real window, keyboard or sound server) are filtered out here and run in native-linux. Tests that only apply to
   # another system ([OSCondition]) are reported as skipped with their reason in the job summary, not as failures.
   dotnet-linux:
     name: .NET tests (Linux)
-    needs: [natives, shader-tools]
-    if: inputs.dotnet
+    needs: natives
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.natives.result) && inputs.dotnet }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -144,7 +140,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
@@ -184,11 +180,11 @@ jobs:
   # tier that did not run (not needed, or already passed for these inputs) lets a job that is still needed start.
   dotnet-windows:
     name: .NET tests (Windows)
-    needs: [dotnet-linux, natives, shader-tools]
+    needs: [dotnet-linux, natives]
     if: >-
       !cancelled() && inputs.windows
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
-      && needs.natives.result == 'success' && needs.shader-tools.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.natives.result)
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -198,7 +194,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
@@ -232,11 +228,11 @@ jobs:
   # step skips the evidence steps, so a failure never becomes evidence.
   dotnet-macos:
     name: .NET tests (macOS, informative)
-    needs: [dotnet-linux, natives, shader-tools]
+    needs: [dotnet-linux, natives]
     if: >-
       !cancelled() && inputs.macos
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
-      && needs.natives.result == 'success' && needs.shader-tools.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.natives.result)
     runs-on: macos-latest
     continue-on-error: true
     steps:
@@ -247,7 +243,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
@@ -281,11 +277,11 @@ jobs:
   # X server, audio through a virtual PulseAudio sink, and the games' scripted runs compared with each backend's Linux reference.
   native-linux:
     name: Native Linux (SDL and raylib, Xvfb)
-    needs: [dotnet-linux, natives, shader-tools]
+    needs: [dotnet-linux, natives]
     if: >-
       !cancelled() && inputs.native
       && contains(fromJSON('["success", "skipped"]'), needs.dotnet-linux.result)
-      && needs.natives.result == 'success' && needs.shader-tools.result == 'success'
+      && contains(fromJSON('["success", "skipped"]'), needs.natives.result)
     runs-on: ubuntu-latest
     env:
       MICROENGINE_NATIVE_TESTS: '1'
@@ -301,7 +297,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
@@ -394,8 +390,8 @@ jobs:
   # building never publishes a demo: the release's verify job plays exactly these packages before anything is public.
   build-demos:
     name: Build ${{ matrix.game }} (WebAssembly)
-    needs: [natives, shader-tools]
-    if: inputs.build != '[]'
+    needs: natives
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.natives.result) && inputs.build != '[]' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -414,7 +410,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       # The toolchain lives outside the runner's home and the checkout; web/build.sh maps its path to /web-tools in
@@ -443,8 +439,8 @@ jobs:
   # reference) and only then stored under its content key. A stored package is never rebuilt; a release copies it.
   build-native:
     name: Package ${{ matrix.game }} for ${{ matrix.target }}
-    needs: [natives, shader-tools]
-    if: inputs.native-packages != '[]'
+    needs: natives
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.natives.result) && inputs.native-packages != '[]' }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     permissions:
@@ -467,7 +463,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       - uses: actions/setup-dotnet@v4
@@ -563,30 +559,33 @@ jobs:
             dist/linux-distros
           retention-days: 7
 
-  # The browser build's engine for real (web/tests/run.mjs), one job per game: a development package (SDL 3 in
-  # WebAssembly) played in Chrome and Firefox on a virtual X server with a virtual sound server. Loading, starting by a
+  # The browser build's engine for real (web/tests/run.mjs), one job per game and browser (ADR 0089: the two browsers
+  # side by side instead of in turn): a development package (SDL 3 in WebAssembly) played in Chrome or Firefox on a
+  # virtual X server with a virtual sound server. Loading, starting by a
   # gesture, 60 updates per second whatever the page's frame rate, real key events (held, released, shorter than a
   # frame, focus loss, the scripts replayed through the keyboard), saves, the sound level reaching the output, a hidden
   # page's suspension, the games' scripts replayed to their end and twice (byte-identical captures), an emulated
   # gamepad, then touch on emulated phones and tablets (web/tests/mobile.mjs: multi-touch, safe-area insets): any
-  # failure fails the job. Then the same scripts on the SDL desktop build under Mesa, whose captures are compared
-  # byte for byte with the browser's and reported, and the package's size, start-up and frame time
-  # (web/tests/measure.mjs), reported.
+  # failure fails the job (the phones in the Chrome job). Then the same scripts on the SDL desktop build under Mesa,
+  # whose captures are compared byte for byte with the browser's and reported, and (Chrome) the package's size,
+  # start-up and frame time (web/tests/measure.mjs), reported.
   browser-engine:
-    name: Browser engine ${{ matrix.game }}
-    needs: [natives, shader-tools]
-    if: inputs.web-games != '[]'
+    name: Browser engine ${{ matrix.game }} (${{ matrix.browser }})
+    needs: natives
+    if: ${{ !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.natives.result) && inputs.web-games != '[]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix:
         game: ${{ fromJSON(inputs.web-games) }}
+        browser: [chrome, firefox]
     defaults:
       run:
         shell: bash # with pipefail, so `| tee` keeps a failure
     env:
       GAME: ${{ matrix.game }}
+      BROWSER: ${{ matrix.browser }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -595,7 +594,7 @@ jobs:
       # restores them from.
       - uses: actions/download-artifact@v4
         with:
-          pattern: checks-*-packages
+          pattern: ${{ inputs.packages || 'checks-natives-*-packages' }}
           merge-multiple: true
           path: artifacts/natives/packages
       - name: Toolchain folder
@@ -621,6 +620,7 @@ jobs:
           key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/*.props', '**/*.targets', 'global.json', 'NuGet.config') }}
       - name: Virtual display and sound server
         run: |
+          { echo "### Browser engine: $GAME ($BROWSER)"; echo; } >> "$GITHUB_STEP_SUMMARY"
           sudo apt-get update -q
           sudo apt-get install -y --no-install-recommends xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri pulseaudio pulseaudio-utils openbox
           export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$RUNNER_TEMP/xdg}"
@@ -636,20 +636,20 @@ jobs:
       - name: Desktop build (the frames to compare with)
         run: dotnet build "games/$GAME/$GAME.csproj" -c Release
       - name: Chrome suites
+        if: matrix.browser == 'chrome'
         env:
           CHROME_PATH: /usr/bin/google-chrome
           # A headed Chrome refuses WebGL on Mesa's software GPU unless told otherwise; with this it draws with
           # llvmpipe, the renderer of the desktop build it is compared with.
           CHROME_FLAGS: --ignore-gpu-blocklist
         run: |
-          { echo "### Browser engine: $GAME"; echo; } >> "$GITHUB_STEP_SUMMARY"
           status=0
           xvfb-run -a -s "-screen 0 1920x1080x24" node web/tests/run.mjs platform scripts repeat keyboard framerate audio gamepad \
             --browsers chrome --games "$GAME" --headed --out web-tests | tee web-tests.log || status=$?
           grep -E '^(==|FAIL|[0-9]+ passed)' web-tests.log | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
       - name: Firefox suites
-        if: ${{ !cancelled() }}
+        if: matrix.browser == 'firefox'
         # Under a window manager, as on a real desktop: from Firefox 160 on, a fullscreen request on X11 waits for the
         # window manager to make the window fullscreen, so on a bare Xvfb it never completes (Firefox 159 completed it).
         run: |
@@ -661,13 +661,13 @@ jobs:
           grep -E '^(==|FAIL|[0-9]+ passed)' web-tests-firefox.log | sed 's/^/- /' >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
       - name: Emulated phones and tablets
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.browser == 'chrome' }}
         env:
           CHROME_PATH: /usr/bin/google-chrome
         # Headless, as the monthly mobile job runs it (platforms.yml); the script writes its table to the summary.
         run: node web/tests/mobile.mjs --games "$GAME" --out web-tests/mobile | tee web-mobile.log
       - name: Size, start-up and frame time (measured, not a gate)
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.browser == 'chrome' }}
         continue-on-error: true
         env:
           CHROME_PATH: /usr/bin/google-chrome
@@ -684,7 +684,7 @@ jobs:
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
-          name: browser-engine-${{ matrix.game }}
+          name: browser-engine-${{ matrix.game }}-${{ matrix.browser }}
           path: |
             web-tests
             web-tests*.log

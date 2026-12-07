@@ -14,6 +14,14 @@ runtime, almost always to restore a cached runtime: on 2026-12-06, 64 % of the p
 pull request runs started 49 jobs (median, up to 130), and jobs waited up to an hour for a runner. A daily SDK check
 also ran the whole Box2D check (18 jobs) again, and a Renovate bump of one library validated every library, twice.
 
+The macOS runners are the narrowest queue. DXC (an LLVM fork) is built from source for `osx-arm64` and `osx-x64`, 1.5 to
+2 hours each, and a change to its pin was built by every caller at once: three callers (the shader tool packages of
+`checks.yml` and `sdk.yml`, and the `natives` check), so six cold macOS builds per push against five macOS runners,
+each push cancelling the last. A pull request's caches are invisible to other pull requests, and no run on `main` had
+made the macOS runtimes, so every pull request that needed the tool's packages started those builds again. The builds
+that did get a runner failed after two hours ("The hosted runner lost communication with the server", three of them in
+ci run 47717265632): Ninja runs cores + 2 jobs by default, and LLVM's compiles and links outgrew the runner's 7 GB.
+
 ## Decision
 
 - **Cached native packages in one job.** A call of `natives.yml` without its gates computes, in its plan job, one key
@@ -22,6 +30,12 @@ also ran the whole Box2D check (18 jobs) again, and a Renovate bump of one libra
   caller asks for them) from the Actions cache and no runtime or pack job starts. Otherwise the jobs run as before and
   the pack job saves the key. Calls with gates (the `natives` and `box2d` checks, validation, releases) and cold
   rebuilds never take this path.
+- **Native packages once per run, and `main` keeps them.** Daily CI makes the packages its jobs restore (SDL without
+  its Apple runtimes; DXC and SPIRV-Cross with them) in one job of `ci.yml`, after the `natives` check when it runs
+  (whose runtime caches it then restores), and passes them to `checks.yml` and `sdk.yml`. The job also runs on every
+  push to `main`, so the Actions cache every pull request reads holds the packages of the current pins.
+- **DXC's macOS recipes link one target at a time and compile no more targets than the runner has cores**
+  (`LLVM_PARALLEL_LINK_JOBS=1`, `LLVM_PARALLEL_COMPILE_JOBS=3`), so the build fits the runner's memory.
 - **The daily SDK check reuses Box2D's natives.** In daily CI `sdk.yml` takes Box2D's runtimes from `natives.yml`
   without gates (one job when cached) instead of running `box2d.yml`; the Box2D check (its gates, tests and determinism
   comparison) runs on its own, with its own evidence, whenever its inputs change. Validation and the SDK release still
@@ -40,9 +54,13 @@ also ran the whole Box2D check (18 jobs) again, and a Renovate bump of one libra
 
 ## Alternatives considered
 
-- **One package job per run, shared by every caller** (the SDL packages made once in `ci.yml` and passed to
-  `checks.yml` and `sdk.yml`): saves one job more per caller, but every other caller (validate, platforms, release)
-  would need the same wiring. The cache makes each call one job without changing the callers.
+- **The packages cache alone, each caller making its own**: one job per caller on a hit, but on a miss every caller
+  builds the same runtimes at once, which for DXC means hours of macOS runners per caller, and a pull request's cache
+  never reaches another pull request. Kept for the other callers (validate, platforms, release), which run off hours
+  or by hand on `main`'s cache.
+- **Taking DXC's macOS runtimes out of daily CI**: the SDK check verifies that the tool package carries the compilers
+  for every desktop system (`sdk/tests/packages.mjs`), so a pin that cannot be built for macOS would only be found at
+  release.
 - **Restoring each runtime's own cache in one job**: `actions/cache` restores one key per step, and the runtimes of a
   library are data (`natives list`), not steps.
 - **Running Chrome and Firefox side by side in one job**: the `framerate` and `audio` suites measure time on a shared
@@ -59,5 +77,9 @@ also ran the whole Box2D check (18 jobs) again, and a Renovate bump of one libra
   the completed pin), the .NET checks its rule names and the SDK check; never every library.
 - In daily CI a regression that only Box2D's gates, tests or determinism check would catch is caught by the Box2D check,
   which runs when Box2D's inputs change; the SDK check alone no longer repeats them.
+- A change to a DXC pin still builds DXC for macOS on its pull request (once, after the `natives` check) and once more
+  on `main` after the merge, since the pull request's caches are not visible there; every later pull request restores
+  them.
+- Every push to `main` starts the packages job (one job per set when cached), even when evidence skips every check.
 - The packages cache adds one entry per distinct set of runtime keys to the repository's Actions cache (10 GB, least
   recently used first); a miss costs the old path, never a wrong package, since the key covers every input.
