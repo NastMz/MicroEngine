@@ -7,7 +7,7 @@
   "upstream": {
     "repository": "https://github.com/KhronosGroup/SPIRV-Cross",
     "version": "1.3.296.0",
-    "tag": "vulkan-sdk-1.3.296.0",
+    "tag": "vulkan-sdk-1.4.363.0",
     "commit": "65d7393430f6c7bb0c20b6d53250fe04847cc2ae",
     "source": {
       // GitHub's archive of the commit: the commit is in the URL and in the root folder's name.
