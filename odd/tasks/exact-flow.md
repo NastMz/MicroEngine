@@ -34,7 +34,7 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
 | T4 | Demo and sample tests, scripts looked at | S4 | inline | done | L5, L6; second commit |
 | T5 | Documentation and ADR | S5 | inline | done | ADR 0081; first commit |
 | T6 | References of Windows recorded here | S4 | inline | done | L7; second commit |
-| T7 | References of Linux, macOS, iOS and Android from CI runs | S4 | inline | done | L8; third and fourth commits |
+| T7 | References of Linux, macOS, iOS and Android from CI runs | S4 | inline | done | L8, L11; third and fourth commits, Android in fix/android-references |
 | T8 | Neon Rift on corner snapping | S6 | inline | done | L9 |
 
 ## Log
@@ -93,3 +93,11 @@ Branch `feat/exact-waits-and-tweens`; delivery `single-pr` unless the count pass
   recorded in L8; Android passes for both games; iOS passes for Meadow Run. iOS Neon Rift failed once: its `menus`
   script did not finish in the simulator and one run had no audio device, while the reference comparison of the
   runs that finished passed; the job passed when run again. Seen once, cause not established.
+- L11 (2026-12-11) T7 reopened and closed for Android. L8's premise was wrong for Android: the platforms run plays
+  Meadow Run and Neon Rift only, but the scheduled `validate` packages all four games for Android and compares them
+  with `sdl-android-x86_64.json`, whose Trail Duel and Courtyard Key entries were never recorded again. Every
+  scheduled `validate` from 2026-12-06 failed there (17 Trail Duel and 2 Courtyard Key captures; run 48859010617).
+  From that run's `native-TrailDuel-android` and `native-CourtyardKey-android` captures, the 24 entries that change on
+  the other systems (21 Trail Duel, 3 Courtyard Key) were replaced and nothing else; both games then pass against the
+  reference (87 of 87 and 26 of 26). Not done: `sdl-ios-simulator-arm64.json` holds the same stale entries; no scheduled iOS run
+  plays those two games by default, so they are left until one does.
